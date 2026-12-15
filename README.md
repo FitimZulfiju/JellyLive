@@ -8,6 +8,12 @@
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
 
+## Demo
+
+![JellyLive demo — Live TV, VOD and EPG Guide](assets/demo.gif)
+
+Live TV channel playback, VOD movie playback and the EPG Guide.
+
 ## Highlights
 
 - **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched**, fast searchable channel list with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
