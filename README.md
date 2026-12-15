@@ -40,10 +40,10 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 ## Installation
 
-### Option 1: Jellyfin Plugin Repository (1-Click, once published)
+### Option 1: Universal Plugin Repo catalogue (recommended)
 1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add:
    ```text
-   https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/manifest.json
+   https://obelous.dev/upr
    ```
 2. Open **Catalog**, find **JellyLive**, click **Install**, and restart Jellyfin.
 3. Hard-refresh Jellyfin Web (`Ctrl+Shift+R`) and open **Live TV**.
@@ -54,7 +54,7 @@ dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Relea
 ```
 Copy `Jellyfin.Plugin.JellyLive/bin/Release/net10.0/Jellyfin.Plugin.JellyLive.dll` into:
 ```text
-<jellyfin-config>/plugins/JellyLive_0.4.6.0/
+<jellyfin-config>/plugins/JellyLive_0.5.0.0/
 ```
 Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 
