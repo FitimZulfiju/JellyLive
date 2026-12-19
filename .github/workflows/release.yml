@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   release:
@@ -52,13 +53,64 @@ jobs:
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate release notes & manifest changelog
+        id: notes
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+
+          tag = "${{ steps.ver.outputs.tag }}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          # Extract changelog line from build.yaml if present
+          build_yaml = pathlib.Path("build.yaml").read_text(encoding="utf-8")
+          m = re.search(r'^changelog:\s*"?(.+?)"?\s*$', build_yaml, re.MULTILINE)
+          summary = m.group(1).strip().rstrip(".") if m else ""
+
+          # Find previous tag and collect non-release commits
+          prev_tag = ""
+          try:
+              prev_tag = subprocess.check_output(
+                  ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                  text=True, stderr=subprocess.DEVNULL
+              ).strip()
+          except subprocess.CalledProcessError:
+              prev_tag = ""
+
+          log_range = f"{prev_tag}..{tag}" if prev_tag else tag
+          raw_commits = subprocess.check_output(
+              ["git", "log", log_range, "--no-merges", "--pretty=format:- %s (%h)"],
+              text=True
+          ).splitlines()
+          commits = [c for c in raw_commits if "chore(release): update manifest.json" not in c]
+
+          lines = [f"## JellyLive {tag}", ""]
+          if summary:
+              lines += ["### Summary", summary, ""]
+          if commits:
+              lines += ["### Changes"] + commits + [""]
+          if prev_tag:
+              lines.append(f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{tag}")
+
+          pathlib.Path("dist").mkdir(parents=True, exist_ok=True)
+          pathlib.Path("dist/release-notes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          manifest_changelog = summary or f"Release {tag} — see GitHub Release notes."
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"changelog={manifest_changelog}\n")
+          PY
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: JellyLive ${{ steps.ver.outputs.tag }}
           files: dist/${{ steps.pkg.outputs.zip_name }}
-          generate_release_notes: true
+          body_path: dist/release-notes.md
 
       - name: Update manifest.json on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_CHANGELOG: ${{ steps.notes.outputs.changelog }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -74,11 +126,12 @@ jobs:
           zip_name = "${{ steps.pkg.outputs.zip_name }}"
           checksum = "${{ steps.pkg.outputs.checksum }}"
           timestamp = "${{ steps.ver.outputs.timestamp }}"
+          changelog = os.environ.get("MANIFEST_CHANGELOG") or f"Release {tag} — see GitHub Release notes."
           repo = os.environ["GITHUB_REPOSITORY"]
 
           entry = {
               "version": version,
-              "changelog": f"Release {tag} — see GitHub Release notes.",
+              "changelog": changelog,
               "targetAbi": "12.0.0.0",
               "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
               "checksum": checksum,
@@ -92,4 +145,12 @@ jobs:
           PY
           git add manifest.json
           git commit -m "chore(release): update manifest.json for ${{ steps.ver.outputs.tag }}"
-          git push origin main
+          if ! git push origin main; then
+            BRANCH="chore/manifest-${{ steps.ver.outputs.tag }}"
+            git push --force origin "HEAD:refs/heads/${BRANCH}"
+            gh pr create \
+              --base main \
+              --head "${BRANCH}" \
+              --title "chore(release): update manifest.json for ${{ steps.ver.outputs.tag }}" \
+              --body "Automated \`manifest.json\` update for release \`${{ steps.ver.outputs.tag }}\` (direct push to \`main\` is protected by branch rules)."
+          fi
