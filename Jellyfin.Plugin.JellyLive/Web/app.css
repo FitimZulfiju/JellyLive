@@ -451,7 +451,7 @@ html.jellylive-active body {
   background: var(--lf-surface);
   color: var(--lf-text);
   display: grid;
-  grid-template-columns: 34px 40px minmax(0, 1fr) 28px;
+  grid-template-columns: 34px 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   cursor: pointer;
@@ -551,6 +551,31 @@ html.jellylive-active body {
 
 .lf-fav-btn.is-fav {
   color: var(--lf-fav);
+}
+
+.lf-ch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lf-rm-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lf-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.lf-rm-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
 }
 
 /* Player stage with horizontal draggable + collapsible splitter */
@@ -1300,6 +1325,35 @@ html.jellylive-active .toastContainer {
   padding: 0 7px;
   min-width: 28px;
   justify-content: center;
+}
+
+.lf-btn-xs {
+  height: 22px;
+  padding: 0 6px 0 8px;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.lf-btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--lf-accent-soft);
+  color: var(--lf-text);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+#lf-ch-count[hidden] {
+  display: none !important;
 }
 
 @keyframes lf-spin {

@@ -140,6 +140,8 @@
     selectedCategory: CAT_ALL,
     search: "",
     selectedChannelId: null,
+    channelLimit: 150,
+    epgLimit: 100,
     hls: null,
     activeSession: null,
     epgRequestId: 0,
@@ -575,6 +577,7 @@
       state.epgRefresh.tone = "";
     }
     renderEpgRefreshUi();
+    syncRecentsClearUi();
     syncSettingsModalControls();
     settingsModalEl.hidden = false;
   }
@@ -783,6 +786,79 @@
     } catch {
       /* ignore */
     }
+  }
+
+  function syncRecentsClearUi(justCleared = false) {
+    const count = getRecents().length;
+    const modalBtn = settingsModalEl?.querySelector("#lf-set-clear-recents");
+    const modalStatus = settingsModalEl?.querySelector("#lf-set-clear-recents-status");
+    if (modalBtn) {
+      modalBtn.disabled = count === 0;
+      modalBtn.textContent = count > 0 ? `Clear Recently Watched (${count})` : "Clear Recently Watched";
+    }
+    if (modalStatus) {
+      if (justCleared) {
+        modalStatus.className = "lf-settings-status ok";
+        modalStatus.textContent = "Recently watched history cleared.";
+      } else {
+        modalStatus.className = "lf-settings-status";
+        modalStatus.textContent = count > 0
+          ? `${count} channel(s) stored in your local history.`
+          : "Your recently watched history is empty.";
+      }
+    }
+    const hdrBtn = rootEl?.querySelector("#lf-clear-recents-btn");
+    const hdrBadge = rootEl?.querySelector("#lf-clear-recents-count");
+    const countLabel = rootEl?.querySelector("#lf-ch-count");
+    const showClearAll = state.selectedCategory === CAT_RECENT && count > 0;
+    if (hdrBtn) hdrBtn.hidden = !showClearAll;
+    if (hdrBadge) hdrBadge.textContent = String(count);
+    if (countLabel) countLabel.hidden = showClearAll;
+  }
+
+  function removeRecent(channelId, rowEl) {
+    const list = getRecents().filter((id) => id !== channelId);
+    try {
+      if (list.length) {
+        localStorage.setItem(recentsKey(), JSON.stringify(list));
+      } else {
+        localStorage.removeItem(recentsKey());
+      }
+    } catch {
+      /* ignore */
+    }
+    if (rowEl && list.length > 0) {
+      rowEl.remove();
+      const countLabel = rootEl?.querySelector("#lf-ch-count");
+      if (countLabel) {
+        const remaining = rootEl?.querySelectorAll("#lf-channels .lf-ch-item").length ?? list.length;
+        countLabel.textContent = String(remaining);
+      }
+    } else if (state.selectedCategory === CAT_RECENT) {
+      renderChannels(CHANNELS_PAGE_SIZE);
+    }
+    renderCategories();
+    if (state.activeTab === TAB_EPG && state.selectedCategory === CAT_RECENT) {
+      void renderEpgGrid(EPG_PAGE_SIZE);
+    }
+    updateTopResultCount();
+    syncRecentsClearUi(list.length === 0);
+  }
+
+  function clearRecents() {
+    try {
+      localStorage.removeItem(recentsKey());
+    } catch {
+      /* ignore */
+    }
+    renderCategories();
+    if (state.selectedCategory === CAT_RECENT) {
+      renderChannels(CHANNELS_PAGE_SIZE);
+      if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+    }
+    updateTopResultCount();
+    syncRecentsClearUi(true);
+    clearActivity("clear-recents", "History cleared", "ok", 2800, "Recently watched history cleared.");
   }
 
   function formatTime(iso) {
@@ -1086,7 +1162,7 @@
     if (!channel) return;
     state.selectedChannelId = channel.Id;
     pushRecent(channel.Id);
-    renderChannels();
+    updateActiveChannelHighlight(channel.Id);
     renderNowBar(channel);
     void loadChannelEpg(channel);
 
@@ -1251,9 +1327,11 @@
       btn.querySelector(".lf-cat-count").textContent = String(entry.count);
       btn.addEventListener("click", () => {
         state.selectedCategory = entry.id;
+        state.channelLimit = CHANNELS_PAGE_SIZE;
+        state.epgLimit = EPG_PAGE_SIZE;
         renderCategories();
-        renderChannels();
-        if (state.activeTab === TAB_EPG) void renderEpgGrid();
+        renderChannels(CHANNELS_PAGE_SIZE);
+        if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
       });
       wrap.append(btn);
     }
@@ -1266,13 +1344,25 @@
 
   const CHANNELS_PAGE_SIZE = 150;
 
-  function renderChannels(limit = CHANNELS_PAGE_SIZE) {
+  function updateActiveChannelHighlight(channelId) {
+    const wrap = rootEl?.querySelector("#lf-channels");
+    if (!wrap) return;
+    for (const row of wrap.querySelectorAll(".lf-ch-item")) {
+      row.classList.toggle("active", row.dataset.channelId === channelId);
+    }
+  }
+
+  function renderChannels(limit = state.channelLimit) {
     const wrap = rootEl?.querySelector("#lf-channels");
     const countLabel = rootEl?.querySelector("#lf-ch-count");
     if (!wrap) return;
 
+    const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : CHANNELS_PAGE_SIZE;
+    state.channelLimit = limit === Infinity ? Infinity : effectiveLimit;
+
     const list = filteredChannels();
     if (countLabel) countLabel.textContent = `${list.length}`;
+    syncRecentsClearUi();
     wrap.replaceChildren();
 
     if (!list.length) {
@@ -1287,10 +1377,11 @@
 
     const api = getApi();
     const frag = document.createDocumentFragment();
-    const visible = list.slice(0, limit);
+    const visible = state.channelLimit === Infinity ? list : list.slice(0, state.channelLimit);
     for (const ch of visible) {
       const row = document.createElement("div");
       row.className = `lf-ch-item${state.selectedChannelId === ch.Id ? " active" : ""}`;
+      row.dataset.channelId = ch.Id;
       row.setAttribute("role", "button");
       row.tabIndex = 0;
 
@@ -1359,7 +1450,24 @@
         }
       });
 
-      row.append(numEl, logoEl, meta, favBtn);
+      if (state.selectedCategory === CAT_RECENT) {
+        const actions = document.createElement("span");
+        actions.className = "lf-ch-actions";
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "lf-rm-btn";
+        rmBtn.title = "Remove from recently watched";
+        rmBtn.setAttribute("aria-label", `Remove ${ch.Name || "channel"} from recently watched`);
+        rmBtn.textContent = "×";
+        rmBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          removeRecent(ch.Id, row);
+        });
+        actions.append(favBtn, rmBtn);
+        row.append(numEl, logoEl, meta, actions);
+      } else {
+        row.append(numEl, logoEl, meta, favBtn);
+      }
       row.addEventListener("click", () => void playChannel(ch));
       row.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") {
@@ -1376,12 +1484,12 @@
       moreBtn.type = "button";
       moreBtn.className = "lf-btn lf-btn-primary";
       moreBtn.textContent = `Show more (${list.length - visible.length} remaining)`;
-      moreBtn.addEventListener("click", () => renderChannels(limit + 200));
+      moreBtn.addEventListener("click", () => renderChannels(visible.length + 200));
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
       allBtn.textContent = `Show all (${list.length})`;
-      allBtn.addEventListener("click", () => renderChannels(list.length));
+      allBtn.addEventListener("click", () => renderChannels(Infinity));
       moreWrap.append(moreBtn, allBtn);
       frag.append(moreWrap);
     }
@@ -1402,13 +1510,18 @@
   }
 
   /* ── EPG Timeline Grid ────────────────────────────────────────────── */
-  async function renderEpgGrid(limit = 100) {
+  const EPG_PAGE_SIZE = 100;
+
+  async function renderEpgGrid(limit = state.epgLimit) {
     const gridWrap = rootEl?.querySelector("#lf-epg-grid");
     if (!gridWrap) return;
     const reqId = ++state.epgGridRequestId;
 
+    const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : EPG_PAGE_SIZE;
+    state.epgLimit = limit === Infinity ? Infinity : effectiveLimit;
+
     const allChannels = filteredChannels();
-    const channels = allChannels.slice(0, limit);
+    const channels = state.epgLimit === Infinity ? allChannels : allChannels.slice(0, state.epgLimit);
     if (!channels.length) {
       gridWrap.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">No channels match this filter.</div>`;
       return;
@@ -1621,7 +1734,7 @@
       moreBtn.type = "button";
       moreBtn.className = "lf-btn lf-btn-primary";
       moreBtn.textContent = `Show more (${allChannels.length - channels.length} remaining)`;
-      moreBtn.addEventListener("click", () => void renderEpgGrid(limit + 100));
+      moreBtn.addEventListener("click", () => void renderEpgGrid(channels.length + 100));
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
@@ -1630,7 +1743,7 @@
         moreBtn.disabled = true;
         allBtn.disabled = true;
         allBtn.textContent = `Loading all (${allChannels.length})…`;
-        void renderEpgGrid(allChannels.length);
+        void renderEpgGrid(Infinity);
       });
       moreWrap.append(moreBtn, allBtn);
       frag.append(moreWrap);
@@ -1828,6 +1941,14 @@
     el.textContent = text;
   }
 
+  function updateActiveVodHighlight(vodId) {
+    const listEl = rootEl?.querySelector("#lf-vod-list");
+    if (!listEl) return;
+    for (const card of listEl.querySelectorAll(".lf-vod-card")) {
+      card.classList.toggle("active", card.dataset.vodId === vodId);
+    }
+  }
+
   function renderVodList() {
     const listEl = rootEl?.querySelector("#lf-vod-list");
     const countEl = rootEl?.querySelector("#lf-vod-count");
@@ -1850,6 +1971,7 @@
       const card = document.createElement("button");
       card.type = "button";
       card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
+      card.dataset.vodId = item.Id;
 
       if (item.ImageTags?.Primary && api) {
         const img = document.createElement("img");
@@ -1988,7 +2110,7 @@
   async function selectVodItem(item) {
     if (!item) return;
     state.selectedVodId = item.Id;
-    renderVodList();
+    updateActiveVodHighlight(item.Id);
     await stopActiveStream();
     await stopVodStream();
 
@@ -2223,7 +2345,10 @@
           <section id="lf-live-ch-pane" class="lf-pane" style="border-right:0;">
             <div class="lf-pane-header">
               <span class="lf-pane-title">${ICONS.tv}<span>Channels</span></span>
-              <span id="lf-ch-count">0</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;">
+                <button type="button" id="lf-clear-recents-btn" class="lf-btn lf-btn-xs" title="Clear all recently watched history" hidden><span>Clear all</span><span id="lf-clear-recents-count" class="lf-btn-badge">0</span></button>
+                <span id="lf-ch-count">0</span>
+              </span>
             </div>
             <div id="lf-channels" class="lf-scroll"></div>
           </section>
@@ -2445,6 +2570,13 @@
               <span id="lf-set-refresh-epg-status" class="lf-settings-status">Triggers Jellyfin Guide refresh (admins) and reloads EPG listings.</span>
             </div>
           </div>
+          <div class="lf-settings-field">
+            <span class="lf-settings-label">History</span>
+            <div class="lf-settings-action-row">
+              <button type="button" id="lf-set-clear-recents" class="lf-btn">Clear Recently Watched</button>
+              <span id="lf-set-clear-recents-status" class="lf-settings-status">Removes your saved recently watched channels.</span>
+            </div>
+          </div>
           <div class="lf-settings-footer">
             <button type="button" id="lf-set-cancel" class="lf-btn">Cancel</button>
             <button type="submit" class="lf-btn lf-btn-primary">Save</button>
@@ -2461,6 +2593,8 @@
     settingsModalEl.querySelector("#lf-set-show-epg").addEventListener("change", syncSettingsModalControls);
     settingsModalEl.querySelector("#lf-set-vod-mode").addEventListener("change", syncSettingsModalControls);
     settingsModalEl.querySelector("#lf-set-refresh-epg").addEventListener("click", () => void refreshEpgNow());
+    settingsModalEl.querySelector("#lf-set-clear-recents").addEventListener("click", () => clearRecents());
+    rootEl.querySelector("#lf-clear-recents-btn").addEventListener("click", () => clearRecents());
     for (const btn of settingsModalEl.querySelectorAll(".lf-theme-swatch")) {
       btn.addEventListener("click", () => selectSettingsThemeSwatch(btn.dataset.theme));
     }
@@ -2525,15 +2659,17 @@
       if (state.activeTab === TAB_LIVE) {
         window.clearTimeout(liveSearchTimer);
         liveSearchTimer = window.setTimeout(() => {
+          state.channelLimit = CHANNELS_PAGE_SIZE;
           renderCategories();
-          renderChannels();
+          renderChannels(CHANNELS_PAGE_SIZE);
           updateTopResultCount();
         }, 120);
       } else if (state.activeTab === TAB_EPG) {
         window.clearTimeout(liveSearchTimer);
         liveSearchTimer = window.setTimeout(() => {
+          state.epgLimit = EPG_PAGE_SIZE;
           renderCategories();
-          void renderEpgGrid();
+          void renderEpgGrid(EPG_PAGE_SIZE);
           updateTopResultCount();
         }, 150);
       } else if (state.activeTab === TAB_VOD) {
