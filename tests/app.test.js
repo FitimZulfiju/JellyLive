@@ -1,0 +1,256 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const APP_JS = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "app.js"), "utf8");
+const APP_CSS = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "app.css"), "utf8");
+const CONFIG_HTML = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Configuration", "configPage.html"), "utf8");
+const CSPROJ = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Jellyfin.Plugin.JellyLive.csproj"), "utf8");
+const BUILD_YAML = fs.readFileSync(path.join(ROOT, "build.yaml"), "utf8");
+const MANIFEST_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+
+function extractFunction(source, fnName) {
+  const start = source.indexOf(`function ${fnName}(`);
+  assert.ok(start >= 0, `Could not find function ${fnName}`);
+  let depth = 0;
+  let started = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "{") {
+      depth++;
+      started = true;
+    } else if (ch === "}") {
+      depth--;
+      if (started && depth === 0) {
+        return source.slice(start, i + 1);
+      }
+    }
+  }
+  throw new Error(`Unclosed function body for ${fnName}`);
+}
+
+function loadEpgHelpers() {
+  const code = [
+    extractFunction(APP_JS, "normalizeName"),
+    extractFunction(APP_JS, "stripChannelPrefix"),
+    extractFunction(APP_JS, "isDummyEpgProgram"),
+    extractFunction(APP_JS, "filterRealEpgPrograms"),
+    "({ normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms })",
+  ].join("\n\n");
+  return vm.runInNewContext(code);
+}
+
+function loadThemes() {
+  const match = APP_JS.match(/const THEMES = (\[[\s\S]*?\n  \]);/);
+  assert.ok(match, "Could not find THEMES array in app.js");
+  return vm.runInNewContext(`(${match[1]})`);
+}
+
+describe("EPG dummy placeholder filtering", () => {
+  const { normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms } = loadEpgHelpers();
+
+  it("normalizes whitespace and casing", () => {
+    assert.equal(normalizeName("  MNE:   PINK   M "), "mne: pink m");
+    assert.equal(normalizeName(""), "");
+    assert.equal(normalizeName(null), "");
+  });
+
+  it("strips region prefixes", () => {
+    assert.equal(stripChannelPrefix("MNE: PINK M"), "pink m");
+    assert.equal(stripChannelPrefix("SRB: TVCG 1"), "tvcg 1");
+    assert.equal(stripChannelPrefix("UK | BBC One"), "bbc one");
+    assert.equal(stripChannelPrefix("[HD] Sky News"), "sky news");
+  });
+
+  it("rejects fake channel-name and stub placeholder titles", () => {
+    const ch = { Name: "MNE: PINK M" };
+    assert.equal(isDummyEpgProgram(ch, null), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "MNE: PINK M" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "PINK M", Overview: "" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "No Title" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "No EPG" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "Live Broadcast" }), true);
+    assert.equal(isDummyEpgProgram(ch, { Name: "Unknown" }), true);
+  });
+
+  it("keeps real shows even if overview is short or title matches channel with real description", () => {
+    const ch = { Name: "DK: DISNEY JUNIOR" };
+    assert.equal(
+      isDummyEpgProgram(ch, { Name: "Bluey - El pulpo", Overview: "" }),
+      false
+    );
+    assert.equal(
+      isDummyEpgProgram(ch, { Name: "DK: DISNEY JUNIOR", Overview: "Special morning cartoon marathon" }),
+      false
+    );
+  });
+
+  it("filters mixed program arrays cleanly", () => {
+    const ch = { Name: "CRO: HBO 2" };
+    const filtered = filterRealEpgPrograms(ch, [
+      { Name: "CRO: HBO 2" },
+      { Name: "No Title" },
+      { Name: "Dune: Part Two", Overview: "Sci-fi feature film" },
+    ]);
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].Name, "Dune: Part Two");
+  });
+});
+
+describe("Theme definitions & CSS invariants", () => {
+  const themes = loadThemes();
+
+  it("defines 6 unique themes with inherit first", () => {
+    assert.equal(themes.length, 6);
+    assert.equal(themes[0].id, "inherit");
+    const ids = new Set(themes.map((t) => t.id));
+    assert.equal(ids.size, themes.length);
+  });
+
+  it("provides all required palette tokens for every built-in preset", () => {
+    const required = ["bg", "surface", "surface2", "surfaceHover", "stageBg", "border", "text", "muted", "accent", "swatchBg", "swatchAccent"];
+    for (const theme of themes.slice(1)) {
+      for (const key of required) {
+        assert.ok(typeof theme[key] === "string" && theme[key].length > 0, `Theme ${theme.id} missing ${key}`);
+      }
+    }
+  });
+
+  it("keeps key CSS fixes intact", () => {
+    assert.match(APP_CSS, /\.lf-tab\[hidden\]\s*\{[^}]*display:\s*none\s*!important/i);
+    assert.match(APP_CSS, /\.lf-activity-pill\b/);
+    assert.match(APP_CSS, /\.lf-btn-badge\b/);
+    assert.match(APP_CSS, /grid-template-columns:\s*34px 40px minmax\(0, 1fr\) auto;/);
+    assert.match(APP_CSS, /::-webkit-scrollbar-track/);
+    assert.doesNotMatch(APP_CSS, /rgba\(15,\s*23,\s*42,\s*0\.45\)/);
+  });
+});
+
+describe("Frontend feature & state invariants", () => {
+  it("preserves list limits and avoids scroll resets on selection", () => {
+    assert.match(APP_JS, /channelLimit:\s*150/);
+    assert.match(APP_JS, /epgLimit:\s*100/);
+    assert.match(APP_JS, /function updateActiveChannelHighlight\(/);
+    assert.match(APP_JS, /function updateActiveVodHighlight\(/);
+  });
+
+  it("includes selective and clear-all recently watched controls with badge", () => {
+    assert.match(APP_JS, /function removeRecent\(/);
+    assert.match(APP_JS, /function clearRecents\(/);
+    assert.match(APP_JS, /lf-clear-recents-count/);
+    assert.match(APP_JS, /Show all \(/);
+    assert.match(APP_JS, /Load all \(/);
+  });
+
+  it("includes settings modal, theme picker, EPG refresh, and activity pill", () => {
+    assert.match(APP_JS, /settingsModalEl\.id = "lf-settings-modal"/);
+    assert.match(APP_JS, /id="lf-set-refresh-epg"/);
+    assert.match(APP_JS, /id="lf-activity-pill"/);
+    assert.match(APP_JS, /watchRunningGuideTaskIfAny/);
+    assert.match(APP_JS, /lf-epg-ch-splitter/);
+  });
+
+  it("keeps admin configPage free of duplicate viewer-only UI prefs", () => {
+    assert.doesNotMatch(CONFIG_HTML, /id="lf-default-tab"/);
+    assert.doesNotMatch(CONFIG_HTML, /id="lf-show-vod"/);
+    assert.doesNotMatch(CONFIG_HTML, /id="lf-show-epg"/);
+  });
+});
+
+describe("Core utility unit tests (parseRgb, programProgress, resolveCategory, isLiveTvRoute, uiSettings)", () => {
+  function loadUtils(windowMock = { location: { hash: "", pathname: "" } }, storage = new Map()) {
+    const mockLocalStorage = {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+    };
+    const code = [
+      `const TAB_LIVE = "live";`,
+      `const state = { byNumber: { "7": "Sports" }, byName: { "bbc one": "News" } };`,
+      `const THEME_IDS = new Set(["inherit", "oled", "slate", "crimson", "nord", "light"]);`,
+      `const uiSettingsKey = () => "jellylive:ui-settings:test";`,
+      extractFunction(APP_JS, "normalizeName"),
+      extractFunction(APP_JS, "parseRgb"),
+      extractFunction(APP_JS, "programProgress"),
+      extractFunction(APP_JS, "resolveCategory"),
+      extractFunction(APP_JS, "isLiveTvRoute"),
+      extractFunction(APP_JS, "loadStoredUiSettings"),
+      "({ parseRgb, programProgress, resolveCategory, isLiveTvRoute, loadStoredUiSettings })",
+    ].join("\n\n");
+    return vm.runInNewContext(code, { window: windowMock, localStorage: mockLocalStorage, Date, Number, String, JSON });
+  }
+
+  it("parseRgb parses rgb, rgba, and rejects invalid input", () => {
+    const { parseRgb } = loadUtils();
+    assert.deepEqual({ ...parseRgb("rgb(16, 32, 64)") }, { r: 16, g: 32, b: 64, a: 1 });
+    assert.deepEqual({ ...parseRgb("rgba(255, 0, 128, 0.5)") }, { r: 255, g: 0, b: 128, a: 0.5 });
+    assert.equal(parseRgb("transparent"), null);
+    assert.equal(parseRgb(""), null);
+  });
+
+  it("programProgress clamps between 0 and 100 and handles bad dates", () => {
+    const { programProgress } = loadUtils();
+    const now = Date.now();
+    assert.equal(programProgress(null), 0);
+    assert.equal(programProgress({ StartDate: new Date(now - 60000).toISOString(), EndDate: new Date(now - 60000).toISOString() }), 0);
+    assert.equal(programProgress({ StartDate: new Date(now + 60000).toISOString(), EndDate: new Date(now + 120000).toISOString() }), 0);
+    assert.equal(programProgress({ StartDate: new Date(now - 120000).toISOString(), EndDate: new Date(now - 60000).toISOString() }), 100);
+    const mid = programProgress({ StartDate: new Date(now - 30000).toISOString(), EndDate: new Date(now + 30000).toISOString() });
+    assert.ok(mid >= 45 && mid <= 55, `Expected ~50%, got ${mid}`);
+  });
+
+  it("resolveCategory prefers number, then name, then tag, then Uncategorized", () => {
+    const { resolveCategory } = loadUtils();
+    assert.equal(resolveCategory({ ChannelNumber: "7", Name: "BBC One", Tags: ["Movies"] }), "Sports");
+    assert.equal(resolveCategory({ ChannelNumber: "99", Name: "  BBC  One ", Tags: ["Movies"] }), "News");
+    assert.equal(resolveCategory({ ChannelNumber: "99", Name: "Mystery", Tags: ["Kids"] }), "Kids");
+    assert.equal(resolveCategory({ Name: "Orphan" }), "Uncategorized");
+  });
+
+  it("isLiveTvRoute matches viewer Live TV routes and never hijacks Dashboard", () => {
+    assert.equal(loadUtils({ location: { hash: "#/livetv", pathname: "/web/" } }).isLiveTvRoute(), true);
+    assert.equal(loadUtils({ location: { hash: "#!/livetv?tab=guide", pathname: "/web/" } }).isLiveTvRoute(), true);
+    assert.equal(loadUtils({ location: { hash: "#/livetv.html", pathname: "/web/" } }).isLiveTvRoute(), true);
+    assert.equal(loadUtils({ location: { hash: "#/dashboard/livetv", pathname: "/web/" } }).isLiveTvRoute(), false);
+    assert.equal(loadUtils({ location: { hash: "#/home", pathname: "/web/" } }).isLiveTvRoute(), false);
+    assert.equal(loadUtils({ location: { hash: "#/dashboard/plugins", pathname: "/web/" } }).isLiveTvRoute(), false);
+  });
+
+  it("loadStoredUiSettings falls back cleanly on corrupt JSON, bad epgHours, and unknown theme", () => {
+    const fallback = { defaultTab: "live", showVodTab: true, vodLibraryMode: "iptv_only", customVodLibraries: "", showEpgTab: true, epgHours: 12, theme: "inherit" };
+
+    const corrupt = new Map([["jellylive:ui-settings:test", "{broken-json"]]);
+    assert.deepEqual(loadUtils(undefined, corrupt).loadStoredUiSettings(fallback), fallback);
+
+    const weird = new Map([["jellylive:ui-settings:test", JSON.stringify({ epgHours: 99, theme: "neon-disco", showVodTab: false })]]);
+    const loaded = loadUtils(undefined, weird).loadStoredUiSettings(fallback);
+    assert.equal(loaded.epgHours, 12);
+    assert.equal(loaded.theme, "inherit");
+    assert.equal(loaded.showVodTab, false);
+  });
+});
+
+describe("Release metadata consistency & secret hygiene", () => {
+  it("keeps version synchronized across csproj and build.yaml, and manifest.json valid", () => {
+    const csprojVer = CSPROJ.match(/<Version>([^<]+)<\/Version>/)?.[1];
+    const asmVer = CSPROJ.match(/<AssemblyVersion>([^<]+)<\/AssemblyVersion>/)?.[1];
+    const fileVer = CSPROJ.match(/<FileVersion>([^<]+)<\/FileVersion>/)?.[1];
+    const yamlVer = BUILD_YAML.match(/^version:\s*"([^"]+)"/m)?.[1];
+    const yamlGuid = BUILD_YAML.match(/^guid:\s*"([^"]+)"/m)?.[1];
+
+    assert.ok(csprojVer, "Missing <Version> in csproj");
+    assert.equal(asmVer, csprojVer);
+    assert.equal(fileVer, csprojVer);
+    assert.equal(yamlVer, csprojVer);
+    assert.equal(MANIFEST_JSON[0].guid, yamlGuid);
+    assert.ok(Array.isArray(MANIFEST_JSON[0].versions) && MANIFEST_JSON[0].versions.length > 0);
+  });
+
+  it("contains no private homelab hostnames or IPs in tracked web/config files", () => {
+    const combined = `${APP_JS}\n${APP_CSS}\n${CONFIG_HTML}`;
+    assert.doesNotMatch(combined, /minipc|192\.168\.|dispatcharr:9191/i);
+  });
+});

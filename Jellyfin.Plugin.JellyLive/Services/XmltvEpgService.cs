@@ -186,17 +186,23 @@ public sealed class XmltvEpgService
                 string? title = null;
                 string? desc = null;
                 using var sub = reader.ReadSubtree();
-                while (await sub.ReadAsync().ConfigureAwait(false))
+                var hasNode = await sub.ReadAsync().ConfigureAwait(false);
+                while (hasNode)
                 {
-                    if (sub.NodeType != XmlNodeType.Element) continue;
-                    if (title is null && sub.Name.Equals("title", StringComparison.OrdinalIgnoreCase))
+                    if (sub.NodeType == XmlNodeType.Element && title is null && sub.Name.Equals("title", StringComparison.OrdinalIgnoreCase))
                     {
                         title = (await sub.ReadElementContentAsStringAsync().ConfigureAwait(false)).Trim();
+                        hasNode = !sub.EOF;
+                        continue;
                     }
-                    else if (desc is null && sub.Name.Equals("desc", StringComparison.OrdinalIgnoreCase))
+                    if (sub.NodeType == XmlNodeType.Element && desc is null && sub.Name.Equals("desc", StringComparison.OrdinalIgnoreCase))
                     {
                         desc = (await sub.ReadElementContentAsStringAsync().ConfigureAwait(false)).Trim();
+                        hasNode = !sub.EOF;
+                        continue;
                     }
+
+                    hasNode = await sub.ReadAsync().ConfigureAwait(false);
                 }
 
                 if (string.IsNullOrWhiteSpace(title))

@@ -25,5 +25,11 @@ jobs:
       - name: Check Web JS syntax
         run: node --check Jellyfin.Plugin.JellyLive/Web/app.js
 
+      - name: Run JS unit & contract tests
+        run: node --test tests/app.test.js
+
       - name: Restore & Build (Release)
         run: dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Release
+
+      - name: Run .NET xUnit tests
+        run: dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release --no-restore

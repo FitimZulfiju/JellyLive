@@ -1,0 +1,11 @@
+global using Jellyfin.Plugin.JellyLive.Services;
+global using Newtonsoft.Json.Linq;
+global using Xunit;
+global using Jellyfin.Plugin.JellyLive.Api;
+global using Microsoft.AspNetCore.Http;
+global using Microsoft.AspNetCore.Mvc;
+global using Microsoft.Extensions.Logging.Abstractions;
+global using MediaBrowser.Common.Configuration;
+global using MediaBrowser.Model.Configuration;
+global using MediaBrowser.Model.LiveTv;
+global using Jellyfin.Plugin.JellyLive.Configuration;

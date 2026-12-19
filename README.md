@@ -61,7 +61,7 @@ dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Relea
 ```
 Copy `Jellyfin.Plugin.JellyLive/bin/Release/net10.0/Jellyfin.Plugin.JellyLive.dll` into:
 ```text
-<jellyfin-config>/plugins/JellyLive_1.0.0.0/
+<jellyfin-config>/plugins/JellyLive_1.0.1.0/
 ```
 Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 
