@@ -4,7 +4,7 @@
 
 <h1 align="center">JellyLive</h1>
 
-**JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Xtream / TiviMate-style** interface — while staying 100% native to Jellyfin under the hood.
+**JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
 
@@ -16,23 +16,24 @@ Live TV channel playback, VOD movie playback and the EPG Guide.
 
 ## Highlights
 
-- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched**, fast searchable channel list with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
-- **Resizable 50/50 VOD Browser:** Browse your Jellyfin Movie & Series libraries (including IPTV `.strm` VOD libraries) in a responsive poster grid with a draggable splitter (`22%–78%`, double-click to reset) and instant inline playback (Movies & Series with Season tabs + auto-play next episode).
-- **6-Hour EPG Timeline Grid:** Horizontal 30-minute slot TV Guide filtered by category and live search; click any channel or show to tune immediately.
+- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched**, fast searchable channel list (`Show more` + `Show all`) with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
+- **Resizable 50/50 VOD Browser:** Browse your Jellyfin Movie & Series libraries (including IPTV `.strm` VOD libraries) in a responsive poster grid (`Load more` + chunked `Load all`) with a draggable splitter (`22%–78%`, double-click to reset) and instant inline playback (Movies & Series with Season tabs + auto-play next episode).
+- **Configurable EPG Timeline Grid (6 / 12 / 24h):** Horizontal TV Guide with auto-sized, draggable & collapsible **Categories** and **Channels** columns, batched loading (`Show more` + `Load all`), automatic filtering of dummy placeholder blocks, per-channel fallback XMLTV EPG lookup, and honest `No EPG available` states; click any channel or show to tune immediately.
+- **Built-In Themes & Theme Inheritance:** Inherits your active Jellyfin / SleekFin theme by default (`Inherit`), or switch per-user with live preview between **Midnight OLED**, **Slate Broadcast**, **Crimson Cinema**, **Nordic Frost**, and **Daylight** — including scrollbars and native controls.
+- **Unified Topbar Activity Pill & 1-Click EPG Refresh:** Live progress pill in the top bar tracks ongoing **Refresh EPG** (including Jellyfin's `RefreshGuide` task for admins), **EPG Load all**, **VOD Load all**, and initial channel loading — even after closing the Settings modal.
 - **Dynamic Live Counts:** Real-time counts for categories, channels, and VOD libraries that update with every keystroke.
 - **100% Native Jellyfin:** Uses the signed-in user's Jellyfin `ApiClient` session (multi-user accounts, permissions, per-user Favorites) and Jellyfin's own `ffmpeg` / hardware-accelerated HLS transcoding (with clean `LiveStreams/Close` & `ActiveEncodings` teardown on channel switch or exit).
-- **Automatic Theme Inheritance:** Adapts background, surfaces, text, accent, light/dark mode, and font to your active Jellyfin theme (stock Dark/Light/Blue Radiance/Purple Haze/Apple TV, SleekFin, ElegantFin, etc.).
-- **Non-Intrusive:** Full-viewport single top bar with **← Home** and **Classic View** buttons; never modifies Jellyfin's Admin Dashboard (`#/dashboard/livetv`) or other plugins' DOM.
+- **Non-Intrusive:** Full-viewport single top bar with **← Home**, **Classic View**, and a per-user **Settings** gear icon; never modifies Jellyfin's Admin Dashboard (`#/dashboard/livetv`) or other plugins' DOM.
 
 ## Screenshots
 
-### Live TV — 3-Pane Xtream-Style View
+### Live TV — 3-Pane Split View
 ![JellyLive Live TV](assets/screenshots/live-tv.png)
 
 ### VOD — Resizable 50/50 Poster Grid & Inline Player
 ![JellyLive VOD](assets/screenshots/vod.png)
 
-### EPG Guide — 6-Hour Horizontal Timeline
+### EPG Guide — Configurable Horizontal Timeline
 ![JellyLive EPG Guide](assets/screenshots/epg-guide.png)
 
 ### Admin Settings — Live Diagnostics, Presets & Native Refresh Actions
@@ -60,7 +61,7 @@ dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Relea
 ```
 Copy `Jellyfin.Plugin.JellyLive/bin/Release/net10.0/Jellyfin.Plugin.JellyLive.dll` into:
 ```text
-<jellyfin-config>/plugins/JellyLive_0.5.0.0/
+<jellyfin-config>/plugins/JellyLive_1.0.0.0/
 ```
 Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 
@@ -76,22 +77,32 @@ If you like it, starring the repo helps other people find it.
 
 ## Configuration
 
-Open **Dashboard → Plugins → JellyLive** to configure:
+### Admin Settings (Server-Wide)
+Open **Dashboard → Plugins → JellyLive** to configure server-wide defaults and EPG sources:
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | **Enable JellyLive UI** | `true` | Toggle JellyLive injection on or off (applies live without restarting Jellyfin). |
 | **Open JellyLive by default on Live TV** | `true` | Opens JellyLive automatically on `#/livetv` (users can still click **Classic View** anytime). |
-| **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG Guide`). |
-| **Show VOD Tab** | `true` | Toggle the 50/50 split VOD browser tab. |
-| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate from IPTV VOD by default; optionally switch to **All Movie & TV libraries** or **Custom library names**. |
-| **Show EPG Guide Tab** | `true` | Toggle the 6-hour horizontal TV Guide tab. |
 | **Pinned Categories** | *(empty)* | Comma-separated prefixes (e.g. `Sports, Cinema, UK/US`) to pin at the top of the category list. |
 | **M3U Category Cache (minutes)** | `30` | How long parsed M3U `group-title` categories stay cached in memory. |
-| **Fallback XMLTV EPG URLs** | *(empty)* | Optional `.xml` / `.xml.gz` XMLTV feeds used whenever Jellyfin's built-in guide has no programs for a channel. Includes 1-click [EPGShare01](https://epgshare01.online/epgshare01/) country presets (`+ UK`, `+ US`, `+ DK`, `+ DE`, `+ AL`, `+ FR`, `+ ES`, `+ IT`). |
+| **Fallback XMLTV EPG URLs** | *(empty)* | Optional `.xml` / `.xml.gz` XMLTV feeds used whenever Jellyfin's built-in guide has no real programs for a channel. Includes 1-click [EPGShare01](https://epgshare01.online/epgshare01/) country presets (`+ UK`, `+ US`, `+ DK`, `+ DE`, `+ AL`, `+ FR`, `+ ES`, `+ IT`). |
 | **Fallback EPG Cache (minutes)** | `120` | How long parsed fallback XMLTV feeds stay cached in memory. |
 
-Use the built-in action bar (**Refresh M3U Categories**, **Refresh Fallback EPG**, **Refresh Jellyfin Live TV**, **Scan Jellyfin Libraries**) to trigger live-tracked refreshes right from the settings page.
+Use the built-in action bar (**Refresh M3U Categories**, **Refresh Fallback EPG**, **Refresh Jellyfin Live TV**, **Scan Jellyfin Libraries**) to trigger live-tracked refreshes right from the admin settings page.
+
+### Per-User UI Settings (In-App Gear Icon)
+Click the **Settings** gear icon next to **Classic View** inside JellyLive to customize your own view (saved per Jellyfin user):
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, or `Daylight`. |
+| **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG Guide`). |
+| **Show VOD Tab** | `true` | Show or hide the 50/50 split VOD browser tab. |
+| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate from IPTV VOD by default; optionally switch to **All Movie & TV libraries** or **Custom library names**. |
+| **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
+| **EPG Guide Window** | `12 hours` | Choose `6 hours`, `12 hours`, or `24 hours` for the EPG timeline grid. |
+| **Refresh EPG** | — | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
 
 ## Keyboard Shortcuts (Live TV)
 

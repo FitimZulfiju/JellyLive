@@ -2,8 +2,8 @@
   {
     "guid": "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90",
     "name": "JellyLive",
-    "description": "Theme-adaptive Xtream / TiviMate-style Live TV, VOD, and 6-hour EPG UI for Jellyfin with M3U categories, resizable VOD browser, optional fallback XMLTV EPG, and native multi-user playback.",
-    "overview": "Theme-adaptive Xtream / TiviMate-style Live TV, VOD, and 6-hour EPG UI for Jellyfin.",
+    "description": "Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin with M3U categories, resizable VOD browser, configurable 6/12/24h EPG timeline, built-in themes, optional fallback XMLTV EPG, and native multi-user playback.",
+    "overview": "Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin.",
     "owner": "FitimZulfiju",
     "category": "Live TV",
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",

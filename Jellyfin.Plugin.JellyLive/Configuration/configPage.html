@@ -72,6 +72,8 @@
       }
 
       #JellyLiveConfigPage .lf-cfg-card {
+        display: flex;
+        flex-direction: column;
         padding: 18px 20px;
         border-radius: 10px;
         background: rgba(128, 128, 128, 0.08);
@@ -135,7 +137,7 @@
                 style="width:44px;height:44px;border-radius:10px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,0.35);flex:0 0 auto;" />
               <div>
                 <h2 class="sectionTitle" style="margin:0;">JellyLive</h2>
-                <div style="font-size:0.88rem;opacity:0.78;margin-top:2px;">Theme-adaptive Xtream / TiviMate-style Live TV, VOD, and 6-hour EPG UI for Jellyfin.</div>
+                <div style="font-size:0.88rem;opacity:0.78;margin-top:2px;">Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin.</div>
               </div>
             </div>
           </div>
@@ -148,7 +150,7 @@
             <div class="lf-cfg-card">
               <div class="lf-cfg-card-title">
                 <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                <span>Interface &amp; VOD</span>
+                <span>Interface &amp; Categories</span>
               </div>
 
               <div class="checkboxContainer checkboxContainer-withDescription">
@@ -170,59 +172,6 @@
                 </div>
               </div>
 
-              <div class="selectContainer">
-                <label class="selectLabel" for="JellyLiveDefaultTab">Default Tab</label>
-                <select is="emby-select" id="JellyLiveDefaultTab" class="emby-select-withcolor emby-select">
-                  <option value="live">Live TV</option>
-                  <option value="vod">VOD</option>
-                  <option value="epg">EPG Guide</option>
-                </select>
-              </div>
-
-              <div class="checkboxContainer checkboxContainer-withDescription">
-                <label class="emby-checkbox-label">
-                  <input id="JellyLiveShowVod" type="checkbox" is="emby-checkbox" />
-                  <span>Show VOD Tab</span>
-                </label>
-                <div class="fieldDescription">Displays your chosen Jellyfin Movie &amp; Series libraries in JellyLive's
-                  50/50 split browser.</div>
-              </div>
-
-              <div class="selectContainer">
-                <label class="selectLabel" for="JellyLiveVodLibraryMode">VOD Tab Libraries</label>
-                <select is="emby-select" id="JellyLiveVodLibraryMode" class="emby-select-withcolor emby-select">
-                  <option value="iptv_only">IPTV / VOD libraries only (Recommended)</option>
-                  <option value="all">All Jellyfin Movie &amp; TV libraries</option>
-                  <option value="custom">Custom library names</option>
-                </select>
-                <div class="fieldDescription">Keeps regular Jellyfin Movies/Shows separate from IPTV VOD unless you opt
-                  in.</div>
-              </div>
-
-              <div class="inputContainer" id="JellyLiveCustomVodContainer" style="display:none;">
-                <label class="inputLabel inputLabelUnfocused" for="JellyLiveCustomVodLibraries">Custom VOD Library Names
-                  (comma-separated)</label>
-                <input id="JellyLiveCustomVodLibraries" type="text" is="emby-input"
-                  placeholder="e.g. IPTV Movies, IPTV Series, Xtream VOD" />
-                <div class="fieldDescription">Exact Jellyfin library names to include in the VOD tab
-                  (case-insensitive).</div>
-              </div>
-
-              <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom:0;">
-                <label class="emby-checkbox-label">
-                  <input id="JellyLiveShowEpg" type="checkbox" is="emby-checkbox" />
-                  <span>Show EPG Guide Tab</span>
-                </label>
-                <div class="fieldDescription">Displays the 6-hour horizontal TV Guide timeline.</div>
-              </div>
-            </div>
-
-            <div class="lf-cfg-card">
-              <div class="lf-cfg-card-title">
-                <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <span>Categories &amp; Fallback XMLTV EPG</span>
-              </div>
-
               <div class="inputContainer">
                 <label class="inputLabel inputLabelUnfocused" for="JellyLivePinned">Pinned Categories (optional,
                   comma-separated)</label>
@@ -231,12 +180,19 @@
                   list.</div>
               </div>
 
-              <div class="inputContainer">
+              <div class="inputContainer" style="margin-bottom:0;">
                 <label class="inputLabel inputLabelUnfocused" for="JellyLiveCacheMinutes">M3U Category Cache
                   (minutes)</label>
                 <input id="JellyLiveCacheMinutes" type="number" min="1" max="1440" is="emby-input" />
                 <div class="fieldDescription">How long parsed M3U <code>group-title</code> categories are cached in
                   memory.</div>
+              </div>
+            </div>
+
+            <div class="lf-cfg-card">
+              <div class="lf-cfg-card-title">
+                <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Fallback XMLTV EPG</span>
               </div>
 
               <div class="inputContainer">
@@ -456,24 +412,11 @@
           });
         }
 
-        function syncCustomVodVisibility() {
-          const mode = page.querySelector("#JellyLiveVodLibraryMode").value || "iptv_only";
-          page.querySelector("#JellyLiveCustomVodContainer").style.display = mode === "custom" ? "" : "none";
-        }
-
-        page.querySelector("#JellyLiveVodLibraryMode").addEventListener("change", syncCustomVodVisibility);
-
         page.addEventListener("pageshow", function () {
           Dashboard.showLoadingMsg();
           ApiClient.getPluginConfiguration(pluginId).then(function (config) {
             page.querySelector("#JellyLiveEnabled").checked = config.Enabled !== false;
             page.querySelector("#JellyLiveReplaceDefault").checked = config.ReplaceDefaultLiveTvView !== false;
-            page.querySelector("#JellyLiveDefaultTab").value = config.DefaultTab || "live";
-            page.querySelector("#JellyLiveShowVod").checked = config.ShowVodTab !== false;
-            page.querySelector("#JellyLiveVodLibraryMode").value = config.VodLibraryMode || "iptv_only";
-            page.querySelector("#JellyLiveCustomVodLibraries").value = config.CustomVodLibraries || "";
-            syncCustomVodVisibility();
-            page.querySelector("#JellyLiveShowEpg").checked = config.ShowEpgTab !== false;
             page.querySelector("#JellyLiveCacheMinutes").value = config.CategoryCacheMinutes || 30;
             page.querySelector("#JellyLivePinned").value = config.PinnedCategories || "";
             page.querySelector("#JellyLiveFallbackXmltv").value = config.FallbackXmltvUrls || "";
@@ -489,11 +432,6 @@
           ApiClient.getPluginConfiguration(pluginId).then(function (config) {
             config.Enabled = page.querySelector("#JellyLiveEnabled").checked;
             config.ReplaceDefaultLiveTvView = page.querySelector("#JellyLiveReplaceDefault").checked;
-            config.DefaultTab = page.querySelector("#JellyLiveDefaultTab").value || "live";
-            config.ShowVodTab = page.querySelector("#JellyLiveShowVod").checked;
-            config.VodLibraryMode = page.querySelector("#JellyLiveVodLibraryMode").value || "iptv_only";
-            config.CustomVodLibraries = page.querySelector("#JellyLiveCustomVodLibraries").value || "";
-            config.ShowEpgTab = page.querySelector("#JellyLiveShowEpg").checked;
             config.CategoryCacheMinutes = parseInt(page.querySelector("#JellyLiveCacheMinutes").value, 10) || 30;
             config.PinnedCategories = page.querySelector("#JellyLivePinned").value || "";
             config.FallbackXmltvUrls = page.querySelector("#JellyLiveFallbackXmltv").value || "";

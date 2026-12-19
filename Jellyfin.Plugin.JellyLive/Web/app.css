@@ -1,4 +1,4 @@
-/* JellyLive — Modern Xtream / TiviMate-style Live TV, EPG & VOD UI for Jellyfin */
+/* JellyLive — Theme-adaptive Live TV, VOD & EPG Guide UI for Jellyfin */
 :root {
   --lf-bg: #101010;
   --lf-surface: color-mix(in srgb, var(--lf-bg) 88%, var(--lf-text) 12%);
@@ -28,6 +28,40 @@
   color: var(--lf-text);
   font-family: var(--lf-font, inherit);
   overflow: hidden;
+}
+
+#jellylive-root *,
+.lf-modal-backdrop * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar,
+.lf-modal-backdrop *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+#jellylive-root *::-webkit-scrollbar-track,
+.lf-modal-backdrop *::-webkit-scrollbar-track {
+  background: var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar-thumb,
+.lf-modal-backdrop *::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--lf-muted) 42%, transparent);
+  border-radius: 999px;
+  border: 2px solid var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar-thumb:hover,
+.lf-modal-backdrop *::-webkit-scrollbar-thumb:hover {
+  background: var(--lf-accent-border);
+}
+
+#jellylive-root *::-webkit-scrollbar-corner,
+.lf-modal-backdrop *::-webkit-scrollbar-corner {
+  background: var(--lf-surface);
 }
 
 #jellylive-root[hidden] {
@@ -359,7 +393,7 @@ html.jellylive-active body {
   scrollbar-gutter: stable;
   padding: 8px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
 }
 
 .lf-cat-item {
@@ -430,7 +464,7 @@ html.jellylive-active body {
 
 .lf-ch-item.active {
   background: var(--lf-accent-soft);
-  border-color: rgba(56, 189, 248, 0.55);
+  border-color: var(--lf-accent-border);
 }
 
 .lf-ch-num {
@@ -446,7 +480,7 @@ html.jellylive-active body {
   height: 26px;
   object-fit: contain;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--lf-surface-2);
   padding: 2px;
 }
 
@@ -454,7 +488,7 @@ html.jellylive-active body {
   width: 40px;
   height: 26px;
   border-radius: 5px;
-  background: rgba(148, 163, 184, 0.14);
+  background: var(--lf-surface-2);
   display: grid;
   place-items: center;
   font-size: 0.66rem;
@@ -488,7 +522,7 @@ html.jellylive-active body {
 .lf-progress-track {
   height: 3px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.2);
+  background: var(--lf-border);
   overflow: hidden;
   margin-top: 2px;
 }
@@ -512,7 +546,7 @@ html.jellylive-active body {
 }
 
 .lf-fav-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--lf-surface-hover);
 }
 
 .lf-fav-btn.is-fav {
@@ -635,7 +669,7 @@ html.jellylive-active body {
   justify-content: center;
   gap: 10px;
   background: rgba(8, 12, 19, 0.84);
-  color: var(--lf-text);
+  color: #f1f5f9;
   font-size: 0.9rem;
   text-align: center;
   padding: 20px;
@@ -702,7 +736,7 @@ html.jellylive-active body {
   gap: 10px;
   padding: 6px 8px;
   border-radius: 7px;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--lf-surface-2);
   font-size: 0.82rem;
 }
 
@@ -722,7 +756,7 @@ html.jellylive-active body {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: var(--lf-epg-cat-w, minmax(160px, max-content)) 8px minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -732,6 +766,37 @@ html.jellylive-active body {
   overflow: auto;
   background: var(--lf-stage-bg);
   position: relative;
+}
+
+.lf-epg-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lf-epg-ch-splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--lf-epg-ch-w, 220px);
+  width: 8px;
+  z-index: 6;
+  cursor: col-resize;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  transition: background 120ms ease;
+}
+
+.lf-epg-ch-splitter:hover,
+.lf-epg-ch-splitter.dragging {
+  background: var(--lf-accent-soft);
 }
 
 .lf-epg-timeline-header {
@@ -748,7 +813,8 @@ html.jellylive-active body {
   position: sticky;
   left: 0;
   z-index: 5;
-  width: 210px;
+  width: var(--lf-epg-ch-w, 220px);
+  box-sizing: border-box;
   flex: none;
   padding: 10px 12px;
   font-size: 0.75rem;
@@ -757,10 +823,22 @@ html.jellylive-active body {
   color: var(--lf-muted);
   background: var(--lf-surface);
   border-right: 1px solid var(--lf-border);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lf-epg-ch-collapsed .lf-epg-corner,
+.lf-epg-ch-collapsed .lf-epg-ch-cell {
+  width: 0 !important;
+  padding: 0 !important;
+  border-right: 0 !important;
+  overflow: hidden !important;
 }
 
 .lf-epg-slot-head {
   width: 180px;
+  box-sizing: border-box;
   flex: none;
   padding: 10px 10px;
   font-size: 0.76rem;
@@ -781,7 +859,8 @@ html.jellylive-active body {
   position: sticky;
   left: 0;
   z-index: 3;
-  width: 210px;
+  width: var(--lf-epg-ch-w, 220px);
+  box-sizing: border-box;
   flex: none;
   padding: 6px 10px;
   background: var(--lf-surface);
@@ -790,6 +869,7 @@ html.jellylive-active body {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .lf-epg-ch-cell:hover {
@@ -821,12 +901,12 @@ html.jellylive-active body {
 
 .lf-epg-block:hover {
   background: var(--lf-surface-hover);
-  border-color: rgba(56, 189, 248, 0.55);
+  border-color: var(--lf-accent-border);
 }
 
 .lf-epg-block.now {
   background: var(--lf-accent-soft);
-  border-color: rgba(56, 189, 248, 0.5);
+  border-color: var(--lf-accent-border);
 }
 
 .lf-epg-block-title {
@@ -1211,8 +1291,223 @@ html.jellylive-active .toastContainer {
 }
 
 #jellylive-reopen-pill[hidden],
-.lf-btn[hidden] {
+.lf-btn[hidden],
+.lf-tab[hidden] {
   display: none !important;
+}
+
+.lf-btn-icon {
+  padding: 0 7px;
+  min-width: 28px;
+  justify-content: center;
+}
+
+@keyframes lf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lf-activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lf-accent-border);
+  background: var(--lf-accent-soft);
+  color: var(--lf-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lf-activity-pill[hidden] {
+  display: none !important;
+}
+
+.lf-activity-pill.running .lf-ico {
+  animation: lf-spin 1.1s linear infinite;
+}
+
+.lf-activity-pill.ok {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.16);
+}
+
+.lf-activity-pill.err {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.16);
+}
+
+.lf-settings-modal {
+  width: min(480px, 100%);
+}
+
+.lf-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lf-theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--lf-border);
+  background: var(--lf-surface-2);
+  color: var(--lf-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.lf-theme-swatch:hover {
+  background: var(--lf-surface-hover);
+}
+
+.lf-theme-swatch.active {
+  border-color: var(--lf-accent);
+  box-shadow: 0 0 0 1px var(--lf-accent);
+  background: var(--lf-accent-soft);
+}
+
+.lf-theme-dots {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.lf-theme-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  display: inline-block;
+}
+
+.lf-theme-dot + .lf-theme-dot {
+  margin-left: -4px;
+}
+
+.lf-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.lf-settings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.lf-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+}
+
+.lf-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lf-settings-field[hidden] {
+  display: none !important;
+}
+
+.lf-settings-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lf-text);
+}
+
+.lf-settings-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--lf-text);
+  cursor: pointer;
+}
+
+.lf-settings-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--lf-accent);
+  cursor: pointer;
+}
+
+.lf-settings-desc {
+  font-size: 0.76rem;
+  color: var(--lf-muted);
+  line-height: 1.35;
+}
+
+.lf-settings-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lf-settings-status {
+  font-size: 0.76rem;
+  color: var(--lf-muted);
+  line-height: 1.35;
+}
+
+.lf-settings-status.ok {
+  color: var(--lf-accent);
+}
+
+.lf-settings-status.err {
+  color: #f87171;
+}
+
+.lf-settings-select,
+.lf-settings-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--lf-border);
+  background: var(--lf-surface-2);
+  color: var(--lf-text);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.lf-settings-select:focus,
+.lf-settings-input:focus {
+  outline: none;
+  border-color: var(--lf-accent);
+}
+
+.lf-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--lf-border);
 }
 
 /* Native top-layer mobile search dialog (bypasses Android WebView / Jellyfin focus traps) */
@@ -1305,6 +1600,9 @@ html.jellylive-active .toastContainer {
   .lf-epg-grid-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+  }
+  .lf-epg-ch-splitter {
+    display: none;
   }
   .lf-vod-main {
     grid-template-columns: minmax(0, 1fr);
