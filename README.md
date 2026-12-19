@@ -16,7 +16,7 @@ Live TV channel playback, VOD movie playback and the EPG Guide.
 
 ## Highlights
 
-- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched**, fast searchable channel list (`Show more` + `Show all`) with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
+- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched** (with per-channel `×` removal and **`Clear all [N]`** badge), fast searchable channel list (`Show more` + `Show all`, preserving expanded limits and scroll position on selection) with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
 - **Resizable 50/50 VOD Browser:** Browse your Jellyfin Movie & Series libraries (including IPTV `.strm` VOD libraries) in a responsive poster grid (`Load more` + chunked `Load all`) with a draggable splitter (`22%–78%`, double-click to reset) and instant inline playback (Movies & Series with Season tabs + auto-play next episode).
 - **Configurable EPG Timeline Grid (6 / 12 / 24h):** Horizontal TV Guide with auto-sized, draggable & collapsible **Categories** and **Channels** columns, batched loading (`Show more` + `Load all`), automatic filtering of dummy placeholder blocks, per-channel fallback XMLTV EPG lookup, and honest `No EPG available` states; click any channel or show to tune immediately.
 - **Built-In Themes & Theme Inheritance:** Inherits your active Jellyfin / SleekFin theme by default (`Inherit`), or switch per-user with live preview between **Midnight OLED**, **Slate Broadcast**, **Crimson Cinema**, **Nordic Frost**, and **Daylight** — including scrollbars and native controls.
@@ -131,6 +131,23 @@ Jellyfin.Plugin.JellyLive/
     ├── app.css                           # Scoped (.lf-*) theme-adaptive styles
     └── logo.png                          # Embedded JellyLive logo mark
 ```
+
+## Testing
+
+Run the full automated test suites locally (xUnit and Node.js also run automatically in GitHub Actions CI on every push and PR):
+
+```bash
+# C# xUnit backend tests (24 tests)
+dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
+
+# Node.js frontend utility, CSS invariant & metadata tests (19 tests)
+node --test tests/app.test.js
+
+# Optional Playwright Chromium E2E smoke test
+node tests/e2e/smoke.spec.mjs
+```
+
+See [tests/e2e/README.md](tests/e2e/README.md) for Playwright setup.
 
 ## Contributing
 
