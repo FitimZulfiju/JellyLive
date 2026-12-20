@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class StalkerClientTests
 {
@@ -245,6 +245,28 @@ public sealed class StalkerClientTests
         var p2 = await client.GetVodPageAsync(Source, "vod", page: 2);
         Assert.Single(p2.Items);
         Assert.False(p2.HasMore);
+    }
+
+    [Fact]
+    public void SafeEndpointAndDescribeError_GivePlainGuidanceWithoutLeakingSecrets()
+    {
+        var safe = StalkerClient.SafeEndpoint("http://portal.example:80/c/portal.php?mac=00:1A:79:AA:BB:CC&token=SECRET");
+        Assert.Equal("http://portal.example/c/portal.php", safe);
+        Assert.DoesNotContain("SECRET", safe);
+        Assert.DoesNotContain("00:1A:79", safe);
+
+        var err403 = StalkerClient.DescribeStalkerError(new HttpRequestException("HTTP 403", null, HttpStatusCode.Forbidden), safe);
+        Assert.Contains("HTTP 403", err403);
+        Assert.Contains("MAC address", err403);
+        Assert.Contains($"endpoint={safe}", err403);
+
+        var err404 = StalkerClient.DescribeStalkerError(new HttpRequestException("HTTP 404", null, HttpStatusCode.NotFound), safe);
+        Assert.Contains("HTTP 404", err404);
+        Assert.Contains("/portal.php", err404);
+
+        var errHtml = StalkerClient.DescribeStalkerError(new InvalidOperationException("Non-JSON handshake response"), safe);
+        Assert.Contains("non-JSON", errHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("status=non-json", errHtml);
     }
 
     private static HttpResponseMessage JsonResponse(string json) =>

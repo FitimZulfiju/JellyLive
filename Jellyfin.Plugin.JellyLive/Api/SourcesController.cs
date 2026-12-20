@@ -84,7 +84,8 @@ public sealed class SourcesController : ControllerBase
         return await WrapAsync(async () =>
         {
             var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
-            return new { count = channels.Count, channels };
+            var safeChannels = channels.Select(c => c with { StreamUrl = string.Empty }).ToList();
+            return new { count = safeChannels.Count, channels = safeChannels };
         }).ConfigureAwait(false);
     }
 
@@ -111,10 +112,12 @@ public sealed class SourcesController : ControllerBase
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
                 var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken).ConfigureAwait(false);
-                return (object)new { count = pg.Items.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = pg.Items };
+                var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+                return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
             var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
-            return new { count = items.Count, totalItems = items.Count, page = 1, pageSize = items.Count, hasMore = false, items };
+            var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+            return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
     }
 
@@ -141,10 +144,12 @@ public sealed class SourcesController : ControllerBase
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
                 var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken).ConfigureAwait(false);
-                return (object)new { count = pg.Items.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = pg.Items };
+                var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+                return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
             var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
-            return new { count = items.Count, totalItems = items.Count, page = 1, pageSize = items.Count, hasMore = false, items };
+            var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+            return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
     }
 

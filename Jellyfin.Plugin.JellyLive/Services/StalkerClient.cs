@@ -1,11 +1,19 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Services;
+namespace Jellyfin.Plugin.JellyLive.Services;
 
 public sealed class StalkerClient
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<StalkerClient>? _logger;
     private readonly ConcurrentDictionary<string, CachedToken> _tokens = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _resolvedEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(25);
+
+    [ActivatorUtilitiesConstructor]
+    public StalkerClient(IHttpClientFactory httpClientFactory, ILogger<StalkerClient> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
 
     public StalkerClient(IHttpClientFactory httpClientFactory)
     {
@@ -24,7 +32,11 @@ public sealed class StalkerClient
             var token = await GetTokenAsync(source, forceRefresh: true, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(token))
             {
-                return new SourceTestResultDto(false, "Stalker handshake did not return a token.");
+                var safeEp = SafeEndpoint(_resolvedEndpoints.TryGetValue(source.Id, out var known) ? known : source.Url);
+                _logger?.LogWarning("JellyLive Stalker test failed: endpoint={Endpoint} status=no-token", safeEp);
+                return new SourceTestResultDto(
+                    false,
+                    $"Portal responded, but refused to issue a token. Check that the MAC address is registered with your provider, or fill in Device ID / Serial Number / portal login under Additional Portal Settings. (Diagnostic: endpoint={safeEp}, status=no-token)");
             }
 
             var profile = await CallPortalAsync(source, token, BuildProfileQuery(source), cancellationToken).ConfigureAwait(false);
@@ -36,14 +48,57 @@ public sealed class StalkerClient
 
             return new SourceTestResultDto(
                 true,
-                $"Connected (MAC {source.MacAddress}).",
+                $"Connected via {SafeEndpoint(_resolvedEndpoints.TryGetValue(source.Id, out var ep) ? ep : source.Url)}.",
                 AccountStatus: string.IsNullOrWhiteSpace(status) ? "Active" : status,
                 ExpiresAt: expires);
         }
         catch (Exception ex)
         {
-            return new SourceTestResultDto(false, $"Stalker connection failed: {ex.Message}");
+            var safeEp = SafeEndpoint(_resolvedEndpoints.TryGetValue(source.Id, out var known) ? known : source.Url);
+            var statusCode = ex is HttpRequestException hre && hre.StatusCode.HasValue ? ((int)hre.StatusCode.Value).ToString(CultureInfo.InvariantCulture) : "error";
+            var friendly = DescribeStalkerError(ex, safeEp);
+            _logger?.LogWarning("JellyLive Stalker test failed: endpoint={Endpoint} status={Status} reason={Reason}", safeEp, statusCode, ex.GetType().Name);
+            return new SourceTestResultDto(false, friendly);
         }
+    }
+
+    public static string SafeEndpoint(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "(empty)";
+        if (Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            return $"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}";
+        }
+        var qIdx = url.IndexOf('?');
+        return qIdx >= 0 ? url[..qIdx].Trim() : url.Trim();
+    }
+
+    public static string DescribeStalkerError(Exception ex, string safeEndpoint)
+    {
+        var msg = ex.Message ?? string.Empty;
+        var httpStatus = ex is HttpRequestException hre && hre.StatusCode.HasValue ? (int?)hre.StatusCode.Value : null;
+        if (httpStatus is 401 or 403 || msg.Contains("HTTP 401", StringComparison.Ordinal) || msg.Contains("HTTP 403", StringComparison.Ordinal))
+        {
+            var code = httpStatus ?? (msg.Contains("401", StringComparison.Ordinal) ? 401 : 403);
+            return $"Portal rejected the request (HTTP {code}). Your MAC address may be unregistered/blocked, your token expired, or the portal requires a custom User-Agent or Device ID under Additional Portal Settings. (Diagnostic: endpoint={safeEndpoint}, status={code})";
+        }
+        if (httpStatus == 404 || msg.Contains("HTTP 404", StringComparison.Ordinal))
+        {
+            return $"Portal endpoint was not found (HTTP 404). Try a URL ending in /c/, /portal.php, or /server/load.php. (Diagnostic: endpoint={safeEndpoint}, status=404)";
+        }
+        if (msg.Contains("Non-JSON", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Portal returned HTML or non-JSON instead of a Stalker API response. Double-check the portal URL path or check if Cloudflare/a login page is blocking requests. (Diagnostic: endpoint={safeEndpoint}, status=non-json)";
+        }
+        if (ex is TaskCanceledException)
+        {
+            return $"Portal timed out while connecting. Verify the host is reachable from the Jellyfin server. (Diagnostic: endpoint={safeEndpoint}, status=timeout)";
+        }
+        if (httpStatus.HasValue)
+        {
+            return $"Portal returned HTTP {httpStatus.Value}. Verify the URL and try again later. (Diagnostic: endpoint={safeEndpoint}, status={httpStatus.Value})";
+        }
+        return $"Could not connect to portal ({ex.GetType().Name}). Verify the URL, scheme (http/https), and port from the Jellyfin server. (Diagnostic: endpoint={safeEndpoint}, status=network-error)";
     }
 
     public async Task<IReadOnlyList<SourceCategoryDto>> GetCategoriesAsync(
@@ -349,14 +404,14 @@ public sealed class StalkerClient
                 using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    lastErr = new HttpRequestException($"HTTP {(int)resp.StatusCode} from {endpoint}");
+                    lastErr = new HttpRequestException($"HTTP {(int)resp.StatusCode} from {SafeEndpoint(endpoint)}", null, resp.StatusCode);
                     continue;
                 }
 
                 var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(text) || !text.TrimStart().StartsWith('{'))
                 {
-                    lastErr = new InvalidOperationException($"Non-JSON handshake response from {endpoint}");
+                    lastErr = new InvalidOperationException($"Non-JSON handshake response from {SafeEndpoint(endpoint)}");
                     continue;
                 }
 

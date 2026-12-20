@@ -8,6 +8,8 @@
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
 
+> **Compatibility:** JellyLive requires **Jellyfin Server `12.4.0+` (`.NET 10`)**. On Jellyfin `10.x` servers, the plugin catalogue will show **`Not Supported`** because it targets Jellyfin `12.x`.
+
 ## Demo
 
 ![JellyLive demo - Live TV, VOD and EPG Guide](assets/demo.gif)
@@ -98,6 +100,8 @@ If you like it, starring the repo helps other people find it.
 ### Admin Settings (Server-Wide, Tabbed UI)
 Open **Dashboard → Plugins → JellyLive** to manage three dedicated tabs (with the plugin version badge displayed in the header):
 
+> **Credential Storage:** Direct source credentials (Xtream username/password, Stalker MAC/device IDs/portal login) and the optional TMDB API key are stored in plain text inside Jellyfin's standard plugin config XML (`<jellyfin-config>/plugins/configurations/Jellyfin.Plugin.JellyLive.xml`). Only Jellyfin server administrators and users with filesystem access to the config directory can view them; non-admin users only see redacted source names/types and same-origin proxy streams.
+
 1. **Direct IPTV Sources** *(default tab, with live count badge)*:
    - Add, **Test Connection**, **Edit**, **Filter** (large popup for Live TV / VOD / Series categories), and **Remove** M3U, Xtream Codes, and Stalker Portal (MAC) sources with live sync progress modal.
    - Default **`Auto-detect (Recommended)`** mode provides a multi-row paste box with live examples and fills URL, type, credentials, MAC address, and default name automatically.
@@ -132,6 +136,17 @@ Click the **Settings** gear icon next to **Classic View** inside JellyLive to cu
 | **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
 | **EPG Guide Window** | `12 hours` | Choose `6 hours`, `12 hours`, or `24 hours` for the EPG timeline grid. |
 | **Refresh EPG** | - | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
+
+## Stalker Portal Troubleshooting
+
+Stalker/Ministra portals vary widely between providers. Click **Test Connection** in **Dashboard → Plugins → JellyLive → Direct IPTV Sources** to get a plain-language diagnosis with a safe diagnostic line (endpoint + status, **no MAC, password, or token**):
+
+- **HTTP `401` / `403` (rejected request):** Verify the MAC address is registered with your provider. Some portals also block default User-Agents or lock onto a specific Device ID/Serial Number - try setting those under **Additional Portal Settings**.
+- **HTTP `404` (endpoint not found):** Try changing the portal URL to end in `/c/`, `/portal.php`, or `/server/load.php`.
+- **Non-JSON / HTML response:** The URL likely returned a web page, login screen, or Cloudflare/WAF block instead of a Stalker API response. Double-check the URL path and whether the portal is reachable from your Jellyfin server.
+- **Handshake returned no token (`status=no-token`):** The portal responded but refused to issue a session token. Check your MAC registration, or fill in **Device ID 1/2**, **Serial Number**, or optional portal **Username/Password**.
+- **Timeout / network error:** Verify DNS, `http://` vs `https://`, and port connectivity from inside the Jellyfin server container/host.
+- **Opening an issue:** Share only the `(Diagnostic: endpoint=..., status=...)` line from the Test Connection result or Jellyfin server log - never post your MAC address, password, or full URL with credentials.
 
 ## Keyboard Shortcuts (Live TV)
 
