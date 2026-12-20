@@ -16,7 +16,7 @@
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
 
-> **Compatibility:** JellyLive requires **Jellyfin Server `12.4.0+` (`.NET 10`)**. On Jellyfin `10.x` servers, the plugin catalogue will show **`Not Supported`** because it targets Jellyfin `12.x`.
+> **Compatibility:** JellyLive requires **Jellyfin Server `12.4.0+` (`.NET 10`)**. On anything older (Jellyfin `10.x` and `12.x` below `12.4`), the plugin catalogue will show **`Not Supported`**.
 
 ## Demo
 
