@@ -4,6 +4,14 @@
 
 <h1 align="center">JellyLive</h1>
 
+<p align="center">
+  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/jellyfin-plugin-jellylive?label=release" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Jellyfin-12.4.0%2B-00A4DC?logo=jellyfin&logoColor=white" alt="Jellyfin 12.4.0+" />
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10.0" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/jellyfin-plugin-jellylive" alt="License" /></a>
+</p>
+
 **JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface - while staying 100% native to Jellyfin under the hood.
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
