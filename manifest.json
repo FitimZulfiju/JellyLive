@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.0.0.0",
+        "changelog": "v2.0.0.0: Major release adding standalone Direct IPTV Sources (M3U, Xtream Codes, Stalker Portal MAC) with no Jellyfin tuner or .strm files required, IPTVnator-style Auto-detect paste, advanced Stalker Portal options (endpoint probing, MAG headers, sn generator, StbEmu SHA-256 device IDs, signature/signature2, optional login, custom User-Agent), per-source category Filter popup with sync progress/cancel modal, chunked VOD/Series loading with background fetch, same-origin HMAC-signed stream proxy with mpegts.js fallback, optional TMDB Metadata tab (key test/detect, universal title normalizer, multi-pass fallback), custom hover-reveal video controls (Play/Pause, Stop everywhere, -10s/+10s, Prev/Next Episode, speed, Mute/Volume, PiP, multi-device Jellyfin Cast picker + browser Cast/AirPlay fallback, Fullscreen), instant in-memory tab/source caching with context-aware top-bar Refresh, scroll preservation on Show more / Load all, per-user server-synced Favorites & Recently Watched, automatic global loading pill, 3-tab Admin Settings UI, and consolidated GlobalUsings.cs",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.0.0.0/jellylive_2.0.0.0.zip",
+        "checksum": "f32431540bd9d39570aa85e6dab56f2a",
+        "timestamp": "2026-12-20T07:15:21Z"
+      },
+      {
         "version": "1.0.1.0",
         "changelog": "v1.0.1.0: Preserve Show All / Load All list limits and scroll position on selection, add selective (\u00d7) and Clear all [N] badge for Recently Watched, fix XMLTV program description parsing bug, and add automated xUnit, Node.js, and Playwright E2E test suites",
         "targetAbi": "12.0.0.0",
