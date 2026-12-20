@@ -1,17 +1,21 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "1.0.1.0"
+version: "2.0.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
-overview: "Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin."
+overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
 description: >
-  JellyLive transforms Jellyfin's Live TV screen into a fast, theme-adaptive
-  experience with real M3U group-title categories, a 50/50 resizable VOD
-  browser, an interactive EPG timeline grid, optional fallback XMLTV EPG feeds,
-  per-user favorites, and native Jellyfin HLS transcoding.
+  Fast, theme-adaptive Live TV, VOD Movies/Series, and EPG Guide UI for
+  Jellyfin. Connect direct M3U, Xtream Codes, and Stalker Portal (MAC) sources
+  with smart auto-detect and category filtering - no native tuner setup
+  required - plus native Jellyfin Live TV support, optional XMLTV fallback
+  EPG, TMDB metadata enrichment, custom hover-reveal player controls
+  (-10s/+10s, Prev/Next Episode, speed, Stop, PiP, multi-device Cast picker),
+  instant in-memory tab switching, and per-user synced Favorites & Recently
+  Watched.
 owner: "FitimZulfiju"
 category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v1.0.1.0: Preserve Show All / Load All list limits and scroll position on selection, add selective (×) and Clear all [N] badge for Recently Watched, fix XMLTV program description parsing bug, and add automated xUnit, Node.js, and Playwright E2E test suites."
+changelog: "v2.0.0.0: Major release adding standalone Direct IPTV Sources (M3U, Xtream Codes, Stalker Portal MAC) with no Jellyfin tuner or .strm files required, IPTVnator-style Auto-detect paste, advanced Stalker Portal options (endpoint probing, MAG headers, sn generator, StbEmu SHA-256 device IDs, signature/signature2, optional login, custom User-Agent), per-source category Filter popup with sync progress/cancel modal, chunked VOD/Series loading with background fetch, same-origin HMAC-signed stream proxy with mpegts.js fallback, optional TMDB Metadata tab (key test/detect, universal title normalizer, multi-pass fallback), custom hover-reveal video controls (Play/Pause, Stop everywhere, -10s/+10s, Prev/Next Episode, speed, Mute/Volume, PiP, multi-device Jellyfin Cast picker + browser Cast/AirPlay fallback, Fullscreen), instant in-memory tab/source caching with context-aware top-bar Refresh, scroll preservation on Show more / Load all, per-user server-synced Favorites & Recently Watched, automatic global loading pill, 3-tab Admin Settings UI, and consolidated GlobalUsings.cs."

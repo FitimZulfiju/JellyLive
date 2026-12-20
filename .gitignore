@@ -7,3 +7,4 @@ dist/
 *.suo
 AGENTS.md
 node_modules/
+.sandbox/

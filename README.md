@@ -4,46 +4,64 @@
 
 <h1 align="center">JellyLive</h1>
 
-**JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
+**JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface - while staying 100% native to Jellyfin under the hood.
 
 No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
 
 ## Demo
 
-![JellyLive demo — Live TV, VOD and EPG Guide](assets/demo.gif)
+![JellyLive demo - Live TV, VOD and EPG Guide](assets/demo.gif)
 
 Live TV channel playback, VOD movie playback and the EPG Guide.
 
 ## Highlights
 
-- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners), **★ Favorites**, **◷ Recently Watched** (with per-channel `×` removal and **`Clear all [N]`** badge), fast searchable channel list (`Show more` + `Show all`, preserving expanded limits and scroll position on selection) with logos, channel numbers, live **Now Playing** progress bars, inline HLS player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
+- **Direct IPTV Sources (Zero Tuner / Zero `.strm` Bloat):** Connect standalone **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources directly inside JellyLive alongside (or completely without) Jellyfin Live TV tuners. Includes a standalone `#/jellylive` route, a Home screen entry card on zero-library servers, per-user source switcher in the top bar (persisted per user and auto-selected when only one source exists), background cache pre-warming on save, instant per-source client cache, and race-free switching.
+- **IPTVnator-Style Auto-Detect & Editable Sources:** Paste a plain M3U URL, an Xtream `get.php` / `player_api.php` link, or a multi-line Stalker `Portal + MAC Addr` block into the multi-row Auto-detect box and JellyLive detects the type, fills credentials, and suggests a default source name automatically. Added sources can be edited (leaving Password blank preserves the existing secret) and removed cleanly with automatic cleanup of user references.
+- **Full Stalker Portal Support:** Probes `/c/portal.php`, `/portal.php`, `/server/load.php`, and `/stalker_portal/server/load.php`, sends MAG headers, normalizes MAC format (colons, hyphens, dots, casing), auto-refreshes expired tokens on `401`/`403`, and exposes collapsible **Additional Portal Settings** (`sn` generator, StbEmu SHA-256 device ID generator, `device_id`/`device_id2`, `signature`/`signature2`, optional portal login, timezone, language, and custom User-Agent).
+- **Same-Origin Stream Proxy & `mpegts.js` Fallback:** Streams direct Live TV, Movies, and Series episodes through an authenticated same-origin proxy with HMAC-signed HLS segment tokens (no extra HLS/proxy ports required) and automatic `mpegts.js` fallback for `.ts` live streams.
+- **Chunked VOD/Series & Per-Source History/Favorites:** Direct VOD loads the first chunk immediately with real `totalItems` and silently fetches remaining pages in the background. Includes per-source **★ Favorites**, **◷ Recent** (with per-item `×` delete and active-only badge counts matching Live TV), and server-synced per-user state.
+- **3-Pane Live TV:** Categories (`group-title` parsed straight from Jellyfin's M3U tuners or direct sources), **★ Favorites**, **◷ Recently Watched** (scoped per source with exact matching counts, per-channel `×` removal, and **`Clear all [N]`** badge), fast searchable channel list (`Show more` + `Show all`, preserving expanded limits and scroll position on selection) with logos, channel numbers, live **Now Playing** progress bars, inline player, **Now & Next** EPG, and `↑` / `↓` keyboard zapping.
 - **Resizable 50/50 VOD Browser:** Browse your Jellyfin Movie & Series libraries (including IPTV `.strm` VOD libraries) in a responsive poster grid (`Load more` + chunked `Load all`) with a draggable splitter (`22%–78%`, double-click to reset) and instant inline playback (Movies & Series with Season tabs + auto-play next episode).
 - **Configurable EPG Timeline Grid (6 / 12 / 24h):** Horizontal TV Guide with auto-sized, draggable & collapsible **Categories** and **Channels** columns, batched loading (`Show more` + `Load all`), automatic filtering of dummy placeholder blocks, per-channel fallback XMLTV EPG lookup, and honest `No EPG available` states; click any channel or show to tune immediately.
-- **Built-In Themes & Theme Inheritance:** Inherits your active Jellyfin / SleekFin theme by default (`Inherit`), or switch per-user with live preview between **Midnight OLED**, **Slate Broadcast**, **Crimson Cinema**, **Nordic Frost**, and **Daylight** — including scrollbars and native controls.
-- **Unified Topbar Activity Pill & 1-Click EPG Refresh:** Live progress pill in the top bar tracks ongoing **Refresh EPG** (including Jellyfin's `RefreshGuide` task for admins), **EPG Load all**, **VOD Load all**, and initial channel loading — even after closing the Settings modal.
+- **Built-In Themes & Theme Inheritance:** Inherits your active Jellyfin / SleekFin theme by default (`Inherit`), or switch per-user with live preview between **Midnight OLED**, **Slate Broadcast**, **Crimson Cinema**, **Nordic Frost**, and **Daylight** - including scrollbars and native controls.
+- **Per-Source Category Filtering & Sync Progress:** Blue-highlighted **`Filter`** button opens a large popup (`80vw × 80vh`) with **Live TV / VOD / Series** tabs, search, and bulk Enable/Disable/Invert controls. Adding or removing a source shows a live sync progress modal with **Stop sync**.
+- **Optional TMDB Metadata Enrichment:** Dedicated **Metadata (TMDB)** admin tab with **Test API Key**, **Detect Existing Key** (scans other installed Jellyfin plugin configs), region selector, and cache status/clear. Includes a universal title normalizer (handles prefixes, tags, scene dots, underscores, trailing `- 2024` years, `S01E02`) and multi-pass fallback matching for VOD Details.
+- **Custom Hover-Reveal Player Controls:** Replaces native `<video controls>` so controls never vanish when the player is resized small. Includes Play/Pause, **Stop** (direct IPTV and native Jellyfin), VOD **`-10s`/`+10s`**, **`Prev`/`Next Episode`** (auto-shown for Series), speed toggle (`1×–2×`), Mute/Volume, PiP, **multi-device Cast picker** (Jellyfin remote sessions + browser Cast/AirPlay fallback), and Fullscreen.
+- **Instant In-Memory Switching & Manual Refresh:** Returning to **Live TV**, **VOD**, or **EPG** (5-minute grid cache) reads from memory with zero reload; a context-aware top-bar **Refresh** button reloads the active tab on demand, and **Show more** / **Load all** preserve scroll position across all three tabs.
+- **Unified Global Activity Pill & 1-Click EPG Refresh:** Automatic global in-flight indicator tracks ongoing requests across **Live TV**, **VOD**, **EPG**, **Refresh EPG** (including Jellyfin's `RefreshGuide` task for admins), **EPG Load all**, and **VOD Load all** - even after closing the Settings modal.
 - **Dynamic Live Counts:** Real-time counts for categories, channels, and VOD libraries that update with every keystroke.
 - **100% Native Jellyfin:** Uses the signed-in user's Jellyfin `ApiClient` session (multi-user accounts, permissions, per-user Favorites) and Jellyfin's own `ffmpeg` / hardware-accelerated HLS transcoding (with clean `LiveStreams/Close` & `ActiveEncodings` teardown on channel switch or exit).
 - **Non-Intrusive:** Full-viewport single top bar with **← Home**, **Classic View**, and a per-user **Settings** gear icon; never modifies Jellyfin's Admin Dashboard (`#/dashboard/livetv`) or other plugins' DOM.
 
 ## Screenshots
 
-### Live TV — 3-Pane Split View
+### Live TV - 3-Pane Split View
 ![JellyLive Live TV](assets/screenshots/live-tv.png)
 
-### VOD — Resizable 50/50 Poster Grid & Inline Player
-![JellyLive VOD](assets/screenshots/vod.png)
+### VOD - Movies (50/50 Poster Grid & Inline Player)
+![JellyLive VOD Movies](assets/screenshots/vod.png)
 
-### EPG Guide — Configurable Horizontal Timeline
+### VOD - Series (Seasons & Episode Playback)
+![JellyLive VOD Series](assets/screenshots/series.png)
+
+### EPG Guide - Configurable Horizontal Timeline
 ![JellyLive EPG Guide](assets/screenshots/epg-guide.png)
 
-### Admin Settings — Live Diagnostics, Presets & Native Refresh Actions
-![JellyLive Settings](assets/screenshots/settings.png)
+### In-App Settings - Themes, EPG Window & History
+![JellyLive In-App Settings](assets/screenshots/user-settings.png)
+
+### Admin Settings - Direct IPTV Sources (Auto-Detect, M3U / Xtream / Stalker)
+![JellyLive Direct IPTV Sources](assets/screenshots/settings-sources.png)
+
+### Admin Settings - General & Native Live TV
+![JellyLive General Settings](assets/screenshots/settings.png)
 
 ## Requirements
 
 - **Jellyfin Server** `12.4.0+` (`.NET 10`)
 - **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin (for automatic UI injection into Jellyfin Web)
-- At least one **Live TV M3U Tuner** configured in Jellyfin (works with Dispatcharr, Threadfin, xTeVe, or any raw M3U)
+- Either a **Direct IPTV Source** (M3U, Xtream Codes, or Stalker Portal MAC added in JellyLive settings) **or** a **Live TV M3U Tuner** configured in Jellyfin (optional - both work side by side)
 
 ## Installation
 
@@ -61,7 +79,7 @@ dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Relea
 ```
 Copy `Jellyfin.Plugin.JellyLive/bin/Release/net10.0/Jellyfin.Plugin.JellyLive.dll` into:
 ```text
-<jellyfin-config>/plugins/JellyLive_1.0.1.0/
+<jellyfin-config>/plugins/JellyLive_2.0.0.0/
 ```
 Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 
@@ -77,8 +95,19 @@ If you like it, starring the repo helps other people find it.
 
 ## Configuration
 
-### Admin Settings (Server-Wide)
-Open **Dashboard → Plugins → JellyLive** to configure server-wide defaults and EPG sources:
+### Admin Settings (Server-Wide, Tabbed UI)
+Open **Dashboard → Plugins → JellyLive** to manage three dedicated tabs (with the plugin version badge displayed in the header):
+
+1. **Direct IPTV Sources** *(default tab, with live count badge)*:
+   - Add, **Test Connection**, **Edit**, **Filter** (large popup for Live TV / VOD / Series categories), and **Remove** M3U, Xtream Codes, and Stalker Portal (MAC) sources with live sync progress modal.
+   - Default **`Auto-detect (Recommended)`** mode provides a multi-row paste box with live examples and fills URL, type, credentials, MAC address, and default name automatically.
+   - Per-source **EPG Mode**: **Automatic (Provider + Fallback XMLTV)** or **Manual XMLTV EPG Only** with an optional custom XMLTV URL.
+   - Collapsible **Additional Portal Settings** for Stalker portals (serial number generator, StbEmu SHA-256 device ID generator, `device_id`/`device_id2`, `signature`/`signature2`, optional login, timezone, language, custom User-Agent).
+   - Configured sources are listed newest-first underneath the form.
+2. **General & Native Live TV**:
+   - Live status strip showing the M3U index and fallback XMLTV EPG totals.
+3. **Metadata (TMDB)**:
+   - Optional TMDB v3 API key configuration with **Test API Key**, **Detect Existing Key**, region selector, and **Clear Metadata Cache** with live entry count.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -102,7 +131,7 @@ Click the **Settings** gear icon next to **Classic View** inside JellyLive to cu
 | **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate from IPTV VOD by default; optionally switch to **All Movie & TV libraries** or **Custom library names**. |
 | **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
 | **EPG Guide Window** | `12 hours` | Choose `6 hours`, `12 hours`, or `24 hours` for the EPG timeline grid. |
-| **Refresh EPG** | — | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
+| **Refresh EPG** | - | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
 
 ## Keyboard Shortcuts (Live TV)
 
@@ -116,18 +145,35 @@ Click the **Settings** gear icon next to **Classic View** inside JellyLive to cu
 
 ```text
 Jellyfin.Plugin.JellyLive/
+├── GlobalUsings.cs                       # Consolidated project-wide global using directives
 ├── Plugin.cs                             # BasePlugin<PluginConfiguration> + Dashboard menu registration
-├── PluginServiceRegistrator.cs           # DI registration (M3U categories, XMLTV EPG, FileTransformation)
-├── Api/JellyLiveController.cs              # /JellyLive/bootstrap, /epg, /status, /refresh-*, /app.js, /app.css, /logo.png
+├── PluginServiceRegistrator.cs           # DI registration (sources, proxy, user state, TMDB, EPG, FileTransformation)
+├── Api/
+│   ├── JellyLiveController.cs            # /JellyLive/bootstrap, /epg, /status, /refresh-*, /app.js, /app.css, /logo.png
+│   ├── SourcesController.cs              # /JellyLive/sources CRUD, edit, filters, sync status/stop, live/vod/series/epg
+│   ├── StreamController.cs               # /JellyLive/stream/{sourceId}/{kind}/{itemId} & /seg/{token}
+│   ├── TmdbController.cs                 # /JellyLive/tmdb/lookup, test-key, detect-key, cache clear/status
+│   └── UserStateController.cs            # /JellyLive/user-state per-user favorites, recents & UI prefs
+├── Models/
+│   └── SourceModels.cs                   # Source configs, redacted public DTOs, paged VOD/Series & EPG models
 ├── Configuration/
-│   ├── PluginConfiguration.cs            # Plugin settings model
-│   └── configPage.html                   # 2-column Jellyfin Dashboard configuration page
+│   ├── PluginConfiguration.cs            # Plugin settings, direct IPTV sources list & TMDB metadata options
+│   └── configPage.html                   # 3-tab Dashboard config page (Direct Sources / Native Live TV / Metadata (TMDB))
 ├── Services/
 │   ├── M3uCategoryService.cs             # Reads Jellyfin LiveTvOptions M3U tuners & caches group-title map
+│   ├── M3uSourceClient.cs                # Standalone M3U URL/file parser & 404 Xtream hint
+│   ├── XtreamClient.cs                   # Xtream Codes player_api.php client (Live/VOD/Series/EPG)
+│   ├── StalkerClient.cs                  # Stalker/Ministra client (probing, MAG headers, chunked VOD/Series)
+│   ├── SourceAutoDetector.cs             # URL & multi-line block detector (M3U, Xtream, Stalker)
+│   ├── SourceFilterHelper.cs             # Per-source category filtering (include/exclude/disabled IDs)
+│   ├── SourceCatalogService.cs           # Cached catalog orchestrator, sync progress & background pre-warmer
+│   ├── StreamProxyService.cs             # Same-origin proxy with HMAC-signed HLS segment rewriting
+│   ├── TmdbMetadataService.cs            # Universal title normalizer, multi-pass TMDB lookup, key detection & cache
+│   ├── UserStateService.cs               # Per-user atomic JSON persistence & delete cleanup
 │   ├── XmltvEpgService.cs                # Optional fallback XMLTV (.xml / .xml.gz) parser & channel matcher
 │   └── FileTransformationRegistrar.cs    # Reflection hook into File Transformation for index.html injection
 └── Web/
-    ├── app.js                            # Self-contained Live TV, VOD, and EPG frontend
+    ├── app.js                            # Self-contained Live TV, VOD/Series, EPG & hover player controls frontend
     ├── app.css                           # Scoped (.lf-*) theme-adaptive styles
     └── logo.png                          # Embedded JellyLive logo mark
 ```
@@ -137,10 +183,10 @@ Jellyfin.Plugin.JellyLive/
 Run the full automated test suites locally (xUnit and Node.js also run automatically in GitHub Actions CI on every push and PR):
 
 ```bash
-# C# xUnit backend tests (24 tests)
+# C# xUnit backend tests (86 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
-# Node.js frontend utility, CSS invariant & metadata tests (19 tests)
+# Node.js frontend utility, CSS invariant & metadata tests (23 tests)
 node --test tests/app.test.js
 
 # Optional Playwright Chromium E2E smoke test

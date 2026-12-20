@@ -109,6 +109,18 @@
     chevUp: svgIcon('<polyline points="18 15 12 9 6 15"/>'),
     chevDown: svgIcon('<polyline points="6 9 12 15 18 9"/>'),
     maximize: svgIcon('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
+    play: svgIcon('<polygon points="6 4 20 12 6 20 6 4"/>'),
+    pause: svgIcon('<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'),
+    volOn: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
+    volOff: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'),
+    pip: svgIcon('<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>'),
+    cast: svgIcon('<path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/>'),
+    prevEp: svgIcon('<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>'),
+    nextEp: svgIcon('<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>'),
+    back10: svgIcon('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'),
+    fwd10: svgIcon('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'),
+    close: svgIcon('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
+    check: svgIcon('<polyline points="20 6 9 17 4 12"/>'),
     info: svgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'),
     plus: svgIcon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
     stop: svgIcon('<rect x="6" y="6" width="12" height="12" rx="1.5"/>'),
@@ -142,11 +154,33 @@
     selectedChannelId: null,
     channelLimit: 150,
     epgLimit: 100,
+    sources: [],
+    activeSourceId: "__JELLYFIN__",
+    jfChannels: [],
+    directVodKind: "vod",
+    directVodAllItems: [],
+    directVodTotal: 0,
+    directSeriesAllItems: [],
+    directSeriesTotal: 0,
+    directVodCategories: [],
+    directSeriesCategories: [],
+    directVodCategoryId: "",
+    sourceSwitchSeq: 0,
+    sourceAbort: null,
+    vodReqSeq: 0,
+    vodQueue: { length: 0, index: -1, playAt: null },
+    sourceCache: new Map(),
+    epgGridCacheKey: "",
+    epgGridCachedAt: 0,
     hls: null,
+    mpegts: null,
+    vodMpegts: null,
     activeSession: null,
     epgRequestId: 0,
     epgGridRequestId: 0,
     activities: new Map(),
+    inflightCount: 0,
+    inflightTimer: null,
     activityFlash: {
       text: "",
       detail: "",
@@ -212,8 +246,33 @@
     const path = (window.location.pathname || "").toLowerCase();
     // Never hijack Jellyfin Admin Dashboard routes (#/dashboard/livetv, #/dashboard/...)
     if (hash.includes("/dashboard") || path.includes("/dashboard")) return false;
-    // Match ONLY the viewer Live TV screen (#/livetv, #!/livetv, #/livetv?..., #/livetv.html)
-    return /^#!?\/livetv(?:$|[/?#]|\.html)/.test(hash) || /\/livetv(?:$|[/?#])/.test(path);
+    // Match viewer Live TV screen AND dedicated zero-tuner #/jellylive route
+    return (
+      /^#!?\/(?:livetv|jellylive)(?:$|[/?#]|\.html)/.test(hash) ||
+      /\/(?:livetv|jellylive)(?:$|[/?#])/.test(path)
+    );
+  }
+
+  function ensureDrawerEntry() {
+    if (document.getElementById("lf-drawer-link")) return;
+    const container = document.querySelector(".mainDrawer-scrollContainer");
+    if (!container) return;
+    const link = document.createElement("a");
+    link.id = "lf-drawer-link";
+    link.href = "#/jellylive";
+    link.className = "navMenuOption lnkMediaFolder emby-button";
+    link.setAttribute("is", "emby-linkbutton");
+    link.innerHTML = `<span class="navMenuOptionIcon material-icons live_tv" aria-hidden="true"></span><span class="navMenuOptionText">JellyLive</span>`;
+    link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      window.location.hash = "#/jellylive";
+    });
+    const header = container.querySelector(".sidebarHeader");
+    if (header && header.parentElement === container) {
+      header.insertAdjacentElement("afterend", link);
+    } else {
+      container.prepend(link);
+    }
   }
 
   function getApi() {
@@ -349,7 +408,128 @@
   function recentsKey() {
     const api = getApi();
     const uid = api?.getCurrentUserId?.() || "anon";
-    return `jellylive:recents:${uid}`;
+    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    return `jellylive:recents:${uid}${src}`;
+  }
+
+  function vodRecentsKey() {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    return `jellylive:vod-recents:${uid}${src}`;
+  }
+
+  function getVodRecents() {
+    try {
+      const raw = localStorage.getItem(vodRecentsKey());
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function pushVodRecent(item) {
+    if (!item?.Id) return;
+    const entry = {
+      Id: item.Id,
+      Name: item.Name || "Untitled",
+      Type: item.Type || "Movie",
+      ProductionYear: item.ProductionYear || "",
+      CommunityRating: item.CommunityRating ?? null,
+      Overview: item.Overview || "",
+      ImageTags: item.ImageTags || null,
+      __sourceId: item.__sourceId || null,
+      __posterUrl: item.__posterUrl || "",
+      __ext: item.__ext || "mp4",
+    };
+    const next = [entry, ...getVodRecents().filter((r) => String(r.Id) !== String(entry.Id))].slice(0, 25);
+    try { localStorage.setItem(vodRecentsKey(), JSON.stringify(next)); } catch { /* noop */ }
+  }
+
+  function clearVodRecents() {
+    try { localStorage.removeItem(vodRecentsKey()); } catch { /* noop */ }
+    if (state.vodLibraryId === "__VOD_RECENT__") {
+      state.vodItems = [];
+      state.vodTotal = 0;
+      renderVodList();
+    }
+    renderVodToolbar();
+    updateTopResultCount();
+  }
+
+  function removeVodRecent(itemId, cardEl) {
+    const next = getVodRecents().filter((r) => String(r.Id) !== String(itemId));
+    try {
+      if (next.length) localStorage.setItem(vodRecentsKey(), JSON.stringify(next));
+      else localStorage.removeItem(vodRecentsKey());
+    } catch { /* noop */ }
+    state.vodItems = state.vodItems.filter((i) => String(i.Id) !== String(itemId));
+    state.vodTotal = next.length;
+    if (cardEl && next.length > 0) {
+      cardEl.remove();
+      const countEl = rootEl?.querySelector("#lf-vod-count");
+      if (countEl) countEl.textContent = String(state.vodTotal);
+    } else {
+      renderVodList();
+    }
+    renderVodToolbar();
+    updateTopResultCount();
+  }
+
+  function vodFavsKey() {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    return `jellylive:vod-favs:${uid}${src}`;
+  }
+
+  function getVodFavs() {
+    try {
+      const raw = localStorage.getItem(vodFavsKey());
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function isVodFav(itemId) {
+    return getVodFavs().some((f) => String(f.Id) === String(itemId));
+  }
+
+  function toggleVodFav(item) {
+    if (!item?.Id) return false;
+    const favs = getVodFavs();
+    const idx = favs.findIndex((f) => String(f.Id) === String(item.Id));
+    let added;
+    if (idx >= 0) {
+      favs.splice(idx, 1);
+      added = false;
+    } else {
+      favs.unshift({
+        Id: item.Id,
+        Name: item.Name || "Untitled",
+        Type: item.Type || "Movie",
+        ProductionYear: item.ProductionYear || "",
+        CommunityRating: item.CommunityRating ?? null,
+        Overview: item.Overview || "",
+        ImageTags: item.ImageTags || null,
+        __sourceId: item.__sourceId || null,
+        __posterUrl: item.__posterUrl || "",
+        __ext: item.__ext || "mp4",
+      });
+      added = true;
+    }
+    try { localStorage.setItem(vodFavsKey(), JSON.stringify(favs.slice(0, 200))); } catch { /* noop */ }
+    if (state.vodLibraryId === "__VOD_FAV__") {
+      state.vodItems = favs;
+      state.vodTotal = favs.length;
+      renderVodList();
+    }
+    renderVodToolbar();
+    updateTopResultCount();
+    return added;
   }
 
   function uiSettingsKey() {
@@ -629,7 +809,7 @@
     }
     const reloadTasks = [];
     if (state.activeTab === TAB_EPG) {
-      reloadTasks.push(renderEpgGrid());
+      reloadTasks.push(renderEpgGrid(state.epgLimit, true));
     }
     if (state.selectedChannelId) {
       const ch = state.channels.find((c) => c.Id === state.selectedChannelId);
@@ -671,7 +851,7 @@
         pillText: finished ? "EPG updated" : "EPG running",
         statusText: finished
           ? "Jellyfin guide and EPG listings updated."
-          : "Jellyfin guide refresh is still running on the server — listings refreshed.",
+          : "Jellyfin guide refresh is still running on the server - listings refreshed.",
         tone: "ok",
         autoHideMs: 4500,
       });
@@ -737,7 +917,7 @@
         setEpgRefreshState({
           running: false,
           pillText: "EPG running",
-          statusText: "Jellyfin guide refresh is still running on the server — listings refreshed.",
+          statusText: "Jellyfin guide refresh is still running on the server - listings refreshed.",
           tone: "ok",
           autoHideMs: 6000,
         });
@@ -779,6 +959,24 @@
     }
   }
 
+  function getVisibleRecents() {
+    if (!Array.isArray(state.channels) || state.channels.length === 0) return [];
+    const available = new Set(state.channels.map((ch) => String(ch.Id)));
+    return getRecents().filter((id) => available.has(String(id)));
+  }
+
+  function syncUserState(path, method = "POST", body = null) {
+    const api = getApi();
+    if (!api?.getCurrentUserId?.()) return;
+    const opts = { method };
+    if (body !== null) {
+      opts.headers = { "Content-Type": "application/json" };
+      opts.body = JSON.stringify(body);
+    }
+    opts.silent = true;
+    apiJson(path, opts).catch(() => {});
+  }
+
   function pushRecent(channelId) {
     const list = [channelId, ...getRecents().filter((id) => id !== channelId)].slice(0, 25);
     try {
@@ -786,10 +984,11 @@
     } catch {
       /* ignore */
     }
+    syncUserState("JellyLive/user-state/recents", "POST", { itemId: String(channelId) });
   }
 
   function syncRecentsClearUi(justCleared = false) {
-    const count = getRecents().length;
+    const count = getVisibleRecents().length;
     const modalBtn = settingsModalEl?.querySelector("#lf-set-clear-recents");
     const modalStatus = settingsModalEl?.querySelector("#lf-set-clear-recents-status");
     if (modalBtn) {
@@ -827,6 +1026,7 @@
     } catch {
       /* ignore */
     }
+    syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(channelId)}`, "DELETE");
     if (rowEl && list.length > 0) {
       rowEl.remove();
       const countLabel = rootEl?.querySelector("#lf-ch-count");
@@ -851,6 +1051,7 @@
     } catch {
       /* ignore */
     }
+    syncUserState("JellyLive/user-state/recents", "DELETE");
     renderCategories();
     if (state.selectedCategory === CAT_RECENT) {
       renderChannels(CHANNELS_PAGE_SIZE);
@@ -886,19 +1087,70 @@
     return "Uncategorized";
   }
 
+  function beginGlobalRequest() {
+    state.inflightCount = (state.inflightCount || 0) + 1;
+    if (state.inflightTimer) return;
+    state.inflightTimer = window.setTimeout(() => {
+      state.inflightTimer = null;
+      if (state.inflightCount > 0) {
+        const label = state.inflightCount > 1 ? `Loading (${state.inflightCount})…` : "Loading…";
+        setActivity("net", label, `${state.inflightCount} request(s) in progress…`);
+      }
+    }, 120);
+  }
+
+  function endGlobalRequest() {
+    state.inflightCount = Math.max(0, (state.inflightCount || 0) - 1);
+    if (state.inflightCount > 0) {
+      if (state.activities.has("net")) {
+        const label = state.inflightCount > 1 ? `Loading (${state.inflightCount})…` : "Loading…";
+        setActivity("net", label, `${state.inflightCount} request(s) in progress…`);
+      }
+      return;
+    }
+    if (state.inflightTimer) {
+      window.clearTimeout(state.inflightTimer);
+      state.inflightTimer = null;
+    }
+    if (state.activities.has("net")) {
+      clearActivity("net");
+    }
+  }
+
   async function apiJson(path, opts = {}) {
     const api = getApi();
     if (!api) throw new Error("Jellyfin ApiClient not ready");
+    const { silent, ...fetchOpts } = opts;
     const url = api.getUrl(path);
     const token = api.accessToken?.() || "";
     const headers = {
-      ...(opts.headers || {}),
+      ...(fetchOpts.headers || {}),
       Authorization: `MediaBrowser Token="${token}"`,
     };
-    const res = await fetch(url, { ...opts, headers });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (res.status === 204) return null;
-    return res.json();
+    if (!silent) beginGlobalRequest();
+    try {
+      const res = await fetch(url, { ...fetchOpts, headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (res.status === 204) return null;
+      return res.json();
+    } finally {
+      if (!silent) endGlobalRequest();
+    }
+  }
+
+  let mpegtsScriptPromise = null;
+  async function ensureMpegtsJs() {
+    if (window.mpegts) return window.mpegts;
+    if (!mpegtsScriptPromise) {
+      mpegtsScriptPromise = new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js";
+        s.onload = () => resolve(window.mpegts || null);
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+    }
+    return mpegtsScriptPromise;
   }
 
   async function ensureHlsJs() {
@@ -951,6 +1203,16 @@
 
   async function teardownSession(hlsKey, sessionKey, videoEl) {
     clearStreamControl(hlsKey);
+    const mtKey = hlsKey === "vodHls" ? "vodMpegts" : "mpegts";
+    if (state[mtKey]) {
+      try {
+        state[mtKey].pause?.();
+        state[mtKey].unload?.();
+        state[mtKey].detachMediaElement?.();
+        state[mtKey].destroy?.();
+      } catch { /* noop */ }
+      state[mtKey] = null;
+    }
     if (state[hlsKey]) {
       try { state[hlsKey].destroy(); } catch { /* noop */ }
       state[hlsKey] = null;
@@ -1169,6 +1431,63 @@
     await stopActiveStream();
     setPlayerStatus(`Tuning ${channel.Name}…`);
     try {
+      if (channel.__sourceId) {
+        const api = getApi();
+        const videoEl = rootEl.querySelector("#lf-video");
+        const token = api?.accessToken?.() || "";
+        const streamUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
+          { ApiKey: token }
+        );
+        const tsUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
+          { ApiKey: token, ext: "ts" }
+        );
+        const playWithMpegts = async () => {
+          const mpegts = await ensureMpegtsJs();
+          if (!mpegts?.isSupported?.()) {
+            setPlayerStatus(`Stream failed (HLS & MPEG-TS unavailable). Pick another channel.`);
+            return;
+          }
+          if (state.hls) { try { state.hls.destroy(); } catch {} state.hls = null; }
+          const player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: tsUrl });
+          state.mpegts = player;
+          player.attachMediaElement(videoEl);
+          player.load();
+          player.on(mpegts.Events.ERROR, () => {
+            setPlayerStatus(`Stream failed (MPEG-TS error). Pick another channel or retry.`);
+          });
+          videoEl.play().catch(() => {});
+          setPlayerStatus("");
+        };
+        const HlsCtor = await ensureHlsJs();
+        if (HlsCtor && HlsCtor.isSupported()) {
+          const hls = new HlsCtor({ enableWorker: true, lowLatencyMode: true });
+          state.hls = hls;
+          hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            setPlayerStatus("");
+            videoEl.play().catch(() => {});
+          });
+          let triedFallback = false;
+          hls.on(HlsCtor.Events.ERROR, (_, data) => {
+            if (data?.fatal) {
+              if (!triedFallback) {
+                triedFallback = true;
+                setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
+                void playWithMpegts();
+              } else {
+                setPlayerStatus(`Stream failed (${data.details || "unavailable"}). Pick another channel or retry.`);
+              }
+            }
+          });
+          hls.loadSource(streamUrl);
+          hls.attachMedia(videoEl);
+        } else {
+          await playWithMpegts();
+        }
+        return;
+      }
+
       await startJellyfinHls({
         itemId: channel.Id,
         videoEl: rootEl.querySelector("#lf-video"),
@@ -1191,12 +1510,33 @@
     try {
       const api = getApi();
       const userId = api?.getCurrentUserId?.();
-      const nowIso = new Date().toISOString();
-      const data = await apiJson(
-        `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(nowIso)}&Limit=6&SortBy=StartDate`
-      );
-      if (reqId !== state.epgRequestId) return;
-      let items = filterRealEpgPrograms(channel, data?.Items || []);
+      let items = [];
+      if (channel.__sourceId) {
+        const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === channel.__sourceId);
+        const allowAuto = (srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) !== false;
+        if (allowAuto) {
+          const srcEpg = await apiJson(
+            `JellyLive/sources/${encodeURIComponent(channel.__sourceId)}/epg/${encodeURIComponent(channel.Id)}?limit=12`
+          ).catch(() => null);
+          if (reqId !== state.epgRequestId) return;
+          items = filterRealEpgPrograms(
+            channel,
+            (srcEpg?.entries || []).map((p) => ({
+              Name: p.Title ?? p.title,
+              Overview: p.Description ?? p.description,
+              StartDate: p.StartDate ?? p.startDate,
+              EndDate: p.EndDate ?? p.endDate,
+            }))
+          );
+        }
+      } else {
+        const nowIso = new Date().toISOString();
+        const data = await apiJson(
+          `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(nowIso)}&Limit=6&SortBy=StartDate`
+        );
+        if (reqId !== state.epgRequestId) return;
+        items = filterRealEpgPrograms(channel, data?.Items || []);
+      }
       if (!items.length && state.hasFallbackEpg && channel.Name) {
         const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(channel.Name)}`).catch(() => null);
         const fbList = fb?.programsByKey?.[channel.Name] || [];
@@ -1375,6 +1715,7 @@
       return;
     }
 
+    const prevScrollTop = wrap.scrollTop;
     const api = getApi();
     const frag = document.createDocumentFragment();
     const visible = state.channelLimit === Infinity ? list : list.slice(0, state.channelLimit);
@@ -1387,7 +1728,7 @@
 
       const numEl = document.createElement("span");
       numEl.className = "lf-ch-num";
-      numEl.textContent = ch.ChannelNumber || ch.Number || "—";
+      numEl.textContent = ch.ChannelNumber || ch.Number || "-";
 
       let logoEl;
       if (ch.ImageTags?.Primary && api) {
@@ -1494,6 +1835,7 @@
       frag.append(moreWrap);
     }
     wrap.append(frag);
+    if (prevScrollTop > 0) wrap.scrollTop = prevScrollTop;
   }
 
   function renderNowBar(channel) {
@@ -1512,10 +1854,9 @@
   /* ── EPG Timeline Grid ────────────────────────────────────────────── */
   const EPG_PAGE_SIZE = 100;
 
-  async function renderEpgGrid(limit = state.epgLimit) {
+  async function renderEpgGrid(limit = state.epgLimit, forceRefresh = false, preserveScroll = false) {
     const gridWrap = rootEl?.querySelector("#lf-epg-grid");
     if (!gridWrap) return;
-    const reqId = ++state.epgGridRequestId;
 
     const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : EPG_PAGE_SIZE;
     state.epgLimit = limit === Infinity ? Infinity : effectiveLimit;
@@ -1528,6 +1869,18 @@
     }
 
     const totalHours = [6, 12, 24].includes(Number(state.epgHours)) ? Number(state.epgHours) : 12;
+    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${totalHours}|${state.epgLimit}|${channels.length}`;
+    if (
+      !forceRefresh &&
+      state.epgGridCacheKey === epgCacheKey &&
+      Date.now() - state.epgGridCachedAt < 5 * 60 * 1000 &&
+      gridWrap.querySelector(".lf-epg-timeline-header")
+    ) {
+      return;
+    }
+    const reqId = ++state.epgGridRequestId;
+    const prevScrollTop = preserveScroll ? gridWrap.scrollTop : 0;
+    const prevScrollLeft = preserveScroll ? gridWrap.scrollLeft : 0;
     const slotMinutes = totalHours >= 24 ? 60 : 30;
     const slotWidthPx = totalHours === 6 ? 200 : totalHours === 12 ? 150 : 140;
     const totalSlots = (totalHours * 60) / slotMinutes;
@@ -1536,21 +1889,23 @@
     const endMs = startMs + totalHours * 3600000;
     const totalWidthPx = totalSlots * slotWidthPx;
 
-    gridWrap.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">Loading ${totalHours}h TV Guide for ${channels.length} of ${allChannels.length} channels…</div>`;
+    if (!preserveScroll || !gridWrap.querySelector(".lf-epg-timeline-header")) {
+      gridWrap.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">Loading ${totalHours}h TV Guide for ${channels.length} of ${allChannels.length} channels…</div>`;
+    }
 
     let programsByChannel = new Map();
-    const showGridProgress = channels.length > 80;
-    if (showGridProgress) {
-      setActivity("epg-grid", `EPG grid 0/${channels.length}`, `Loading EPG grid (${channels.length} channels)…`);
-    }
+    setActivity("epg-grid", `EPG grid 0/${channels.length}`, `Loading EPG grid (${channels.length} channels)…`);
     try {
       const api = getApi();
       const userId = api?.getCurrentUserId?.();
       const minEndIso = new Date(startMs).toISOString();
       const maxStartIso = new Date(endMs).toISOString();
+      const nativeChannels = channels.filter((c) => !c.__sourceId);
+      const directChannels = channels.filter((c) => Boolean(c.__sourceId));
+
       const chunkSize = 80;
-      for (let i = 0; i < channels.length; i += chunkSize) {
-        const batch = channels.slice(i, i + chunkSize);
+      for (let i = 0; i < nativeChannels.length; i += chunkSize) {
+        const batch = nativeChannels.slice(i, i + chunkSize);
         const ids = batch.map((c) => c.Id).join(",");
         const data = await apiJson(
           `LiveTv/Programs?ChannelIds=${encodeURIComponent(ids)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(minEndIso)}&MaxStartDate=${encodeURIComponent(maxStartIso)}&SortBy=StartDate`
@@ -1561,9 +1916,38 @@
           list.push(p);
           programsByChannel.set(p.ChannelId, list);
         }
-        if (showGridProgress) {
-          const done = Math.min(i + batch.length, channels.length);
-          setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)…`);
+        const done = Math.min(i + batch.length, nativeChannels.length);
+        setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
+      }
+
+      // Fetch provider short EPG for direct IPTV sources (Xtream/Stalker with AutoEpg enabled)
+      if (directChannels.length > 0) {
+        const directTarget = directChannels.slice(0, 60);
+        const dBatch = 6;
+        for (let i = 0; i < directTarget.length; i += dBatch) {
+          const slice = directTarget.slice(i, i + dBatch);
+          await Promise.all(slice.map(async (ch) => {
+            const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === ch.__sourceId);
+            if ((srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) === false) return;
+            const res = await apiJson(
+              `JellyLive/sources/${encodeURIComponent(ch.__sourceId)}/epg/${encodeURIComponent(ch.Id)}?limit=12`,
+              { silent: true }
+            ).catch(() => null);
+            if (reqId !== state.epgGridRequestId) return;
+            const entries = (res?.entries || []).map((p) => ({
+              ChannelId: ch.Id,
+              Name: p.Title ?? p.title,
+              Overview: p.Description ?? p.description,
+              StartDate: p.StartDate ?? p.startDate,
+              EndDate: p.EndDate ?? p.endDate,
+            }));
+            if (entries.length) {
+              programsByChannel.set(ch.Id, entries);
+            }
+          }));
+          if (reqId !== state.epgGridRequestId) return;
+          const done = nativeChannels.length + Math.min(i + slice.length, directTarget.length);
+          setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
         }
       }
       // Strip dummy channel-name placeholder blocks so we never fake EPG data
@@ -1610,7 +1994,9 @@
     } catch {
       if (reqId !== state.epgGridRequestId) return;
     } finally {
-      if (showGridProgress && reqId === state.epgGridRequestId) {
+      if (reqId === state.epgGridRequestId) {
+        state.epgGridCacheKey = epgCacheKey;
+        state.epgGridCachedAt = Date.now();
         clearActivity("epg-grid");
       }
     }
@@ -1734,7 +2120,12 @@
       moreBtn.type = "button";
       moreBtn.className = "lf-btn lf-btn-primary";
       moreBtn.textContent = `Show more (${allChannels.length - channels.length} remaining)`;
-      moreBtn.addEventListener("click", () => void renderEpgGrid(channels.length + 100));
+      moreBtn.addEventListener("click", () => {
+        moreBtn.disabled = true;
+        allBtn.disabled = true;
+        moreBtn.textContent = "Loading more…";
+        void renderEpgGrid(channels.length + 100, false, true);
+      });
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
@@ -1743,16 +2134,40 @@
         moreBtn.disabled = true;
         allBtn.disabled = true;
         allBtn.textContent = `Loading all (${allChannels.length})…`;
-        void renderEpgGrid(Infinity);
+        void renderEpgGrid(Infinity, false, true);
       });
       moreWrap.append(moreBtn, allBtn);
       frag.append(moreWrap);
     }
     gridWrap.append(frag);
+    if (preserveScroll) {
+      gridWrap.scrollTop = prevScrollTop;
+      gridWrap.scrollLeft = prevScrollLeft;
+    }
   }
 
   /* ── VOD (IPTV Movies & Series from Jellyfin) ─────────────────────── */
+  function isDirectSourceActive() {
+    return Boolean(state.activeSourceId && state.activeSourceId !== "__JELLYFIN__");
+  }
+
   async function loadVodLibraries() {
+    if (isDirectSourceActive()) {
+      const src = state.sources.find((s) => (s.id ?? s.Id) === state.activeSourceId);
+      const libs = [];
+      if (src?.supportsVod ?? src?.SupportsVod) {
+        libs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod" });
+      }
+      if (src?.supportsSeries ?? src?.SupportsSeries) {
+        libs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series" });
+      }
+      state.vodLibraries = libs;
+      if (!libs.some((l) => l.Id === state.vodLibraryId)) {
+        state.vodLibraryId = libs.length ? libs[0].Id : null;
+      }
+      renderVodToolbar();
+      return;
+    }
     if (state.vodLibraries.length) return;
     const api = getApi();
     const userId = api?.getCurrentUserId?.();
@@ -1837,6 +2252,62 @@
       });
       bar.append(btn);
     }
+    const vodFavs = getVodFavs();
+    if (vodFavs.length > 0 || state.vodLibraryId === "__VOD_FAV__") {
+      const fActive = state.vodLibraryId === "__VOD_FAV__";
+      const fBtn = document.createElement("button");
+      fBtn.type = "button";
+      fBtn.className = `lf-pill${fActive ? " active" : ""}`;
+      fBtn.insertAdjacentHTML("beforeend", svgIcon('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'));
+      const fName = document.createElement("span");
+      fName.textContent = "Favorites";
+      fBtn.append(fName);
+      if (fActive) {
+        const fCnt = document.createElement("span");
+        fCnt.className = "lf-pill-count";
+        fCnt.textContent = String(vodFavs.length);
+        fBtn.append(fCnt);
+      }
+      fBtn.addEventListener("click", () => {
+        state.vodLibraryId = "__VOD_FAV__";
+        state.selectedVodId = null;
+        renderVodToolbar();
+        void loadVodItems(true);
+      });
+      bar.append(fBtn);
+    }
+    const vodRecents = getVodRecents();
+    if (vodRecents.length > 0 || state.vodLibraryId === "__VOD_RECENT__") {
+      const rActive = state.vodLibraryId === "__VOD_RECENT__";
+      const rBtn = document.createElement("button");
+      rBtn.type = "button";
+      rBtn.className = `lf-pill${rActive ? " active" : ""}`;
+      rBtn.insertAdjacentHTML("beforeend", svgIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'));
+      const rName = document.createElement("span");
+      rName.textContent = "Recent";
+      rBtn.append(rName);
+      if (rActive) {
+        const rCnt = document.createElement("span");
+        rCnt.className = "lf-pill-count";
+        rCnt.textContent = String(vodRecents.length);
+        rBtn.append(rCnt);
+      }
+      rBtn.addEventListener("click", () => {
+        state.vodLibraryId = "__VOD_RECENT__";
+        state.selectedVodId = null;
+        renderVodToolbar();
+        void loadVodItems(true);
+      });
+      bar.append(rBtn);
+      if (rActive && vodRecents.length > 0) {
+        const cBtn = document.createElement("button");
+        cBtn.type = "button";
+        cBtn.className = "lf-pill";
+        cBtn.textContent = "Clear History";
+        cBtn.addEventListener("click", () => clearVodRecents());
+        bar.append(cBtn);
+      }
+    }
   }
 
   function updateTopResultCount() {
@@ -1852,12 +2323,147 @@
     }
   }
 
-  async function loadVodItems(reset = false, pageSize = 60) {
+  async function loadVodItems(reset = false, pageSize = 60, forceRefresh = false) {
     if (state.vodLoading) return;
+    if (state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__") {
+      const q = state.search.trim().toLowerCase();
+      const all = state.vodLibraryId === "__VOD_FAV__" ? getVodFavs() : getVodRecents();
+      const filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
+      state.vodItems = filtered;
+      state.vodTotal = filtered.length;
+      state.vodStartIndex = filtered.length;
+      renderVodToolbar();
+      renderVodList();
+      updateTopResultCount();
+      return;
+    }
     await loadVodLibraries();
     if (!state.vodLibraryId) {
-      const grid = rootEl?.querySelector("#lf-vod-grid");
-      if (grid) grid.innerHTML = `<div style="color:var(--lf-muted);">No Movie or Series libraries found in Jellyfin.</div>`;
+      const listEl = rootEl?.querySelector("#lf-vod-list");
+      if (listEl) listEl.innerHTML = `<div style="color:var(--lf-muted);padding:12px;">No Movie or Series libraries available for this source.</div>`;
+      return;
+    }
+
+    if (isDirectSourceActive()) {
+      const vodSeq = ++state.vodReqSeq;
+      const isSeries = state.vodLibraryId === "__DIRECT_SERIES__";
+      const label = isSeries ? "Series" : "Movies";
+      const listEl = rootEl?.querySelector("#lf-vod-list");
+      state.vodLoading = true;
+      updateTopResultCount();
+      if (reset && listEl) {
+        listEl.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">Loading ${label}…</div>`;
+      }
+      setActivity("vod-load", `Loading ${label}…`, `Loading ${label} from source…`);
+      try {
+        const q = state.search.trim().toLowerCase();
+        const cacheKey = isSeries ? "directSeriesAllItems" : "directVodAllItems";
+        const totalKey = isSeries ? "directSeriesTotal" : "directVodTotal";
+        const srcCacheKey = isSeries ? "seriesAllItems" : "vodAllItems";
+        const srcTotalKey = isSeries ? "seriesTotal" : "vodTotal";
+        const targetSourceId = state.activeSourceId;
+        const persistSourceVodCache = () => {
+          const prev = state.sourceCache.get(targetSourceId) || {};
+          state.sourceCache.set(targetSourceId, {
+            ...prev,
+            [srcCacheKey]: state[cacheKey],
+            [srcTotalKey]: state[totalKey],
+          });
+        };
+        const baseEndpoint = isSeries
+          ? `JellyLive/sources/${encodeURIComponent(targetSourceId)}/series/items`
+          : `JellyLive/sources/${encodeURIComponent(targetSourceId)}/vod/items`;
+        const mapItem = (it) => ({
+          Id: it.id ?? it.Id,
+          Name: it.name ?? it.Name ?? "Untitled",
+          Type: isSeries ? "Series" : "Movie",
+          ProductionYear: it.year ?? it.Year ?? "",
+          CommunityRating: it.rating ?? it.Rating ?? null,
+          Overview: it.plot ?? it.Plot ?? "",
+          __sourceId: targetSourceId,
+          __posterUrl: it.posterUrl ?? it.PosterUrl ?? "",
+          __ext: it.containerExtension ?? it.ContainerExtension ?? "mp4",
+        });
+
+        const applyFilterAndRender = (totalOverride) => {
+          const all = state[cacheKey];
+          const filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
+          state.vodTotal = q ? filtered.length : (totalOverride ?? filtered.length);
+          const cap = reset ? Math.max(pageSize, state.vodItems.length) : state.vodItems.length + pageSize;
+          state.vodItems = filtered.slice(0, Math.max(pageSize, cap));
+          state.vodStartIndex = state.vodItems.length;
+          renderVodToolbar();
+          renderVodList();
+          updateTopResultCount();
+        };
+
+        if (forceRefresh || !state[cacheKey].length) {
+          const firstRes = await apiJson(`${baseEndpoint}?page=1`);
+          if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+          const seen = new Set();
+          const firstItems = [];
+          for (const raw of firstRes?.items || []) {
+            const m = mapItem(raw);
+            if (m.Id && !seen.has(m.Id)) { seen.add(m.Id); firstItems.push(m); }
+          }
+          state[cacheKey] = firstItems;
+          const totalItems = firstRes?.totalItems ?? firstItems.length;
+          state[totalKey] = totalItems;
+          persistSourceVodCache();
+          applyFilterAndRender(totalItems);
+          state.vodLoading = false;
+          clearActivity("vod-load");
+
+          // Quietly load remaining chunks in the background (like IPTVnator)
+          if (firstRes?.hasMore && !q) {
+            void (async () => {
+              let pg = 2;
+              const maxBgPages = 40;
+              while (pg <= maxBgPages) {
+                if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+                let nextRes;
+                try {
+                  nextRes = await apiJson(`${baseEndpoint}?page=${pg}`, { silent: true });
+                } catch {
+                  return;
+                }
+                if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+                if (state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__") return;
+                const added = [];
+                for (const raw of nextRes?.items || []) {
+                  const m = mapItem(raw);
+                  if (m.Id && !seen.has(m.Id)) { seen.add(m.Id); added.push(m); }
+                }
+                if (!added.length) break;
+                state[cacheKey] = [...state[cacheKey], ...added];
+                const newTotal = nextRes?.totalItems ?? totalItems;
+                state[totalKey] = Math.max(newTotal, state[cacheKey].length);
+                state.vodTotal = state[totalKey];
+                persistSourceVodCache();
+                renderVodToolbar();
+                renderVodList();
+                updateTopResultCount();
+                if (!nextRes?.hasMore) break;
+                pg++;
+              }
+            })();
+          }
+          return;
+        }
+
+        applyFilterAndRender(state[totalKey] || state[cacheKey].length);
+      } catch {
+        if (vodSeq !== state.vodReqSeq) return;
+        state.vodItems = [];
+        state.vodTotal = 0;
+        renderVodList();
+      } finally {
+        if (vodSeq === state.vodReqSeq) {
+          state.vodLoading = false;
+          clearActivity("vod-load");
+          updateTopResultCount();
+        }
+      }
       return;
     }
 
@@ -1866,7 +2472,13 @@
       state.vodItems = [];
     }
 
+    const listEl = rootEl?.querySelector("#lf-vod-list");
     state.vodLoading = true;
+    updateTopResultCount();
+    if (reset && listEl) {
+      listEl.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">Loading VOD titles…</div>`;
+    }
+    setActivity("vod-load", "Loading VOD…", "Loading Movies & Series…");
     try {
       const api = getApi();
       const userId = api?.getCurrentUserId?.();
@@ -1892,6 +2504,7 @@
       renderVodList();
     } finally {
       state.vodLoading = false;
+      clearActivity("vod-load");
       updateTopResultCount();
     }
   }
@@ -1956,6 +2569,8 @@
     const allBtn = rootEl?.querySelector("#lf-vod-all");
     if (!listEl) return;
     if (countEl) countEl.textContent = String(state.vodTotal);
+    const vodScroller = listEl.closest(".lf-scroll");
+    const prevVodScrollTop = vodScroller ? vodScroller.scrollTop : 0;
     listEl.replaceChildren();
 
     if (!state.vodItems.length) {
@@ -1973,7 +2588,14 @@
       card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
       card.dataset.vodId = item.Id;
 
-      if (item.ImageTags?.Primary && api) {
+      if (item.__posterUrl) {
+        const img = document.createElement("img");
+        img.className = "lf-vod-poster";
+        img.loading = "lazy";
+        img.alt = "";
+        img.src = item.__posterUrl;
+        card.append(img);
+      } else if (item.ImageTags?.Primary && api) {
         const img = document.createElement("img");
         img.className = "lf-vod-poster";
         img.loading = "lazy";
@@ -2001,12 +2623,50 @@
       sub.textContent = bits.join(" · ");
       meta.append(title, sub);
       card.append(meta);
+
+      const actWrap = document.createElement("div");
+      actWrap.className = "lf-ch-actions";
+
+      const favBtn = document.createElement("button");
+      favBtn.type = "button";
+      const favActive = isVodFav(item.Id);
+      favBtn.className = `lf-fav-btn${favActive ? " is-fav" : ""}`;
+      favBtn.title = favActive ? "Remove from Favorites" : "Add to Favorites";
+      favBtn.setAttribute("aria-label", favBtn.title);
+      favBtn.textContent = favActive ? "★" : "☆";
+      favBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const nowFav = toggleVodFav(item);
+        favBtn.classList.toggle("is-fav", nowFav);
+        favBtn.textContent = nowFav ? "★" : "☆";
+        favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
+        favBtn.setAttribute("aria-label", favBtn.title);
+      });
+      actWrap.append(favBtn);
+
+      if (state.vodLibraryId === "__VOD_RECENT__") {
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "lf-rm-btn";
+        rmBtn.title = "Remove from Recently Watched";
+        rmBtn.setAttribute("aria-label", `Remove ${item.Name || "item"} from Recently Watched`);
+        rmBtn.textContent = "×";
+        rmBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          removeVodRecent(item.Id, card);
+        });
+        actWrap.append(rmBtn);
+      }
+
+      card.append(actWrap);
       card.addEventListener("click", () => void selectVodItem(item));
       frag.append(card);
     }
     listEl.append(frag);
+    if (vodScroller && prevVodScrollTop > 0) vodScroller.scrollTop = prevVodScrollTop;
 
-    const hasMore = state.vodItems.length < state.vodTotal;
+    const isLocalBucket = state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__";
+    const hasMore = !isLocalBucket && state.vodItems.length < state.vodTotal;
     if (moreBtn) {
       moreBtn.hidden = !hasMore;
       moreBtn.textContent = `Load more (${state.vodItems.length} / ${state.vodTotal})`;
@@ -2107,9 +2767,76 @@
     }
   }
 
+  function openDirectDetailsModal(item, tmdb) {
+    if (!detailsModalEl || !item) return;
+    detailsModalEl.hidden = false;
+    const heroEl = detailsModalEl.querySelector("#lf-dm-hero");
+    const bodyEl = detailsModalEl.querySelector("#lf-dm-body");
+    const posterEl = heroEl.querySelector("#lf-dm-poster");
+    const titleEl = heroEl.querySelector("#lf-dm-title");
+    const chipWrap = heroEl.querySelector("#lf-dm-chips");
+
+    const backdrop = tmdb?.backdropUrl ?? tmdb?.BackdropUrl ?? "";
+    const poster = tmdb?.posterUrl ?? tmdb?.PosterUrl ?? item.__posterUrl ?? "";
+    const release = tmdb?.releaseDate ?? tmdb?.ReleaseDate ?? item.ProductionYear ?? "";
+    const rating = tmdb?.rating ?? tmdb?.Rating ?? item.CommunityRating ?? null;
+    const overview = tmdb?.overview ?? tmdb?.Overview ?? item.Overview ?? "";
+    const displayTitle = tmdb?.title ?? tmdb?.Title ?? item.Name ?? "Details";
+
+    heroEl.style.backgroundImage = backdrop ? `url("${backdrop}")` : "";
+    posterEl.src = poster || "";
+    posterEl.hidden = !poster;
+    titleEl.textContent = displayTitle;
+
+    chipWrap.replaceChildren();
+    const chips = [];
+    if (release) chips.push(String(release));
+    chips.push(item.Type === "Series" ? "Series" : "Movie");
+    if (rating) chips.push(`★ ${Number(rating).toFixed(1)}`);
+    if (tmdb) chips.push("TMDB");
+    for (const c of chips) {
+      const sp = document.createElement("span");
+      sp.className = "lf-detail-chip";
+      sp.textContent = c;
+      chipWrap.append(sp);
+    }
+
+    bodyEl.replaceChildren();
+    const ov = document.createElement("div");
+    ov.style.cssText = "line-height:1.55;font-size:0.9rem;color:var(--lf-text);";
+    if (overview) {
+      ov.textContent = overview;
+      bodyEl.append(ov);
+    } else if (!tmdb && item.__sourceId) {
+      ov.style.color = "var(--lf-muted)";
+      ov.textContent = "Loading metadata from TMDB...";
+      bodyEl.append(ov);
+      void apiJson(
+        `JellyLive/tmdb/lookup?title=${encodeURIComponent(item.Name || "")}&kind=${item.Type === "Series" ? "series" : "movie"}&year=${encodeURIComponent(item.ProductionYear || "")}`,
+        { silent: true }
+      ).then((res) => {
+        if (detailsModalEl.hidden) return;
+        if (res?.found && res.metadata) {
+          item.__tmdb = res.metadata;
+          openDirectDetailsModal(item, res.metadata);
+        } else {
+          ov.textContent = "No overview found on TMDB for this title.";
+        }
+      }).catch(() => {
+        if (!detailsModalEl.hidden) ov.textContent = "Could not fetch TMDB metadata.";
+      });
+    } else {
+      ov.textContent = "No overview available for this title.";
+      bodyEl.append(ov);
+    }
+  }
+
   async function selectVodItem(item) {
     if (!item) return;
+    state.vodQueue = { length: 0, index: -1, playAt: null };
+    if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
     state.selectedVodId = item.Id;
+    pushVodRecent(item);
     updateActiveVodHighlight(item.Id);
     await stopActiveStream();
     await stopVodStream();
@@ -2141,6 +2868,150 @@
     }
 
     const videoEl = rootEl.querySelector("#lf-vod-video");
+    if (item.__sourceId) {
+      openJfBtn.hidden = false;
+      openJfBtn.onclick = () => openDirectDetailsModal(item, item.__tmdb || null);
+      // Optional silent TMDB enrichment (no-op if disabled in Admin Settings)
+      void apiJson(
+        `JellyLive/tmdb/lookup?title=${encodeURIComponent(item.Name || "")}&kind=${item.Type === "Series" ? "series" : "movie"}&year=${encodeURIComponent(item.ProductionYear || "")}`,
+        { silent: true }
+      ).then((res) => {
+        if (!res?.found || !res.metadata || state.selectedVodId !== item.Id) return;
+        const m = res.metadata;
+        item.__tmdb = m;
+        const rating = m.rating ?? m.Rating;
+        const overview = m.overview ?? m.Overview;
+        const release = m.releaseDate ?? m.ReleaseDate;
+        const poster = m.posterUrl ?? m.PosterUrl;
+        const yearTxt = release ? String(release).slice(0, 4) : (item.ProductionYear || "");
+        if (poster && !item.__posterUrl) {
+          item.__posterUrl = poster;
+          const cardImg = rootEl.querySelector(`.lf-vod-card[data-vod-id="${CSS.escape(String(item.Id))}"] .lf-vod-poster-empty`);
+          if (cardImg) {
+            const img = document.createElement("img");
+            img.className = "lf-vod-poster";
+            img.alt = "";
+            img.src = poster;
+            cardImg.replaceWith(img);
+          }
+        }
+        if (yearTxt || rating) {
+          subEl.textContent = [
+            item.Type === "Series" ? "Series" : "Movie",
+            yearTxt,
+            rating ? `★ ${Number(rating).toFixed(1)}` : "",
+          ].filter(Boolean).join(" · ");
+        }
+        if (overview && !item.Overview) {
+          const ov = document.createElement("div");
+          ov.style.color = "var(--lf-muted)";
+          ov.style.fontSize = "0.82rem";
+          ov.style.lineHeight = "1.45";
+          ov.textContent = overview;
+          detailsBody.prepend(ov);
+          detailsCard.hidden = false;
+        }
+      }).catch(() => {});
+      const api = getApi();
+      const token = api?.accessToken?.() || "";
+      if (item.Type === "Movie") {
+        detailsTitle.textContent = "Overview";
+        detailsCard.hidden = !item.Overview;
+        setVodStatus(`Loading ${item.Name}…`);
+        const url = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
+          { ApiKey: token, ext: item.__ext || "mp4" }
+        );
+        videoEl.src = url;
+        videoEl.play().catch(() => {});
+        setVodStatus("");
+        return;
+      }
+
+      detailsTitle.textContent = "Episodes";
+      detailsCard.hidden = false;
+      setVodStatus(`Loading ${item.Name} episodes…`);
+      const seasonBar = document.createElement("div");
+      seasonBar.style.display = "flex";
+      seasonBar.style.flexWrap = "wrap";
+      seasonBar.style.gap = "5px";
+      seasonBar.style.marginBottom = "6px";
+      const epWrap = document.createElement("div");
+      epWrap.className = "lf-ep-list";
+      epWrap.innerHTML = `<div style="color:var(--lf-muted);font-size:0.82rem;">Loading episodes…</div>`;
+      detailsBody.append(seasonBar, epWrap);
+
+      try {
+        const info = await apiJson(
+          `JellyLive/sources/${encodeURIComponent(item.__sourceId)}/series/${encodeURIComponent(item.Id)}`
+        );
+        const seasons = info?.seasons || info?.Seasons || [];
+        epWrap.replaceChildren();
+        if (!seasons.length) {
+          setVodStatus("No episodes available for this series.");
+          epWrap.innerHTML = `<div style="color:var(--lf-muted);font-size:0.82rem;">No episodes available.</div>`;
+          return;
+        }
+        const renderDirectSeason = (season) => {
+          for (const sb of seasonBar.querySelectorAll(".lf-pill")) {
+            sb.classList.toggle("active", sb.dataset.season === String(season.seasonNumber ?? season.SeasonNumber));
+          }
+          epWrap.replaceChildren();
+          const eps = season.episodes || season.Episodes || [];
+          const directBtns = [];
+          const playDirectAt = async (idx) => {
+            const ep = eps[idx];
+            const btn = directBtns[idx];
+            if (!ep || !btn) return;
+            for (const b of epWrap.querySelectorAll(".lf-ep-item")) b.classList.remove("active");
+            btn.classList.add("active");
+            const sNum = season.seasonNumber ?? season.SeasonNumber ?? 1;
+            const eNum = ep.episodeNumber ?? ep.EpisodeNumber ?? 0;
+            const code = `S${String(sNum).padStart(2, "0")}E${String(eNum).padStart(2, "0")}`;
+            subEl.textContent = `${code} · ${ep.title ?? ep.Title ?? "Episode"}`;
+            state.vodQueue = { length: eps.length, index: idx, playAt: (i) => void playDirectAt(i) };
+            if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
+            await stopVodStream();
+            const epUrl = api.getUrl(
+              `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
+              { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
+            );
+            videoEl.src = epUrl;
+            videoEl.play().catch(() => {});
+            setVodStatus("");
+          };
+          eps.forEach((ep, idx) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "lf-ep-item";
+            const sNum = season.seasonNumber ?? season.SeasonNumber ?? 1;
+            const eNum = ep.episodeNumber ?? ep.EpisodeNumber ?? 0;
+            const code = `S${String(sNum).padStart(2, "0")}E${String(eNum).padStart(2, "0")}`;
+            btn.innerHTML = `<span><strong>${code}</strong> · ${ep.title ?? ep.Title ?? "Episode"}</span><span style="color:var(--lf-accent);font-size:0.78rem;">▶ Play</span>`;
+            btn.addEventListener("click", () => void playDirectAt(idx));
+            directBtns.push(btn);
+            epWrap.append(btn);
+          });
+          state.vodQueue = { length: eps.length, index: -1, playAt: (i) => void playDirectAt(i) };
+          if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
+        };
+        seasons.forEach((season, idx) => {
+          const sb = document.createElement("button");
+          sb.type = "button";
+          sb.className = `lf-pill${idx === 0 ? " active" : ""}`;
+          sb.dataset.season = String(season.seasonNumber ?? season.SeasonNumber);
+          sb.textContent = season.name ?? season.Name ?? `Season ${season.seasonNumber ?? season.SeasonNumber}`;
+          sb.addEventListener("click", () => renderDirectSeason(season));
+          seasonBar.append(sb);
+        });
+        renderDirectSeason(seasons[0]);
+        setVodStatus("");
+      } catch {
+        setVodStatus("Could not load episodes for this series.");
+      }
+      return;
+    }
+
     if (item.Type === "Movie") {
       detailsTitle.textContent = "Overview";
       detailsCard.hidden = !item.Overview;
@@ -2218,16 +3089,25 @@
         epWrap.replaceChildren();
         const seasonEps = eps.filter((e) => (e.ParentIndexNumber ?? 1) === seasonNum);
         const buttons = [];
-        for (const ep of seasonEps) {
+        const playSeasonAt = (idx) => {
+          const entry = buttons[idx];
+          if (!entry) return;
+          state.vodQueue = { length: buttons.length, index: idx, playAt: playSeasonAt };
+          if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
+          void playEpisode(entry.ep, entry.btn);
+        };
+        seasonEps.forEach((ep, idx) => {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "lf-ep-item";
           const code = `S${String(ep.ParentIndexNumber ?? 1).padStart(2, "0")}E${String(ep.IndexNumber ?? 0).padStart(2, "0")}`;
           btn.innerHTML = `<span><strong>${code}</strong> · ${ep.Name || "Episode"}</span><span style="color:var(--lf-accent);font-size:0.78rem;">▶ Play</span>`;
-          btn.addEventListener("click", () => void playEpisode(ep, btn));
+          btn.addEventListener("click", () => playSeasonAt(idx));
           epWrap.append(btn);
           buttons.push({ ep, btn });
-        }
+        });
+        state.vodQueue = { length: buttons.length, index: -1, playAt: playSeasonAt };
+        if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
         return buttons;
       };
 
@@ -2271,6 +3151,13 @@
         tab === TAB_VOD ? "Search VOD movies & series… (/)" : "Search channels, numbers, or shows… (/)";
     }
 
+    const refreshBtn = rootEl.querySelector("#lf-btn-refresh");
+    if (refreshBtn) {
+      const label = tab === TAB_VOD ? "Refresh VOD" : tab === TAB_EPG ? "Refresh EPG" : "Refresh Live TV";
+      refreshBtn.title = label;
+      refreshBtn.setAttribute("aria-label", label);
+    }
+
     if (tab !== TAB_LIVE) {
       void stopActiveStream();
     }
@@ -2278,9 +3165,9 @@
       void stopVodStream();
     }
     if (tab === TAB_EPG) {
-      void renderEpgGrid();
-    } else if (tab === TAB_VOD) {
-      void loadVodItems(state.vodItems.length === 0);
+      void renderEpgGrid(state.epgLimit, false);
+    } else if (tab === TAB_VOD && state.vodItems.length === 0) {
+      void loadVodItems(true);
     }
     updateTopResultCount();
   }
@@ -2321,6 +3208,8 @@
         <div class="lf-topbar-actions">
           <span id="lf-activity-pill" class="lf-activity-pill" hidden>${ICONS.refresh}<span class="lf-activity-text"></span></span>
           <button type="button" id="lf-btn-classic" class="lf-btn">${ICONS.layout}<span>Classic View</span></button>
+          <button type="button" id="lf-btn-refresh" class="lf-btn lf-btn-icon" title="Refresh Live TV" aria-label="Refresh Live TV">${ICONS.refresh}</button>
+          <select id="lf-source-select" class="lf-source-select" aria-label="IPTV Source" hidden></select>
           <button type="button" id="lf-btn-settings" class="lf-btn lf-btn-icon" title="Settings" aria-label="Settings">${ICONS.settings}</button>
         </div>
       </header>
@@ -2361,7 +3250,7 @@
           <main id="lf-live-stage" class="lf-stage">
             <div class="lf-stage-top">
               <div class="lf-player-box">
-                <video id="lf-video" class="lf-video" controls playsinline></video>
+                <video id="lf-video" class="lf-video" playsinline></video>
                 <div id="lf-player-status" class="lf-player-status">Pick a channel from the list to start watching live.</div>
               </div>
             </div>
@@ -2439,7 +3328,7 @@
           <main id="lf-vod-stage" class="lf-stage">
             <div class="lf-stage-top">
               <div class="lf-player-box">
-                <video id="lf-vod-video" class="lf-video" controls playsinline></video>
+                <video id="lf-vod-video" class="lf-video" playsinline></video>
                 <div id="lf-vod-status" class="lf-player-status">Pick a movie or series from the list to start watching.</div>
               </div>
             </div>
@@ -2578,8 +3467,8 @@
             </div>
           </div>
           <div class="lf-settings-footer">
-            <button type="button" id="lf-set-cancel" class="lf-btn">Cancel</button>
-            <button type="submit" class="lf-btn lf-btn-primary">Save</button>
+            <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
+            <button type="submit" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
           </div>
         </form>
       </div>
@@ -3189,8 +4078,501 @@
     rootEl.querySelector("#lf-btn-fs").addEventListener("click", () => {
       const video = rootEl.querySelector("#lf-video");
       if (!video) return;
-          toggleFullscreen(video);
+      toggleFullscreen(video);
     });
+
+    function formatVideoTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "0:00";
+      const s = Math.floor(sec);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+    }
+
+    function attachVideoControls(video, { isLive = false } = {}) {
+      if (!video || video.dataset.lfVctlBound) return;
+      const box = video.closest(".lf-player-box");
+      if (!box) return;
+      video.dataset.lfVctlBound = "1";
+      video.removeAttribute("controls");
+
+      const savedVol = Number(localStorage.getItem("jellylive:volume"));
+      if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+        video.volume = savedVol;
+      }
+
+      const bar = document.createElement("div");
+      bar.className = "lf-vctl";
+
+      let seekEl = null;
+      let timeEl = null;
+      if (!isLive) {
+        seekEl = document.createElement("input");
+        seekEl.type = "range";
+        seekEl.className = "lf-vctl-seek";
+        seekEl.min = "0";
+        seekEl.max = "100";
+        seekEl.step = "0.1";
+        seekEl.value = "0";
+        seekEl.setAttribute("aria-label", "Seek");
+        bar.append(seekEl);
+      }
+
+      const row = document.createElement("div");
+      row.className = "lf-vctl-row";
+
+      let prevEpBtn = null;
+      let nextEpBtn = null;
+      if (!isLive) {
+        prevEpBtn = document.createElement("button");
+        prevEpBtn.type = "button";
+        prevEpBtn.className = "lf-vctl-btn";
+        prevEpBtn.title = "Previous episode";
+        prevEpBtn.setAttribute("aria-label", "Previous episode");
+        prevEpBtn.innerHTML = ICONS.prevEp;
+        prevEpBtn.hidden = true;
+        prevEpBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const q = state.vodQueue;
+          if (q?.playAt && q.index > 0) q.playAt(q.index - 1);
+          poke();
+        });
+        row.append(prevEpBtn);
+
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "lf-vctl-btn lf-vctl-wide";
+        backBtn.title = "Back 10s";
+        backBtn.setAttribute("aria-label", "Back 10 seconds");
+        backBtn.innerHTML = `${ICONS.back10}<span style="margin-left:2px;">10</span>`;
+        backBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (Number.isFinite(video.currentTime)) video.currentTime = Math.max(0, video.currentTime - 10);
+          poke();
+        });
+        row.append(backBtn);
+      }
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "lf-vctl-btn";
+      playBtn.title = "Play / Pause";
+      playBtn.setAttribute("aria-label", "Play / Pause");
+      playBtn.innerHTML = ICONS.play;
+      row.append(playBtn);
+
+      const stopOverlayBtn = document.createElement("button");
+      stopOverlayBtn.type = "button";
+      stopOverlayBtn.className = "lf-vctl-btn";
+      stopOverlayBtn.title = "Stop";
+      stopOverlayBtn.setAttribute("aria-label", "Stop");
+      stopOverlayBtn.innerHTML = ICONS.stop;
+      stopOverlayBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (isLive) {
+          void stopActiveStream().then(() => {
+            setStatus("Playback stopped. Pick a channel from the list to watch live.");
+          });
+        } else {
+          void stopVodStream().then(() => {
+            setVodStatus("Playback stopped. Pick a movie or series to watch.");
+          });
+        }
+      });
+      row.append(stopOverlayBtn);
+
+      if (!isLive) {
+        const fwdBtn = document.createElement("button");
+        fwdBtn.type = "button";
+        fwdBtn.className = "lf-vctl-btn lf-vctl-wide";
+        fwdBtn.title = "Forward 10s";
+        fwdBtn.setAttribute("aria-label", "Forward 10 seconds");
+        fwdBtn.innerHTML = `${ICONS.fwd10}<span style="margin-left:2px;">10</span>`;
+        fwdBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+          if (Number.isFinite(video.currentTime)) video.currentTime = Math.min(dur, video.currentTime + 10);
+          poke();
+        });
+        row.append(fwdBtn);
+
+        nextEpBtn = document.createElement("button");
+        nextEpBtn.type = "button";
+        nextEpBtn.className = "lf-vctl-btn";
+        nextEpBtn.title = "Next episode";
+        nextEpBtn.setAttribute("aria-label", "Next episode");
+        nextEpBtn.innerHTML = ICONS.nextEp;
+        nextEpBtn.hidden = true;
+        nextEpBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const q = state.vodQueue;
+          if (q?.playAt && q.index < q.length - 1) q.playAt(q.index + 1);
+          poke();
+        });
+        row.append(nextEpBtn);
+
+        window.__lfSyncVodQueue = () => {
+          const q = state.vodQueue;
+          const hasQueue = Boolean(q && q.length > 1 && typeof q.playAt === "function");
+          if (prevEpBtn) {
+            prevEpBtn.hidden = !hasQueue;
+            prevEpBtn.disabled = !hasQueue || q.index <= 0;
+          }
+          if (nextEpBtn) {
+            nextEpBtn.hidden = !hasQueue;
+            nextEpBtn.disabled = !hasQueue || q.index < 0 || q.index >= q.length - 1;
+          }
+        };
+        window.__lfSyncVodQueue();
+      }
+
+      const muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.className = "lf-vctl-btn";
+      muteBtn.title = "Mute / Unmute";
+      muteBtn.setAttribute("aria-label", "Mute / Unmute");
+      muteBtn.innerHTML = ICONS.volOn;
+      row.append(muteBtn);
+
+      const volEl = document.createElement("input");
+      volEl.type = "range";
+      volEl.className = "lf-vctl-vol";
+      volEl.min = "0";
+      volEl.max = "1";
+      volEl.step = "0.05";
+      volEl.value = String(video.muted ? 0 : video.volume);
+      volEl.setAttribute("aria-label", "Volume");
+      row.append(volEl);
+
+      if (isLive) {
+        const livePill = document.createElement("span");
+        livePill.className = "lf-vctl-live";
+        livePill.textContent = "LIVE";
+        row.append(livePill);
+      } else {
+        timeEl = document.createElement("span");
+        timeEl.className = "lf-vctl-time";
+        timeEl.textContent = "0:00 / 0:00";
+        row.append(timeEl);
+      }
+
+      const spacer = document.createElement("div");
+      spacer.className = "lf-vctl-spacer";
+      row.append(spacer);
+
+      if (!isLive) {
+        const speeds = [1, 1.25, 1.5, 2];
+        const speedBtn = document.createElement("button");
+        speedBtn.type = "button";
+        speedBtn.className = "lf-vctl-btn lf-vctl-wide";
+        speedBtn.title = "Playback speed";
+        speedBtn.setAttribute("aria-label", "Playback speed");
+        speedBtn.textContent = "1×";
+        speedBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const curIdx = speeds.indexOf(video.playbackRate);
+          const next = speeds[(curIdx + 1) % speeds.length];
+          video.playbackRate = next;
+          speedBtn.textContent = `${next}×`;
+          poke();
+        });
+        row.append(speedBtn);
+      }
+
+      const isTvDevice = Boolean(
+        window.App?.layoutManager?.tv ||
+        document.documentElement?.classList?.contains("layout-tv") ||
+        document.body?.classList?.contains("layout-tv") ||
+        /Android TV|SmartTV|Tizen|WebOS|BRAVIA|AFT|Xbox|PlayStation|CrKey|Roku|GoogleTV|AppleTV/i.test(navigator.userAgent || "")
+      );
+      if (!isTvDevice) {
+        const castMenu = document.createElement("div");
+        castMenu.className = "lf-cast-menu";
+        castMenu.hidden = true;
+        box.append(castMenu);
+
+        const closeCastMenu = () => { castMenu.hidden = true; };
+        const showCastHint = (msg, detail = "") => {
+          setActivity("cast-hint", msg, detail || msg);
+          window.setTimeout(() => clearActivity("cast-hint", msg, "", 2500, detail || msg), 2400);
+        };
+
+        const runBrowserCast = () => {
+          closeCastMenu();
+          if (!video.currentSrc && !video.src) {
+            showCastHint("Play first to cast", "Start a channel or title before casting.");
+            return;
+          }
+          if (video.remote && typeof video.remote.prompt === "function") {
+            video.remote.prompt().catch((err) => {
+              const name = err?.name || "";
+              if (name === "AbortError") return;
+              if (name === "NotFoundError") {
+                showCastHint("No Cast devices", "No Chromecast or remote playback devices found on this network.");
+              } else if (name === "NotSupportedError") {
+                showCastHint("Cast unsupported", "This stream (MSE/blob) can't cast directly - use your browser menu -> Cast tab.");
+              } else if (name === "InvalidStateError") {
+                showCastHint("Cast unavailable", "Stream isn't ready to cast yet.");
+              } else {
+                showCastHint("Cast failed", err?.message || "Use your browser menu -> Cast tab.");
+              }
+            });
+          } else if (typeof video.webkitShowPlaybackTargetPicker === "function") {
+            try {
+              video.webkitShowPlaybackTargetPicker();
+            } catch (err) {
+              showCastHint("Cast failed", err?.message || "AirPlay picker unavailable.");
+            }
+          } else {
+            showCastHint("Cast unavailable", "Browser does not support native casting.");
+          }
+        };
+
+        const castBtn = document.createElement("button");
+        castBtn.type = "button";
+        castBtn.className = "lf-vctl-btn";
+        castBtn.title = "Cast to device";
+        castBtn.setAttribute("aria-label", "Cast to device");
+        castBtn.innerHTML = ICONS.cast;
+        castBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          poke();
+          if (!castMenu.hidden) {
+            closeCastMenu();
+            return;
+          }
+          castMenu.innerHTML = `<div class="lf-cast-menu-title">Cast to device</div><div class="lf-cast-menu-empty">Searching devices…</div>`;
+          castMenu.hidden = false;
+
+          let sessions = [];
+          try {
+            const api = getApi();
+            const userId = api?.getCurrentUserId?.();
+            const myDevId = api?.deviceId?.() || api?._deviceId || "";
+            const url = userId ? `Sessions?ControllableByUserId=${encodeURIComponent(userId)}` : "Sessions";
+            const res = await apiJson(url, { silent: true });
+            sessions = (Array.isArray(res) ? res : []).filter((s) =>
+              s && s.Id && s.SupportsRemoteControl !== false && (!myDevId || s.DeviceId !== myDevId)
+            );
+          } catch {
+            sessions = [];
+          }
+
+          castMenu.replaceChildren();
+          const titleEl = document.createElement("div");
+          titleEl.className = "lf-cast-menu-title";
+          titleEl.textContent = "Cast to device";
+          castMenu.append(titleEl);
+
+          if (!sessions.length) {
+            const empty = document.createElement("div");
+            empty.className = "lf-cast-menu-empty";
+            empty.textContent = "No other Jellyfin devices online.";
+            castMenu.append(empty);
+          } else {
+            for (const s of sessions) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "lf-cast-menu-item";
+              const devName = s.DeviceName || s.Client || "Device";
+              const subText = [s.Client, s.UserName].filter(Boolean).join(" · ") || "Jellyfin client";
+              const devEl = document.createElement("span");
+              devEl.textContent = devName;
+              const subEl2 = document.createElement("span");
+              subEl2.className = "lf-cast-menu-sub";
+              subEl2.textContent = subText;
+              btn.append(devEl, subEl2);
+              btn.addEventListener("click", async (cev) => {
+                cev.stopPropagation();
+                closeCastMenu();
+                const currentId = isLive ? state.selectedChannelId : state.selectedVodId;
+                if (!currentId) {
+                  showCastHint("Play first to cast", "Start a channel or title before casting.");
+                  return;
+                }
+                if (isDirectSourceActive()) {
+                  showCastHint("Direct IPTV stream", `Direct IPTV streams can't be pushed via Jellyfin remote sessions to ${devName}. Use Browser Cast.`);
+                  return;
+                }
+                try {
+                  await apiJson(
+                    `Sessions/${encodeURIComponent(s.Id)}/Playing?PlayCommand=PlayNow&ItemIds=${encodeURIComponent(currentId)}`,
+                    { method: "POST", silent: true }
+                  );
+                  showCastHint(`Casting to ${devName}`, `Sent playback command to ${devName}.`);
+                } catch (err) {
+                  showCastHint("Cast failed", err?.message || `Could not cast to ${devName}.`);
+                }
+              });
+              castMenu.append(btn);
+            }
+          }
+
+          if (
+            (video.remote && typeof video.remote.prompt === "function") ||
+            typeof video.webkitShowPlaybackTargetPicker === "function"
+          ) {
+            const sep = document.createElement("div");
+            sep.className = "lf-cast-menu-sep";
+            castMenu.append(sep);
+            const nativeBtn = document.createElement("button");
+            nativeBtn.type = "button";
+            nativeBtn.className = "lf-cast-menu-item";
+            nativeBtn.innerHTML = `<span>Browser Cast / AirPlay…</span><span class="lf-cast-menu-sub">Chromecast &amp; local devices</span>`;
+            nativeBtn.addEventListener("click", (nev) => {
+              nev.stopPropagation();
+              runBrowserCast();
+            });
+            castMenu.append(nativeBtn);
+          }
+        });
+        document.addEventListener("click", (ev) => {
+          if (!castMenu.hidden && !castMenu.contains(ev.target) && ev.target !== castBtn && !castBtn.contains(ev.target)) {
+            closeCastMenu();
+          }
+        });
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape" && !castMenu.hidden) closeCastMenu();
+        });
+        row.append(castBtn);
+      }
+
+      if (document.pictureInPictureEnabled) {
+        const pipBtn = document.createElement("button");
+        pipBtn.type = "button";
+        pipBtn.className = "lf-vctl-btn";
+        pipBtn.title = "Picture in Picture";
+        pipBtn.setAttribute("aria-label", "Picture in Picture");
+        pipBtn.innerHTML = ICONS.pip;
+        pipBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          try {
+            if (document.pictureInPictureElement === video) {
+              void document.exitPictureInPicture();
+            } else if (video.requestPictureInPicture) {
+              void video.requestPictureInPicture();
+            }
+          } catch { /* noop */ }
+        });
+        row.append(pipBtn);
+      }
+
+      const fsBtn = document.createElement("button");
+      fsBtn.type = "button";
+      fsBtn.className = "lf-vctl-btn";
+      fsBtn.title = "Fullscreen";
+      fsBtn.setAttribute("aria-label", "Fullscreen");
+      fsBtn.innerHTML = ICONS.maximize;
+      fsBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleFullscreen(video);
+      });
+      row.append(fsBtn);
+
+      bar.append(row);
+      box.append(bar);
+
+      let idleTimer = null;
+      const syncPlay = () => {
+        const paused = video.paused || video.ended;
+        playBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
+        box.classList.toggle("lf-vctl-paused", paused);
+        if (paused) {
+          box.classList.remove("lf-vctl-idle");
+          window.clearTimeout(idleTimer);
+        }
+        const hasMedia = Boolean(video.currentSrc || video.src);
+        stopOverlayBtn.disabled = !hasMedia;
+        const extStop = rootEl?.querySelector(isLive ? "#lf-btn-stop" : "#lf-vod-btn-stop");
+        if (extStop && hasMedia) extStop.hidden = false;
+      };
+      const syncVol = () => {
+        const muted = video.muted || video.volume === 0;
+        muteBtn.innerHTML = muted ? ICONS.volOff : ICONS.volOn;
+        volEl.value = String(muted ? 0 : video.volume);
+      };
+      const syncTime = () => {
+        if (!seekEl || !timeEl) return;
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        if (!seekEl.matches(":active")) {
+          seekEl.value = dur > 0 ? String((cur / dur) * 100) : "0";
+        }
+        timeEl.textContent = `${formatVideoTime(cur)} / ${formatVideoTime(dur)}`;
+      };
+      const poke = () => {
+        box.classList.add("lf-vctl-active");
+        box.classList.remove("lf-vctl-idle");
+        window.clearTimeout(idleTimer);
+        if (!video.paused && !video.ended) {
+          idleTimer = window.setTimeout(() => {
+            box.classList.remove("lf-vctl-active");
+            box.classList.add("lf-vctl-idle");
+          }, 2500);
+        }
+      };
+
+      playBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (video.paused || video.ended) void video.play().catch(() => {});
+        else video.pause();
+        poke();
+      });
+      muteBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        video.muted = !video.muted;
+        if (!video.muted && video.volume === 0) video.volume = 0.7;
+        syncVol();
+        poke();
+      });
+      volEl.addEventListener("input", () => {
+        const v = Number(volEl.value);
+        video.volume = v;
+        video.muted = v === 0;
+        try { localStorage.setItem("jellylive:volume", String(v)); } catch { /* noop */ }
+        syncVol();
+        poke();
+      });
+      if (seekEl) {
+        seekEl.addEventListener("input", () => {
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+          if (dur > 0) {
+            video.currentTime = (Number(seekEl.value) / 100) * dur;
+          }
+          poke();
+        });
+      }
+
+      video.addEventListener("click", () => {
+        if (video.paused || video.ended) void video.play().catch(() => {});
+        else video.pause();
+        poke();
+      });
+      video.addEventListener("dblclick", () => toggleFullscreen(video));
+      video.addEventListener("play", syncPlay);
+      video.addEventListener("pause", syncPlay);
+      video.addEventListener("ended", syncPlay);
+      video.addEventListener("volumechange", syncVol);
+      video.addEventListener("timeupdate", syncTime);
+      video.addEventListener("loadedmetadata", syncTime);
+
+      box.addEventListener("mousemove", poke);
+      box.addEventListener("mouseenter", poke);
+      box.addEventListener("mouseleave", () => {
+        window.clearTimeout(idleTimer);
+        box.classList.remove("lf-vctl-active");
+        if (!video.paused && !video.ended) box.classList.remove("lf-vctl-idle");
+      });
+
+      syncPlay();
+      syncVol();
+      syncTime();
+    }
+
+    attachVideoControls(rootEl.querySelector("#lf-video"), { isLive: true });
+    attachVideoControls(rootEl.querySelector("#lf-vod-video"), { isLive: false });
     rootEl.querySelector("#lf-btn-home").addEventListener("click", () => {
       void stopActiveStream();
       void stopVodStream();
@@ -3202,6 +4584,9 @@
       void stopVodStream();
       closeSettingsModal();
       syncVisibility();
+    });
+    rootEl.querySelector("#lf-btn-refresh").addEventListener("click", () => {
+      void refreshActiveTab();
     });
     rootEl.querySelector("#lf-btn-settings").addEventListener("click", () => {
       openSettingsModal();
@@ -3314,16 +4699,117 @@
       }
 
       const items = Array.isArray(chData?.Items) ? chData.Items : [];
-      state.channels = items.map((ch) => ({
+      state.jfChannels = items.map((ch) => ({
         ...ch,
         __category: resolveCategory(ch),
       }));
+
+      // Load server-synced per-user state (favorites, recents, active source) silently
+      let serverActiveSourceId = null;
+      try {
+        const uState = await apiJson("JellyLive/user-state");
+        if (Array.isArray(uState?.recents) && uState.recents.length) {
+          const merged = [...new Set([...uState.recents, ...getRecents()])].slice(0, 50);
+          localStorage.setItem(recentsKey(), JSON.stringify(merged));
+        }
+        serverActiveSourceId = uState?.uiPrefs?.activeSourceId || null;
+      } catch {
+        /* local-only fallback */
+      }
+
+      // Load direct v2.0 sources (M3U / Xtream / Stalker) without breaking Jellyfin Live TV
+      try {
+        const srcRes = await apiJson("JellyLive/sources");
+        state.sources = Array.isArray(srcRes?.sources) ? srcRes.sources.filter((s) => s.enabled ?? s.Enabled) : [];
+      } catch {
+        state.sources = [];
+      }
+
+      // Prune deleted sources and invalidate cached entries whose filter count changed
+      const liveSourceIds = new Set(state.sources.map((s) => String(s.id ?? s.Id)));
+      for (const s of state.sources) {
+        const sid = String(s.id ?? s.Id);
+        const fCount = Number(s.disabledCategoryCount ?? s.DisabledCategoryCount ?? 0);
+        const entry = state.sourceCache.get(sid);
+        if (entry && entry.disabledCount !== fCount) {
+          state.sourceCache.delete(sid);
+        }
+      }
+      for (const cachedId of [...state.sourceCache.keys()]) {
+        if (!liveSourceIds.has(String(cachedId))) {
+          state.sourceCache.delete(cachedId);
+        }
+      }
+
+      // Pick active source: saved per-user choice if still valid, else auto-select when only 1 source exists
+      const prevActiveSourceId = state.activeSourceId;
+      const availableIds = [];
+      if (state.jfChannels.length > 0) availableIds.push("__JELLYFIN__");
+      for (const s of state.sources) availableIds.push(s.id ?? s.Id);
+
+      const savedLocal = (() => {
+        try { return localStorage.getItem(activeSourceKey()); } catch { return null; }
+      })();
+      const preferred = serverActiveSourceId || savedLocal;
+      if (preferred && availableIds.includes(preferred)) {
+        state.activeSourceId = preferred;
+      } else if (availableIds.length === 1) {
+        state.activeSourceId = availableIds[0];
+      } else if (state.jfChannels.length > 0) {
+        state.activeSourceId = "__JELLYFIN__";
+      } else if (state.sources.length > 0) {
+        state.activeSourceId = state.sources[0].id ?? state.sources[0].Id;
+      } else {
+        // All sources were removed - clear active selection & stale UI completely
+        state.activeSourceId = "__JELLYFIN__";
+        try { localStorage.removeItem(activeSourceKey()); } catch { /* noop */ }
+      }
+
+      const sourceChanged = prevActiveSourceId !== state.activeSourceId || availableIds.length === 0;
+      if (sourceChanged) {
+        await stopActiveStream();
+        await stopVodStream();
+        state.channels = [];
+        state.selectedChannelId = null;
+        state.selectedVodId = null;
+        state.selectedCategory = CAT_ALL;
+        state.epgRequestId++;
+        state.epgGridRequestId++;
+        state.vodReqSeq++;
+        state.vodLoading = false;
+        state.vodLibraries = [];
+        state.vodLibraryId = null;
+        state.directVodAllItems = [];
+        state.directSeriesAllItems = [];
+        state.vodItems = [];
+        state.vodTotal = 0;
+        state.vodStartIndex = 0;
+        const epgListEl = rootEl?.querySelector("#lf-epg-list");
+        if (epgListEl) epgListEl.replaceChildren();
+        renderVodToolbar();
+        renderVodList();
+      }
+      renderSourceSelector();
+
+      if (state.activeSourceId !== "__JELLYFIN__" && liveSourceIds.has(String(state.activeSourceId))) {
+        await loadDirectSourceChannels(state.activeSourceId);
+      } else {
+        state.channels = state.jfChannels;
+      }
       state.bootstrapped = true;
 
       renderCategories();
       renderChannels();
+      if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+      if (state.activeTab === TAB_VOD) {
+        if (availableIds.length > 0) void loadVodItems(true);
+        else { renderVodToolbar(); renderVodList(); }
+      }
       updateTopResultCount();
       if (!state.selectedChannelId) renderNowBar(null);
+      if (state.channels.length === 0 && state.sources.length === 0) {
+        setPlayerStatus("No sources configured yet. Add an M3U, Xtream, or Stalker source in Dashboard -> Plugins -> JellyLive, or configure a Jellyfin Live TV tuner.");
+      }
       void watchRunningGuideTaskIfAny();
     } finally {
       state.loading = false;
@@ -3332,8 +4818,289 @@
     }
   }
 
+  function activeSourceKey() {
+    const uid = getApi()?.getCurrentUserId?.() || "anon";
+    return `jellylive_active_source_${uid}`;
+  }
+
+  function persistActiveSourceId(sourceId) {
+    try { localStorage.setItem(activeSourceKey(), sourceId); } catch { /* noop */ }
+    syncUserState("JellyLive/user-state", "PUT", {
+      recents: getRecents(),
+      uiPrefs: { theme: state.theme, epgHours: state.epgHours, activeSourceId: sourceId },
+    });
+  }
+
+  function renderSourceSelector() {
+    const sel = rootEl?.querySelector("#lf-source-select");
+    if (!sel) return;
+    if (!state.sources.length) {
+      sel.hidden = true;
+      return;
+    }
+    sel.hidden = false;
+    sel.replaceChildren();
+    if (state.jfChannels.length > 0) {
+      const jfOpt = document.createElement("option");
+      jfOpt.value = "__JELLYFIN__";
+      jfOpt.textContent = "Jellyfin Live TV";
+      sel.append(jfOpt);
+    }
+    for (const s of state.sources) {
+      const opt = document.createElement("option");
+      opt.value = s.id ?? s.Id;
+      opt.textContent = s.name ?? s.Name;
+      sel.append(opt);
+    }
+    sel.value = state.activeSourceId;
+    if (!sel.dataset.bound) {
+      sel.dataset.bound = "1";
+      sel.addEventListener("change", () => {
+        state.activeSourceId = sel.value || "__JELLYFIN__";
+        persistActiveSourceId(state.activeSourceId);
+        state.selectedCategory = CAT_ALL;
+        state.channelLimit = CHANNELS_PAGE_SIZE;
+        void switchActiveSource(state.activeSourceId);
+      });
+    }
+  }
+
+  async function loadDirectSourceChannels(sourceId, seq = state.sourceSwitchSeq, signal = undefined, forceRefresh = false) {
+    const cached = !forceRefresh ? state.sourceCache.get(sourceId) : null;
+    if (cached && Array.isArray(cached.channels)) {
+      if (seq !== state.sourceSwitchSeq) return;
+      state.channels = cached.channels;
+      return;
+    }
+
+    const chEl = rootEl?.querySelector("#lf-channels");
+    const catEl = rootEl?.querySelector("#lf-cats");
+    if (chEl) chEl.innerHTML = `<div style="padding:24px;color:var(--lf-muted);">Loading Live TV channels…</div>`;
+    if (catEl) catEl.innerHTML = `<div style="padding:16px;color:var(--lf-muted);">Loading categories…</div>`;
+    setActivity("source-load", "Loading Live TV…", "Loading channels & categories from source…");
+    try {
+      const opts = signal ? { signal } : {};
+      const [catsRes, chRes] = await Promise.all([
+        apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/categories`, opts),
+        apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels`, opts),
+      ]);
+      if (seq !== state.sourceSwitchSeq) return;
+      const catMap = new Map();
+      for (const c of catsRes?.categories || []) {
+        catMap.set(c.id ?? c.Id, c.name ?? c.Name);
+      }
+      const mapped = (chRes?.channels || []).map((c) => {
+        const catId = c.categoryId ?? c.CategoryId ?? "";
+        return {
+          Id: c.id ?? c.Id,
+          Name: c.name ?? c.Name,
+          ChannelNumber: c.number ?? c.Number ?? "",
+          __category: catMap.get(catId) || "Uncategorized",
+          __sourceId: sourceId,
+          UserData: { IsFavorite: false },
+          CurrentProgram: null,
+        };
+      });
+      const srcMeta = state.sources.find((s) => String(s.id ?? s.Id) === String(sourceId));
+      const fCount = Number(srcMeta?.disabledCategoryCount ?? srcMeta?.DisabledCategoryCount ?? 0);
+      state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels: mapped, disabledCount: fCount, cachedAt: Date.now() });
+      state.channels = mapped;
+    } catch (err) {
+      if (err?.name === "AbortError" || seq !== state.sourceSwitchSeq) return;
+      state.channels = [];
+      setPlayerStatus("Failed to load channels from this source.");
+    } finally {
+      if (seq === state.sourceSwitchSeq) {
+        clearActivity("source-load");
+      }
+    }
+  }
+
+  async function refreshActiveTab() {
+    if (state.activeTab === TAB_EPG) {
+      await renderEpgGrid(state.epgLimit, true);
+      return;
+    }
+    if (state.activeTab === TAB_VOD) {
+      if (isDirectSourceActive()) {
+        const isSeries = state.vodLibraryId === "__DIRECT_SERIES__";
+        const cacheKey = isSeries ? "directSeriesAllItems" : "directVodAllItems";
+        const totalKey = isSeries ? "directSeriesTotal" : "directVodTotal";
+        const srcCacheKey = isSeries ? "seriesAllItems" : "vodAllItems";
+        const srcTotalKey = isSeries ? "seriesTotal" : "vodTotal";
+        state[cacheKey] = [];
+        state[totalKey] = 0;
+        const prev = state.sourceCache.get(state.activeSourceId) || {};
+        const next = { ...prev };
+        delete next[srcCacheKey];
+        delete next[srcTotalKey];
+        state.sourceCache.set(state.activeSourceId, next);
+      }
+      await loadVodItems(true, 60, true);
+      return;
+    }
+    // Live TV
+    if (isDirectSourceActive()) {
+      const seq = ++state.sourceSwitchSeq;
+      state.epgGridCacheKey = "";
+      state.epgGridCachedAt = 0;
+      await loadDirectSourceChannels(state.activeSourceId, seq, undefined, true);
+      if (seq !== state.sourceSwitchSeq) return;
+      renderCategories();
+      renderChannels(CHANNELS_PAGE_SIZE);
+      updateTopResultCount();
+    } else {
+      state.epgGridCacheKey = "";
+      state.epgGridCachedAt = 0;
+      await loadData();
+    }
+  }
+
+  async function switchActiveSource(sourceId) {
+    const seq = ++state.sourceSwitchSeq;
+    try { state.sourceAbort?.abort(); } catch { /* noop */ }
+    const abort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    state.sourceAbort = abort;
+
+    setGlobalLoading(true, "Switching source…");
+    try {
+      await stopActiveStream();
+      await stopVodStream();
+      if (seq !== state.sourceSwitchSeq) return;
+
+      // Full reset of previous source state so nothing leaks or gets stuck
+      state.channels = [];
+      state.selectedChannelId = null;
+      state.selectedVodId = null;
+      state.selectedCategory = CAT_ALL;
+      state.channelLimit = CHANNELS_PAGE_SIZE;
+      state.epgLimit = EPG_PAGE_SIZE;
+      state.epgRequestId++;
+      state.epgGridRequestId++;
+      state.vodReqSeq++;
+      state.vodLoading = false;
+      state.vodLibraries = [];
+      state.vodLibraryId = null;
+      state.epgGridCacheKey = "";
+      state.epgGridCachedAt = 0;
+      const srcCached = sourceId !== "__JELLYFIN__" ? state.sourceCache.get(sourceId) : null;
+      state.directVodAllItems = Array.isArray(srcCached?.vodAllItems) ? srcCached.vodAllItems : [];
+      state.directVodTotal = Number(srcCached?.vodTotal || state.directVodAllItems.length);
+      state.directSeriesAllItems = Array.isArray(srcCached?.seriesAllItems) ? srcCached.seriesAllItems : [];
+      state.directSeriesTotal = Number(srcCached?.seriesTotal || state.directSeriesAllItems.length);
+      state.vodItems = [];
+      state.vodTotal = 0;
+      state.vodStartIndex = 0;
+      clearActivity("vod-load");
+      clearActivity("epg-grid");
+
+      const epgListEl = rootEl?.querySelector("#lf-epg-list");
+      if (epgListEl) epgListEl.replaceChildren();
+
+      if (sourceId === "__JELLYFIN__") {
+        state.channels = state.jfChannels;
+      } else {
+        const isCached = Boolean(state.sourceCache.get(sourceId)?.channels);
+        if (isCached) setGlobalLoading(false);
+        await loadDirectSourceChannels(sourceId, seq, abort?.signal);
+      }
+      if (seq !== state.sourceSwitchSeq) return;
+
+      renderCategories();
+      renderChannels(CHANNELS_PAGE_SIZE);
+      if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+      if (state.activeTab === TAB_VOD) void loadVodItems(true);
+      updateTopResultCount();
+      renderNowBar(null);
+    } finally {
+      if (seq === state.sourceSwitchSeq) {
+        setGlobalLoading(false);
+      }
+    }
+  }
+
+  function isHomeRoute() {
+    const hash = (window.location.hash || "").toLowerCase();
+    return !hash || hash === "#" || hash === "#/" || /^#!?\/home(?:$|[/?#]|\.html)/.test(hash);
+  }
+
+  function ensureHomeMediaCard() {
+    if (!state.enabled || !isHomeRoute()) {
+      return;
+    }
+    if (document.getElementById("lf-home-card")) return;
+
+    const myMediaContainer = document.querySelector(
+      ".section0 .itemsContainer, .verticalSection.MyMedia .itemsContainer, [data-type='userview'] .itemsContainer"
+    );
+
+    if (myMediaContainer) {
+      // Skip if Jellyfin already renders a native Live TV card in My Media
+      const hasNativeLiveTv = Boolean(
+        myMediaContainer.querySelector('[data-type="livetv"], [data-collectiontype="livetv"], a[href*="#/livetv"]')
+      );
+      if (hasNativeLiveTv) return;
+      document.getElementById("lf-home-section")?.remove();
+    }
+
+    const card = document.createElement("div");
+    card.id = "lf-home-card";
+    card.className = "card overflowBackdropCard card-hoverable card-withuserdata lf-home-card";
+    card.setAttribute("role", "button");
+    card.tabIndex = 0;
+    card.innerHTML = `
+      <div class="cardBox cardBox-bottompadded">
+        <div class="cardScalable">
+          <div class="cardPadder cardPadder-overflowBackdrop lazy-hidden-children"></div>
+          <a href="#/jellylive" class="cardImageContainer coveredImage cardContent itemAction lf-home-card-art" aria-label="JellyLive">
+            <img src="/JellyLive/logo.png" alt="JellyLive" class="lf-home-card-logo" />
+          </a>
+        </div>
+        <div class="cardFooter visualCardBox-cardFooter">
+          <div class="cardText cardTextCentered cardText-first">
+            <a href="#/jellylive" class="itemAction textActionButton">JellyLive</a>
+          </div>
+        </div>
+      </div>
+    `;
+    const go = (ev) => {
+      ev.preventDefault();
+      window.location.hash = "#/jellylive";
+    };
+    card.addEventListener("click", go);
+    card.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") go(ev);
+    });
+
+    if (myMediaContainer) {
+      myMediaContainer.append(card);
+      return;
+    }
+
+    // Fallback for fresh zero-library Jellyfin servers where no My Media section exists yet
+    const homeContainer = document.querySelector(".homeSectionsContainer, #indexPage .padded-top-page, #indexPage");
+    if (!homeContainer) return;
+    let section = document.getElementById("lf-home-section");
+    if (!section) {
+      section = document.createElement("div");
+      section.id = "lf-home-section";
+      section.className = "verticalSection";
+      section.style.padding = "1.5em 2.5%";
+      section.innerHTML = `<h2 class="sectionTitle sectionTitle-cards" style="margin:0 0 0.75em 0;">JellyLive</h2><div class="itemsContainer scrollSlider" style="display:flex;gap:12px;"></div>`;
+      homeContainer.prepend(section);
+    }
+    const inner = section.querySelector(".itemsContainer");
+    if (inner) {
+      card.style.width = "260px";
+      card.style.flex = "0 0 auto";
+      inner.append(card);
+    }
+  }
+
   function syncVisibility() {
     buildUi();
+    ensureDrawerEntry();
+    ensureHomeMediaCard();
     const onLiveTv = isLiveTvRoute();
     const api = getApi();
     const signedIn = !!api?.getCurrentUserId?.();

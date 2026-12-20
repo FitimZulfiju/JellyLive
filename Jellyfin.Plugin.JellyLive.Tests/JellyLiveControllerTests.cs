@@ -1,14 +1,4 @@
-using Jellyfin.Plugin.JellyLive.Api;
-using Jellyfin.Plugin.JellyLive.Services;
-using MediaBrowser.Common.Configuration;
-using MediaBrowser.Model.Configuration;
-using MediaBrowser.Model.LiveTv;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
-
-namespace Jellyfin.Plugin.JellyLive.Tests;
+﻿namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class JellyLiveControllerTests
 {

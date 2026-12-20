@@ -16,7 +16,7 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override Guid Id => PluginGuid;
 
-    public override string Description => "Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin with M3U group-title categories, optional fallback XMLTV EPG, and native multi-user HLS playback.";
+    public override string Description => "Fast, theme-adaptive Live TV, VOD Movies/Series, and EPG Guide UI for Jellyfin. Connect direct M3U, Xtream Codes, and Stalker Portal (MAC) sources with smart auto-detect and category filtering - no native tuner setup required - plus native Jellyfin Live TV support, optional XMLTV fallback EPG, TMDB metadata enrichment, custom hover-reveal player controls (-10s/+10s, Prev/Next Episode, speed, Stop, PiP, multi-device Cast picker), instant in-memory tab switching, and per-user synced Favorites & Recently Watched.";
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

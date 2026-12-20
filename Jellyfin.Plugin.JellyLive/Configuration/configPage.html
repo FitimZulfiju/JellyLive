@@ -14,7 +14,7 @@
       #JellyLiveConfigPage .content-primary,
       #JellyLiveConfigPage #JellyLiveConfigForm,
       #JellyLiveConfigPage form,
-      #JellyLiveConfigPage .sectionTitleContainer,
+      #JellyLiveConfigPage .lf-cfg-header,
       #JellyLiveConfigPage #JellyLiveStatusBox,
       #JellyLiveConfigPage .lf-cfg-grid,
       #JellyLiveConfigPage .lf-cfg-actions {
@@ -23,13 +23,14 @@
         box-sizing: border-box;
       }
 
-      #JellyLiveConfigPage .sectionTitleContainer {
+      #JellyLiveConfigPage .lf-cfg-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px;
         margin-bottom: 14px;
+        width: 100%;
       }
 
       #JellyLiveConfigPage #JellyLiveStatusBox {
@@ -122,6 +123,54 @@
         border: 1px solid rgba(148, 163, 184, 0.16);
       }
 
+      #JellyLiveConfigPage .lf-cfg-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 18px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        padding-bottom: 10px;
+      }
+
+      #JellyLiveConfigPage .lf-cfg-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(128, 128, 128, 0.08);
+        color: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        cursor: pointer;
+        opacity: 0.82;
+        transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      }
+
+      #JellyLiveConfigPage .lf-cfg-tab:hover {
+        opacity: 1;
+        background: rgba(128, 128, 128, 0.16);
+      }
+
+      #JellyLiveConfigPage .lf-cfg-tab.is-active {
+        opacity: 1;
+        border-color: #00a4dc;
+        background: rgba(0, 164, 220, 0.18);
+      }
+
+      #JellyLiveConfigPage .lf-cfg-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: rgba(148, 163, 184, 0.24);
+        font-variant-numeric: tabular-nums;
+      }
+
       @media (max-width: 860px) {
         #JellyLiveConfigPage .lf-cfg-grid {
           grid-template-columns: 1fr;
@@ -131,21 +180,38 @@
     <div data-role="content">
       <div class="content-primary">
         <form id="JellyLiveConfigForm">
-          <div class="sectionTitleContainer">
+          <div class="lf-cfg-header">
             <div style="display:flex;align-items:center;gap:14px;">
               <img src="/JellyLive/logo.png" alt="JellyLive"
                 style="width:44px;height:44px;border-radius:10px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,0.35);flex:0 0 auto;" />
               <div>
-                <h2 class="sectionTitle" style="margin:0;">JellyLive</h2>
-                <div style="font-size:0.88rem;opacity:0.78;margin-top:2px;">Theme-adaptive Live TV, VOD, and EPG Guide UI for Jellyfin.</div>
+                <h2 style="margin:0;font-size:1.5rem;font-weight:700;line-height:1.2;">JellyLive</h2>
+                <div style="font-size:0.88rem;opacity:0.78;margin-top:2px;">All-in-one IPTV player &amp; EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes &amp; Stalker portals, TMDB metadata, and custom hover controls.</div>
               </div>
             </div>
+            <span id="JellyLiveVersionBadge" style="display:inline-flex;align-items:center;justify-content:center;padding:4px 11px;border-radius:999px;font-size:0.82rem;font-weight:700;background:rgba(148,163,184,0.22);border:1px solid rgba(148,163,184,0.25);white-space:nowrap;">v…</span>
           </div>
 
+          <div class="lf-cfg-tabs" role="tablist" aria-label="JellyLive Settings Sections">
+            <button type="button" class="lf-cfg-tab is-active" data-jl-tab="sources" role="tab" aria-selected="true">
+              <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span>Direct IPTV Sources</span>
+              <span id="JlSrcTabCount" class="lf-cfg-badge">0</span>
+            </button>
+            <button type="button" class="lf-cfg-tab" data-jl-tab="general" role="tab" aria-selected="false">
+              <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+              <span>General &amp; Native Live TV</span>
+            </button>
+            <button type="button" class="lf-cfg-tab" data-jl-tab="tmdb" role="tab" aria-selected="false">
+              <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+              <span>Metadata (TMDB)</span>
+            </button>
+          </div>
+
+          <div id="JlTabGeneral" data-jl-panel="general" style="display:none;">
           <div id="JellyLiveStatusBox">
             Loading JellyLive status…
           </div>
-
           <div class="lf-cfg-grid">
             <div class="lf-cfg-card">
               <div class="lf-cfg-card-title">
@@ -197,7 +263,7 @@
 
               <div class="inputContainer">
                 <label class="inputLabel inputLabelUnfocused" for="JellyLiveFallbackXmltv">Fallback XMLTV EPG URLs
-                  (optional, one per line — supports .xml and .xml.gz)</label>
+                  (optional, one per line - supports .xml and .xml.gz)</label>
                 <div id="JellyLiveEpgPresets" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;">
                   <button type="button" class="raised emby-button lf-epg-preset"
                     data-url="https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz">+ UK</button>
@@ -223,7 +289,7 @@
                   programs for a channel. Channels are matched automatically by normalized name.<br />
                   Pattern for other countries:
                   <code>https://epgshare01.online/epgshare01/epg_ripper_&lt;CODE&gt;.xml.gz</code>
-                  (e.g. <code>DK1</code>, <code>NL1</code>, <code>SE1</code>, <code>TR1</code>, <code>PL1</code>) —
+                  (e.g. <code>DK1</code>, <code>NL1</code>, <code>SE1</code>, <code>TR1</code>, <code>PL1</code>) -
                   browse all free feeds at <a href="https://epgshare01.online/epgshare01/" target="_blank"
                     rel="noopener noreferrer">epgshare01.online/epgshare01/</a>.</div>
               </div>
@@ -258,7 +324,270 @@
               </div>
             </div>
           </div>
+          </div>
+
+          <div id="JlTabSources" data-jl-panel="sources">
+          <div class="lf-cfg-card" style="margin-top:0;">
+            <h3 class="lf-cfg-card-title">
+              <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+              <span>Direct IPTV Sources (M3U / Xtream Codes / Stalker)</span>
+            </h3>
+            <p class="lf-cfg-card-desc">Add standalone M3U, Xtream Codes, or Stalker Portal (MAC) playlists served directly inside JellyLive - works even without a Jellyfin Live TV tuner, and never adds .strm files to Jellyfin's database.</p>
+
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;align-items:start;">
+              <div class="inputContainer" style="margin-bottom:0;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcName">Name</label>
+                <input id="JlSrcName" type="text" is="emby-input" placeholder="e.g. My Provider" />
+              </div>
+              <div class="selectContainer" style="margin-bottom:0;position:relative;">
+                <label class="selectLabel" for="JlSrcType">Type</label>
+                <select id="JlSrcType" is="emby-select">
+                  <option value="auto" selected>Auto-detect (Recommended)</option>
+                  <option value="1">Xtream Codes</option>
+                  <option value="0">M3U URL / File</option>
+                  <option value="2">Stalker Portal (MAC)</option>
+                </select>
+              </div>
+              <div id="JlSrcUrlWrap" class="inputContainer" style="margin-bottom:0;grid-column:1 / -1;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcUrl">Server URL / M3U URL</label>
+                <textarea id="JlSrcUrlArea" rows="4"
+                  style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(0,0,0,0.2);color:inherit;font-family:inherit;font-size:0.88rem;line-height:1.45;resize:vertical;min-height:98px;"
+                  placeholder="Paste any source here and JellyLive will detect the type and fill the fields automatically:&#10;• M3U: https://example.com/playlist.m3u&#10;• Xtream: http://host:port/get.php?username=...&amp;password=...&#10;• Stalker: Portal: http://host:port/c/  +  MAC Addr: 00:1A:79:XX:XX:XX"></textarea>
+                <input id="JlSrcUrl" type="text" is="emby-input" style="display:none;" placeholder="http://provider.example:8080 or https://example.com/playlist.m3u" />
+              </div>
+              <div class="inputContainer jl-xt-only" style="margin-bottom:0;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcUser">Username</label>
+                <input id="JlSrcUser" type="text" is="emby-input" autocomplete="off" />
+              </div>
+              <div class="inputContainer jl-xt-only" style="margin-bottom:0;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcPass">Password</label>
+                <input id="JlSrcPass" type="password" is="emby-input" autocomplete="new-password" />
+              </div>
+              <div class="inputContainer jl-st-only" style="margin-bottom:0;display:none;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcMac">MAC Address</label>
+                <input id="JlSrcMac" type="text" is="emby-input" placeholder="00:1A:79:XX:XX:XX" autocomplete="off" />
+                <div class="fieldDescription">Format 00:1A:79:XX:XX:XX. Hyphens, dots and lowercase are corrected for you.</div>
+              </div>
+              <details class="jl-st-only" style="display:none;grid-column:1 / -1;padding:12px 14px;border-radius:8px;background:rgba(128,128,128,0.08);border:1px solid rgba(148,163,184,0.16);">
+                <summary style="cursor:pointer;font-size:0.88rem;font-weight:600;opacity:0.92;">Additional Portal Settings (optional)</summary>
+                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin-top:12px;">
+                  <div class="inputContainer" style="margin-bottom:0;grid-column:1 / -1;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcSn">Serial Number (optional)</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                      <input id="JlSrcSn" type="text" is="emby-input" autocomplete="off" style="flex:1 1 auto;" />
+                      <button type="button" id="JlSrcGenSnBtn" class="raised emby-button" title="Generate random serial number" style="flex:0 0 auto;padding:6px 10px;font-size:0.8rem;">Generate</button>
+                    </div>
+                  </div>
+                  <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;grid-column:1 / -1;">
+                    <label class="emby-checkbox-label">
+                      <input id="JlSrcGenDevIds" type="checkbox" is="emby-checkbox" />
+                      <span>Generate device IDs from the MAC address</span>
+                    </label>
+                    <div class="fieldDescription">Produces the same value as StbEmu (SHA-256 of the MAC). Only enable this for a new MAC or one already using a StbEmu-generated ID.</div>
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcDevId">Device ID 1 (optional)</label>
+                    <input id="JlSrcDevId" type="text" is="emby-input" autocomplete="off" placeholder="64 hex characters" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcDevId2">Device ID 2 (optional)</label>
+                    <input id="JlSrcDevId2" type="text" is="emby-input" autocomplete="off" placeholder="64 hex characters" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcSig">Signature 1 (optional)</label>
+                    <input id="JlSrcSig" type="text" is="emby-input" autocomplete="off" placeholder="64 hex characters" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcSig2">Signature 2 (optional)</label>
+                    <input id="JlSrcSig2" type="text" is="emby-input" autocomplete="off" placeholder="64 hex characters" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcStUser">Username (optional)</label>
+                    <input id="JlSrcStUser" type="text" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">Only needed when the portal asks for a login and password.</div>
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcStPass">Password (optional)</label>
+                    <input id="JlSrcStPass" type="password" is="emby-input" autocomplete="new-password" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcTz">Timezone</label>
+                    <input id="JlSrcTz" type="text" is="emby-input" value="UTC" placeholder="UTC or Europe/London" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcLang">Language</label>
+                    <input id="JlSrcLang" type="text" is="emby-input" value="en" placeholder="en" />
+                  </div>
+                  <div class="inputContainer" style="margin-bottom:0;">
+                    <label class="inputLabel inputLabelUnfocused" for="JlSrcUa">Custom User-Agent (optional)</label>
+                    <input id="JlSrcUa" type="text" is="emby-input" placeholder="Leave blank for default MAG250 User-Agent" />
+                  </div>
+                </div>
+              </details>
+              <div class="selectContainer" style="margin-bottom:0;position:relative;">
+                <label class="selectLabel" for="JlSrcAutoEpg">EPG Mode</label>
+                <select id="JlSrcAutoEpg" is="emby-select">
+                  <option value="true">Automatic (Provider + Fallback XMLTV)</option>
+                  <option value="false">Manual XMLTV EPG Only</option>
+                </select>
+              </div>
+              <div class="inputContainer" style="margin-bottom:0;">
+                <label class="inputLabel inputLabelUnfocused" for="JlSrcEpgUrl">Manual / Custom EPG URL (optional)</label>
+                <input id="JlSrcEpgUrl" type="text" is="emby-input" placeholder="https://example.com/epg.xml.gz" autocomplete="off" />
+              </div>
+              <input id="JlSrcId" type="hidden" value="" />
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:14px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <button is="emby-button" type="button" id="JlSrcTestBtn" class="raised">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Test Connection</span></span>
+                </button>
+                <button is="emby-button" type="button" id="JlSrcAddBtn" class="raised button-submit">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span id="JlSrcAddBtnText">Add Source</span></span>
+                </button>
+                <span id="JlSrcStatus" style="font-size:0.84rem;opacity:0.85;"></span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto;">
+                <button is="emby-button" type="button" id="JlSrcClearBtn" class="raised">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Clear</span></span>
+                </button>
+                <button is="emby-button" type="button" id="JlSrcCancelBtn" class="raised" style="display:none;">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span></span>
+                </button>
+              </div>
+            </div>
+
+            <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.18);">
+              <div style="font-size:0.8rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;margin-bottom:10px;">Configured Sources</div>
+              <div id="JellyLiveSourcesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+          </div>
+          <div id="JlTabTmdb" data-jl-panel="tmdb" style="display:none;">
+          <div class="lf-cfg-card" style="margin-top:0;">
+            <div class="lf-cfg-card-title">
+              <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+              <span>Metadata (TMDB) - Optional</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;align-items:start;">
+              <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;grid-column:1 / -1;">
+                <label class="emby-checkbox-label">
+                  <input id="JellyLiveEnableTmdb" type="checkbox" is="emby-checkbox" />
+                  <span>Enable TMDB metadata enrichment for direct VOD &amp; Series</span>
+                </label>
+                <div class="fieldDescription">Enriches plots, ratings, and release dates in detail views. When enabled, cleaned titles are sent to TMDB.</div>
+              </div>
+              <div class="inputContainer" style="margin-bottom:0;">
+                <label class="inputLabel inputLabelUnfocused" for="JellyLiveTmdbKey">TMDB API Key (v3)</label>
+                <input id="JellyLiveTmdbKey" type="password" is="emby-input" placeholder="Paste your TMDB v3 API key" autocomplete="new-password" />
+              </div>
+              <div class="selectContainer" style="margin-bottom:0;position:relative;">
+                <label class="selectLabel" for="JellyLiveTmdbRegion">Region</label>
+                <select id="JellyLiveTmdbRegion" is="emby-select">
+                  <option value="US">United States (US)</option>
+                  <option value="GB">United Kingdom (GB)</option>
+                  <option value="DE">Germany (DE)</option>
+                  <option value="FR">France (FR)</option>
+                  <option value="DK">Denmark (DK)</option>
+                  <option value="SE">Sweden (SE)</option>
+                  <option value="NL">Netherlands (NL)</option>
+                  <option value="ES">Spain (ES)</option>
+                  <option value="IT">Italy (IT)</option>
+                </select>
+              </div>
+              <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <button is="emby-button" type="button" id="JellyLiveTmdbTestKey" class="raised">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Test API Key</span></span>
+                </button>
+                <button is="emby-button" type="button" id="JellyLiveTmdbDetectKey" class="raised">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Detect Existing Key</span></span>
+                </button>
+                <span id="JellyLiveTmdbKeyStatus" style="font-size:0.84rem;opacity:0.85;"></span>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.16);">
+              <span id="JellyLiveTmdbCacheStatus" style="font-size:0.84rem;opacity:0.8;">Cache: 0 entries</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button is="emby-button" type="button" id="JellyLiveTmdbClearCache" class="raised">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Clear Metadata Cache</span></span>
+                </button>
+                <button is="emby-button" type="submit" class="raised button-submit">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save</span></span>
+                </button>
+              </div>
+            </div>
+            <div style="font-size:0.76rem;opacity:0.65;margin-top:10px;">This product uses the TMDB API but is not endorsed or certified by TMDB.</div>
+          </div>
+          </div>
         </form>
+      </div>
+    </div>
+
+    <div id="JlCatModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
+      <div style="width:80vw;max-width:1400px;height:80vh;min-height:480px;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:12px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.6);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <svg class="lf-cfg-ico" style="width:17px;height:17px;color:#00a4dc;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <strong id="JlCatModalTitle" style="font-size:1.05rem;">Category Filters</strong>
+            <span id="JlCatModalCount" class="lf-cfg-badge">0 / 0</span>
+          </div>
+          <button type="button" id="JlCatModalClose" class="raised emby-button" style="padding:5px 10px;font-size:0.85rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
+          </button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(148,163,184,0.14);">
+          <button type="button" class="lf-cfg-tab is-active" data-jl-cat-kind="live" style="padding:7px 14px;font-size:0.84rem;">
+            <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+            <span>Live TV</span>
+          </button>
+          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="vod" style="padding:7px 14px;font-size:0.84rem;">
+            <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+            <span>VOD</span>
+          </button>
+          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="series" style="padding:7px 14px;font-size:0.84rem;">
+            <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>Series</span>
+          </button>
+          <input id="JlCatSearch" type="text" placeholder="Search categories..." style="flex:1 1 220px;padding:7px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(0,0,0,0.28);color:inherit;font-size:0.86rem;" />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 20px;border-bottom:1px solid rgba(148,163,184,0.12);background:rgba(255,255,255,0.02);">
+          <button type="button" id="JlCatSelectAll" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Enable Shown</span></span>
+          </button>
+          <button type="button" id="JlCatDeselectAll" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg><span>Disable Shown</span></span>
+          </button>
+          <button type="button" id="JlCatInvert" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span>Invert Shown</span></span>
+          </button>
+          <span id="JlCatStatus" style="font-size:0.82rem;opacity:0.8;margin-left:auto;"></span>
+        </div>
+        <div id="JlCatList" style="flex:1 1 auto;overflow:auto;padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;align-content:start;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid rgba(148,163,184,0.18);">
+          <button type="button" id="JlCatCancel" class="raised emby-button" style="padding:6px 14px;font-size:0.84rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span></span>
+          </button>
+          <button type="button" id="JlCatSave" class="raised emby-button button-submit" style="padding:6px 16px;font-size:0.84rem;">
+            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Filters</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="JlSyncModal" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.68);align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
+      <div style="width:min(440px,100%);background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:16px;padding:24px 26px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+        <span id="JlSyncBadge" style="display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:0.7rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;background:rgba(148,163,184,0.2);color:#cbd5e1;">LOCAL CACHE</span>
+        <h3 id="JlSyncTitle" style="margin:14px 0 6px;font-size:1.35rem;font-weight:700;">Syncing source</h3>
+        <div id="JlSyncStep" style="font-size:0.94rem;font-weight:600;color:#e2e8f0;">Preparing...</div>
+        <div id="JlSyncSub" style="font-size:0.84rem;color:#94a3b8;margin-top:6px;">Preparing faster source switching for the next visit.</div>
+        <div style="margin:18px 0 10px;height:6px;width:100%;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">
+          <div id="JlSyncBar" style="height:100%;width:8%;background:#00a4dc;border-radius:999px;transition:width 280ms ease;"></div>
+        </div>
+        <div id="JlSyncDetail" style="font-size:0.82rem;color:#cbd5e1;min-height:18px;"></div>
+        <div style="margin-top:18px;">
+          <button type="button" id="JlSyncStopBtn" class="raised emby-button" style="padding:7px 20px;font-size:0.86rem;border-radius:8px;">Stop sync</button>
+        </div>
       </div>
     </div>
 
@@ -398,13 +727,16 @@
 
         function loadStatus() {
           const box = page.querySelector("#JellyLiveStatusBox");
+          const verBadge = page.querySelector("#JellyLiveVersionBadge");
           ApiClient.ajax({
             type: "GET",
             url: ApiClient.getUrl("JellyLive/status"),
             dataType: "json"
           }).then(function (s) {
+            if (verBadge && s.version) {
+              verBadge.textContent = "v" + s.version;
+            }
             box.innerHTML =
-              "<span><strong>JellyLive v" + (s.version || "") + "</strong></span>" +
               "<span>M3U Index: <strong>" + (s.channelCount || 0) + "</strong> channels across <strong>" + (s.categoryCount || 0) + "</strong> categories</span>" +
               "<span>Fallback XMLTV EPG: <strong>" + (s.epgProgramCount || 0) + "</strong> programs across <strong>" + (s.epgChannelCount || 0) + "</strong> channels (" + (s.epgFeedCount || 0) + " feed(s))</span>";
           }).catch(function () {
@@ -421,8 +753,15 @@
             page.querySelector("#JellyLivePinned").value = config.PinnedCategories || "";
             page.querySelector("#JellyLiveFallbackXmltv").value = config.FallbackXmltvUrls || "";
             page.querySelector("#JellyLiveEpgCacheMinutes").value = config.EpgCacheMinutes || 120;
+            page.querySelector("#JellyLiveEnableTmdb").checked = Boolean(config.EnableTmdbMetadata);
+            page.querySelector("#JellyLiveTmdbKey").value = config.TmdbApiKey || "";
+            page.querySelector("#JellyLiveTmdbRegion").value = config.TmdbRegion || "US";
             Dashboard.hideLoadingMsg();
             loadStatus();
+            ApiClient.getJSON(ApiClient.getUrl("JellyLive/tmdb/status?_t=" + Date.now())).then(function (t) {
+              var el = page.querySelector("#JellyLiveTmdbCacheStatus");
+              if (el) el.textContent = "Cache: " + (t.cachedEntries || 0) + " entries";
+            }).catch(function () {});
           });
         });
 
@@ -436,6 +775,9 @@
             config.PinnedCategories = page.querySelector("#JellyLivePinned").value || "";
             config.FallbackXmltvUrls = page.querySelector("#JellyLiveFallbackXmltv").value || "";
             config.EpgCacheMinutes = parseInt(page.querySelector("#JellyLiveEpgCacheMinutes").value, 10) || 120;
+            config.EnableTmdbMetadata = page.querySelector("#JellyLiveEnableTmdb").checked;
+            config.TmdbApiKey = (page.querySelector("#JellyLiveTmdbKey").value || "").trim();
+            config.TmdbRegion = page.querySelector("#JellyLiveTmdbRegion").value || "US";
             ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
               Dashboard.processPluginConfigurationUpdateResult(result);
               loadStatus();
@@ -453,6 +795,55 @@
               ta.value = lines.join("\n");
             }
           });
+        });
+
+        page.querySelector("#JellyLiveTmdbTestKey").addEventListener("click", async function () {
+          var key = (page.querySelector("#JellyLiveTmdbKey").value || "").trim();
+          var st = page.querySelector("#JellyLiveTmdbKeyStatus");
+          st.textContent = "Testing API key...";
+          st.style.color = "";
+          try {
+            var res = await ApiClient.ajax({
+              type: "POST",
+              url: ApiClient.getUrl("JellyLive/tmdb/test-key"),
+              contentType: "application/json",
+              data: JSON.stringify({ ApiKey: key }),
+              dataType: "json"
+            });
+            st.textContent = res.message || res.Message || (res.ok ? "Valid key." : "Invalid key.");
+            st.style.color = res.ok ? "#86efac" : "#f87171";
+          } catch {
+            st.textContent = "Test request failed.";
+            st.style.color = "#f87171";
+          }
+        });
+
+        page.querySelector("#JellyLiveTmdbDetectKey").addEventListener("click", async function () {
+          var st = page.querySelector("#JellyLiveTmdbKeyStatus");
+          st.textContent = "Scanning installed plugins...";
+          st.style.color = "";
+          try {
+            var res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/tmdb/detect-key?_t=" + Date.now()));
+            if (res && res.found && res.apiKey) {
+              page.querySelector("#JellyLiveTmdbKey").value = res.apiKey;
+              st.textContent = "Found existing key from \"" + res.source + "\" - click Test API Key or Save.";
+              st.style.color = "#86efac";
+            } else {
+              st.textContent = "No existing TMDB key detected in other plugins - paste a new key above.";
+              st.style.color = "#cbd5e1";
+            }
+          } catch {
+            st.textContent = "Could not scan plugins.";
+            st.style.color = "#f87171";
+          }
+        });
+
+        page.querySelector("#JellyLiveTmdbClearCache").addEventListener("click", async function () {
+          try {
+            await ApiClient.ajax({ type: "POST", url: ApiClient.getUrl("JellyLive/tmdb/clear-cache") });
+            var el = page.querySelector("#JellyLiveTmdbCacheStatus");
+            if (el) el.textContent = "Cache: 0 entries (cleared)";
+          } catch {}
         });
 
         page.querySelector("#JellyLiveRefreshAll").addEventListener("click", async function () {
@@ -530,8 +921,691 @@
             setActionStatus("JellyLive refreshed: " + summary.join(" · "), { state: "done", progress: 100 });
           } catch (err) {
             setBtnDone(btn);
-            setActionStatus("Refresh failed — check Jellyfin logs for details.", { state: "error" });
+            setActionStatus("Refresh failed - check Jellyfin logs for details.", { state: "error" });
           }
+        });
+
+        function detectSourceUrl(rawUrl) {
+          var input = (rawUrl || "").trim();
+          if (!input) return null;
+
+          // Multi-line or labeled text block (e.g. "Portal : http://.../c/\nMAC Addr: 00:1A:79:...")
+          var urlMatch = input.match(/https?:\/\/[^\s"'<>]+/i);
+          var macMatch = input.match(/\b(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}\b/i);
+          if (urlMatch && macMatch) {
+            return {
+              type: "2",
+              url: urlMatch[0].replace(/[,;]+$/, ""),
+              username: "",
+              password: "",
+              macAddress: macMatch[0].replace(/-/g, ":").toUpperCase(),
+              reason: "Detected Stalker Portal URL + MAC address."
+            };
+          }
+
+          var userMatch = input.match(/(?:user(?:name)?)\s*[:=]\s*([^\s,;]+)/i);
+          var passMatch = input.match(/(?:pass(?:word)?)\s*[:=]\s*([^\s,;]+)/i);
+          if (urlMatch && userMatch && passMatch && /\r?\n/.test(input)) {
+            return {
+              type: "1",
+              url: urlMatch[0].replace(/[,;]+$/, ""),
+              username: userMatch[1].trim(),
+              password: passMatch[1].trim(),
+              macAddress: "",
+              reason: "Detected Xtream Codes credentials - converted automatically."
+            };
+          }
+
+          try {
+            var u = new URL(input);
+            if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+            var path = u.pathname.toLowerCase();
+            var user = (u.searchParams.get("username") || "").trim();
+            var pass = (u.searchParams.get("password") || "").trim();
+            var isXtream = path.endsWith("/get.php") || path.endsWith("/player_api.php") || path.endsWith("/xmltv.php");
+            if (isXtream && user && pass) {
+              var portPart = u.port ? (":" + u.port) : "";
+              return {
+                type: "1",
+                url: u.protocol + "//" + u.hostname + portPart,
+                username: user,
+                password: pass,
+                macAddress: "",
+                reason: "Detected Xtream Codes credentials - converted automatically. Switch Type to M3U URL to keep it as raw M3U."
+              };
+            }
+            if (path.endsWith("/portal.php") || path.endsWith("/server/load.php") || path === "/c" || path.endsWith("/c/")) {
+              return {
+                type: "2",
+                url: input,
+                username: "",
+                password: "",
+                macAddress: "",
+                reason: "Detected Stalker Portal URL - enter your MAC address below."
+              };
+            }
+            return {
+              type: "0",
+              url: input,
+              username: "",
+              password: "",
+              macAddress: "",
+              reason: "Detected M3U playlist URL."
+            };
+          } catch {
+            return { type: "0", url: input, username: "", password: "", macAddress: "", reason: "Detected local M3U path." };
+          }
+        }
+
+        function suggestSourceName(rawUrl) {
+          var s = (rawUrl || "").trim();
+          if (!s) return "";
+          try {
+            var u = new URL(s);
+            return (u.hostname || "").replace(/^www\./i, "");
+          } catch {
+            var base = s.split(/[\\/]/).pop() || "";
+            return base.replace(/\.(m3u8?|txt)$/i, "");
+          }
+        }
+
+        function getActiveUrlInput() {
+          var isAuto = page.querySelector("#JlSrcType").value === "auto";
+          return page.querySelector(isAuto ? "#JlSrcUrlArea" : "#JlSrcUrl");
+        }
+
+        function setSourceUrlValue(val) {
+          var v = val || "";
+          var area = page.querySelector("#JlSrcUrlArea");
+          var inp = page.querySelector("#JlSrcUrl");
+          if (area) area.value = v;
+          if (inp) inp.value = v;
+        }
+
+        function applyAutoDetectIfActive(rawOverride) {
+          var sel = page.querySelector("#JlSrcType");
+          if (!sel || sel.value !== "auto") return false;
+          var nameEl = page.querySelector("#JlSrcName");
+          var rawVal = rawOverride !== undefined ? rawOverride : (page.querySelector("#JlSrcUrlArea").value || "");
+          var det = detectSourceUrl(rawVal);
+          if (!det) return false;
+          sel.value = det.type;
+          setSourceUrlValue(det.url);
+          if (nameEl && !(nameEl.value || "").trim()) {
+            nameEl.value = suggestSourceName(det.url);
+          }
+          if (det.type === "1") {
+            page.querySelector("#JlSrcUser").value = det.username;
+            page.querySelector("#JlSrcPass").value = det.password;
+          } else if (det.type === "2" && det.macAddress) {
+            page.querySelector("#JlSrcMac").value = det.macAddress;
+          }
+          syncSourceTypeFields();
+          setSrcStatus(det.reason, false);
+          return true;
+        }
+
+        function syncSourceTypeFields() {
+          const typeVal = page.querySelector("#JlSrcType").value;
+          const isAuto = typeVal === "auto";
+          const urlWrap = page.querySelector("#JlSrcUrlWrap");
+          const urlArea = page.querySelector("#JlSrcUrlArea");
+          const urlInp = page.querySelector("#JlSrcUrl");
+          if (urlWrap) {
+            urlWrap.style.gridColumn = typeVal === "2" ? "auto" : "1 / -1";
+          }
+          if (urlArea && urlInp) {
+            if (isAuto && !urlArea.value && urlInp.value) urlArea.value = urlInp.value;
+            if (!isAuto && !urlInp.value && urlArea.value) urlInp.value = urlArea.value;
+            urlArea.style.display = isAuto ? "" : "none";
+            urlInp.style.display = isAuto ? "none" : "";
+          }
+          page.querySelectorAll(".jl-xt-only").forEach(function (el) {
+            el.style.display = typeVal === "1" ? "" : "none";
+          });
+          page.querySelectorAll(".jl-st-only").forEach(function (el) {
+            el.style.display = typeVal === "2" ? "" : "none";
+          });
+        }
+
+        function setSrcStatus(text, isErr) {
+          const el = page.querySelector("#JlSrcStatus");
+          if (!el) return;
+          el.textContent = text || "";
+          el.style.color = isErr ? "#f87171" : "#86efac";
+        }
+
+        function resetSourceForm() {
+          page.querySelector("#JlSrcId").value = "";
+          page.querySelector("#JlSrcName").value = "";
+          page.querySelector("#JlSrcType").value = "auto";
+          setSourceUrlValue("");
+          page.querySelector("#JlSrcUser").value = "";
+          page.querySelector("#JlSrcPass").value = "";
+          page.querySelector("#JlSrcPass").placeholder = "";
+          page.querySelector("#JlSrcMac").value = "";
+          page.querySelector("#JlSrcSn").value = "";
+          page.querySelector("#JlSrcGenDevIds").checked = false;
+          page.querySelector("#JlSrcDevId").value = "";
+          page.querySelector("#JlSrcDevId2").value = "";
+          page.querySelector("#JlSrcSig").value = "";
+          page.querySelector("#JlSrcSig2").value = "";
+          page.querySelector("#JlSrcStUser").value = "";
+          page.querySelector("#JlSrcStPass").value = "";
+          page.querySelector("#JlSrcTz").value = "UTC";
+          page.querySelector("#JlSrcLang").value = "en";
+          page.querySelector("#JlSrcUa").value = "";
+          page.querySelector("#JlSrcAutoEpg").value = "true";
+          page.querySelector("#JlSrcEpgUrl").value = "";
+          var addLabel = page.querySelector("#JlSrcAddBtnText");
+          if (addLabel) addLabel.textContent = "Add Source";
+          page.querySelector("#JlSrcCancelBtn").style.display = "none";
+          syncSourceTypeFields();
+        }
+
+        async function loadDirectSources() {
+          const listEl = page.querySelector("#JellyLiveSourcesList");
+          if (!listEl) return;
+          try {
+            const res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources?_t=" + Date.now()));
+            const sources = (res && res.sources) || [];
+            const tabBadge = page.querySelector("#JlSrcTabCount");
+            if (tabBadge) tabBadge.textContent = String(sources.length);
+            if (!sources.length) {
+              listEl.innerHTML = '<div style="opacity:0.65;font-size:0.84rem;">No direct sources added yet.</div>';
+              return;
+            }
+            listEl.innerHTML = "";
+            sources.slice().reverse().forEach(function (s) {
+              const id = s.Id || s.id;
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:8px;background:rgba(128,128,128,0.12);";
+              const left = document.createElement("div");
+              left.innerHTML = "<strong></strong> <span style='opacity:0.7;font-size:0.8rem;'></span>";
+              left.querySelector("strong").textContent = s.Name || s.name || "Source";
+              const caps = [String(s.Type || s.type || "").toUpperCase()];
+              if (s.SupportsVod ?? s.supportsVod) caps.push("VOD");
+              if (s.SupportsSeries ?? s.supportsSeries) caps.push("Series");
+              caps.push((s.AutoEpg ?? s.autoEpg ?? true) ? "Auto EPG" : "Manual EPG");
+              left.querySelector("span").textContent = "(" + caps.join(" · ") + ")";
+
+              const actions = document.createElement("div");
+              actions.style.cssText = "display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;";
+
+              const disabledCount = Number(s.DisabledCategoryCount ?? s.disabledCategoryCount ?? 0);
+              const dLive = Number(s.DisabledLiveCount ?? s.disabledLiveCount ?? 0);
+              const dVod = Number(s.DisabledVodCount ?? s.disabledVodCount ?? 0);
+              const dSeries = Number(s.DisabledSeriesCount ?? s.disabledSeriesCount ?? 0);
+              const breakdown = [];
+              if (dLive > 0) breakdown.push(dLive + " Live TV");
+              if (dVod > 0) breakdown.push(dVod + " VOD");
+              if (dSeries > 0) breakdown.push(dSeries + " Series");
+              const catsBtn = document.createElement("button");
+              catsBtn.type = "button";
+              catsBtn.className = "raised emby-button";
+              catsBtn.style.cssText = disabledCount > 0
+                ? "padding:5px 10px;font-size:0.8rem;border:1px solid #00a4dc;background:rgba(0,164,220,0.22);color:#e0f2fe;"
+                : "padding:5px 10px;font-size:0.8rem;";
+              catsBtn.title = disabledCount > 0
+                ? "Hidden categories: " + (breakdown.length ? breakdown.join(" · ") : disabledCount + " total")
+                : "Filter categories (Live TV, VOD, Series)";
+              catsBtn.innerHTML = '<span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Filter</span></span>';
+              catsBtn.addEventListener("click", function () {
+                openCategoryFilterModal(id, s.Name || s.name || "Source");
+              });
+              actions.appendChild(catsBtn);
+
+              const edit = document.createElement("button");
+              edit.type = "button";
+              edit.className = "raised emby-button";
+              edit.style.cssText = "padding:5px 10px;font-size:0.8rem;";
+              edit.innerHTML = '<span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Edit</span></span>';
+              edit.addEventListener("click", async function () {
+                try {
+                  const cfg = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(id) + "/config"));
+                  page.querySelector("#JlSrcId").value = cfg.id || id;
+                  page.querySelector("#JlSrcName").value = cfg.name || "";
+                  page.querySelector("#JlSrcType").value = String(cfg.type ?? 0);
+                  setSourceUrlValue(cfg.url || "");
+                  page.querySelector("#JlSrcUser").value = cfg.username || "";
+                  page.querySelector("#JlSrcPass").value = "";
+                  page.querySelector("#JlSrcPass").placeholder = cfg.hasPassword ? "(leave blank to keep existing)" : "";
+                  page.querySelector("#JlSrcMac").value = cfg.macAddress || "";
+                  page.querySelector("#JlSrcSn").value = cfg.serialNumber || "";
+                  page.querySelector("#JlSrcGenDevIds").checked = false;
+                  page.querySelector("#JlSrcDevId").value = cfg.deviceId || "";
+                  page.querySelector("#JlSrcDevId2").value = cfg.deviceId2 || "";
+                  page.querySelector("#JlSrcSig").value = cfg.signature || "";
+                  page.querySelector("#JlSrcSig2").value = cfg.signature2 || "";
+                  page.querySelector("#JlSrcStUser").value = cfg.type === 2 ? (cfg.username || "") : "";
+                  page.querySelector("#JlSrcStPass").value = "";
+                  page.querySelector("#JlSrcTz").value = cfg.timezone || "UTC";
+                  page.querySelector("#JlSrcLang").value = cfg.language || "en";
+                  page.querySelector("#JlSrcUa").value = cfg.userAgent || "";
+                  page.querySelector("#JlSrcAutoEpg").value = (cfg.autoEpg ?? true) ? "true" : "false";
+                  page.querySelector("#JlSrcEpgUrl").value = cfg.epgUrl || "";
+                  var addLabel = page.querySelector("#JlSrcAddBtnText");
+                  if (addLabel) addLabel.textContent = "Save Changes";
+                  page.querySelector("#JlSrcCancelBtn").style.display = "";
+                  syncSourceTypeFields();
+                  setSrcStatus("Editing \"" + (cfg.name || "source") + "\".", false);
+                  page.querySelector("#JlSrcName").focus();
+                } catch {
+                  setSrcStatus("Could not load source details for editing.", true);
+                }
+              });
+
+              const del = document.createElement("button");
+              del.type = "button";
+              del.className = "raised emby-button";
+              del.style.cssText = "padding:5px 10px;font-size:0.8rem;";
+              del.innerHTML = '<span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Remove</span></span>';
+              del.addEventListener("click", async function () {
+                await removeSourceWithModal(id, s.Name || s.name || "Source");
+              });
+              actions.appendChild(edit);
+              actions.appendChild(del);
+              row.appendChild(left);
+              row.appendChild(actions);
+              listEl.appendChild(row);
+            });
+          } catch {
+            listEl.innerHTML = '<div style="opacity:0.65;font-size:0.84rem;">Unable to load sources.</div>';
+          }
+        }
+
+        function readSourcePayload() {
+          applyAutoDetectIfActive();
+          const existingId = (page.querySelector("#JlSrcId").value || "").trim();
+          const rawType = page.querySelector("#JlSrcType").value;
+          const numericType = rawType === "auto" ? 0 : Number(rawType || 0);
+          const urlVal = (getActiveUrlInput().value || "").trim();
+          const nameVal = (page.querySelector("#JlSrcName").value || "").trim() || suggestSourceName(urlVal);
+          const isStalker = numericType === 2;
+          return {
+            Id: existingId || "",
+            Name: nameVal,
+            Type: numericType,
+            Enabled: true,
+            Url: urlVal,
+            Username: (page.querySelector(isStalker ? "#JlSrcStUser" : "#JlSrcUser").value || "").trim(),
+            Password: page.querySelector(isStalker ? "#JlSrcStPass" : "#JlSrcPass").value || "",
+            MacAddress: (page.querySelector("#JlSrcMac").value || "").trim(),
+            SerialNumber: (page.querySelector("#JlSrcSn").value || "").trim(),
+            DeviceId: (page.querySelector("#JlSrcDevId").value || "").trim(),
+            DeviceId2: (page.querySelector("#JlSrcDevId2").value || "").trim(),
+            Signature: (page.querySelector("#JlSrcSig").value || "").trim(),
+            Signature2: (page.querySelector("#JlSrcSig2").value || "").trim(),
+            Timezone: (page.querySelector("#JlSrcTz").value || "UTC").trim(),
+            Language: (page.querySelector("#JlSrcLang").value || "en").trim(),
+            UserAgent: (page.querySelector("#JlSrcUa").value || "").trim(),
+            AutoEpg: page.querySelector("#JlSrcAutoEpg").value !== "false",
+            EpgUrl: (page.querySelector("#JlSrcEpgUrl").value || "").trim(),
+            CacheMinutes: 30
+          };
+        }
+
+        page.querySelector("#JlSrcUrlArea").addEventListener("change", function () {
+          applyAutoDetectIfActive();
+        });
+        page.querySelector("#JlSrcUrlArea").addEventListener("paste", function (e) {
+          var text = e.clipboardData && e.clipboardData.getData ? e.clipboardData.getData("text") : "";
+          if (text && page.querySelector("#JlSrcType").value === "auto" && (/\r?\n/.test(text) || /\b(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}\b/i.test(text))) {
+            e.preventDefault();
+            applyAutoDetectIfActive(text);
+            return;
+          }
+          setTimeout(function () { applyAutoDetectIfActive(); }, 0);
+        });
+        var catModalState = { sourceId: "", sourceName: "", kind: "live", categories: [], disabledSet: new Set() };
+
+        function updateCatModalCount() {
+          var el = page.querySelector("#JlCatModalCount");
+          if (!el) return;
+          var total = catModalState.categories.length;
+          var enabled = 0;
+          catModalState.categories.forEach(function (c) {
+            var cid = c.id ?? c.Id;
+            var key = catModalState.kind + ":" + cid;
+            if (!catModalState.disabledSet.has(key) && !catModalState.disabledSet.has(cid)) enabled++;
+          });
+          el.textContent = enabled + " / " + total + " enabled";
+        }
+
+        function getVisibleCategories() {
+          var q = (page.querySelector("#JlCatSearch").value || "").trim().toLowerCase();
+          if (!q) return catModalState.categories;
+          return catModalState.categories.filter(function (c) {
+            return String(c.name ?? c.Name ?? "").toLowerCase().indexOf(q) >= 0;
+          });
+        }
+
+        function renderCatModalList() {
+          var list = page.querySelector("#JlCatList");
+          if (!list) return;
+          list.innerHTML = "";
+          var items = getVisibleCategories();
+          if (!items.length) {
+            list.innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;">No categories found.</div>';
+            updateCatModalCount();
+            return;
+          }
+          items.forEach(function (c) {
+            var cid = c.id ?? c.Id;
+            var cname = c.name ?? c.Name ?? "Unnamed";
+            var key = catModalState.kind + ":" + cid;
+            var isDisabled = catModalState.disabledSet.has(key) || catModalState.disabledSet.has(cid);
+            var lbl = document.createElement("label");
+            lbl.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(148,163,184,0.14);cursor:pointer;font-size:0.83rem;user-select:none;";
+            var cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = !isDisabled;
+            cb.style.cssText = "appearance:auto !important;-webkit-appearance:checkbox !important;width:16px;height:16px;margin:0;flex:0 0 auto;position:static !important;opacity:1 !important;accent-color:#00a4dc;cursor:pointer;";
+            cb.addEventListener("change", function () {
+              catModalState.disabledSet.delete(cid);
+              if (cb.checked) catModalState.disabledSet.delete(key);
+              else catModalState.disabledSet.add(key);
+              updateCatModalCount();
+            });
+            var span = document.createElement("span");
+            span.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+            span.textContent = cname;
+            span.title = cname;
+            lbl.appendChild(cb);
+            lbl.appendChild(span);
+            list.appendChild(lbl);
+          });
+          updateCatModalCount();
+        }
+
+        async function loadCatModalKind(kind) {
+          catModalState.kind = kind;
+          page.querySelectorAll("[data-jl-cat-kind]").forEach(function (btn) {
+            btn.classList.toggle("is-active", btn.getAttribute("data-jl-cat-kind") === kind);
+          });
+          page.querySelector("#JlCatStatus").textContent = "Loading...";
+          page.querySelector("#JlCatList").innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;">Loading categories...</div>';
+          try {
+            var res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(catModalState.sourceId) + "/raw-categories?kind=" + encodeURIComponent(kind)));
+            catModalState.categories = (res && res.categories) || [];
+            if (kind === "live" && catModalState.disabledSet.size === 0 && Array.isArray(res && res.disabledCategoryIds)) {
+              res.disabledCategoryIds.forEach(function (id) { catModalState.disabledSet.add(id); });
+            }
+            page.querySelector("#JlCatStatus").textContent = "";
+            renderCatModalList();
+          } catch {
+            catModalState.categories = [];
+            page.querySelector("#JlCatStatus").textContent = "Failed to load categories.";
+            renderCatModalList();
+          }
+        }
+
+        function openCategoryFilterModal(sourceId, sourceName) {
+          catModalState = { sourceId: sourceId, sourceName: sourceName, kind: "live", categories: [], disabledSet: new Set() };
+          page.querySelector("#JlCatModalTitle").textContent = "Categories - " + sourceName;
+          page.querySelector("#JlCatSearch").value = "";
+          page.querySelector("#JlCatModal").style.display = "flex";
+          loadCatModalKind("live");
+        }
+
+        function closeCategoryFilterModal() {
+          page.querySelector("#JlCatModal").style.display = "none";
+        }
+
+        page.querySelector("#JlCatModalClose").addEventListener("click", closeCategoryFilterModal);
+        page.querySelector("#JlCatCancel").addEventListener("click", closeCategoryFilterModal);
+        page.querySelector("#JlCatModal").addEventListener("click", function (ev) {
+          if (ev.target === this) closeCategoryFilterModal();
+        });
+        page.querySelector("#JlCatSearch").addEventListener("input", renderCatModalList);
+        page.querySelectorAll("[data-jl-cat-kind]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            loadCatModalKind(btn.getAttribute("data-jl-cat-kind"));
+          });
+        });
+        page.querySelector("#JlCatSelectAll").addEventListener("click", function () {
+          getVisibleCategories().forEach(function (c) {
+            var cid = c.id ?? c.Id;
+            catModalState.disabledSet.delete(cid);
+            catModalState.disabledSet.delete(catModalState.kind + ":" + cid);
+          });
+          renderCatModalList();
+        });
+        page.querySelector("#JlCatDeselectAll").addEventListener("click", function () {
+          getVisibleCategories().forEach(function (c) {
+            var cid = c.id ?? c.Id;
+            catModalState.disabledSet.add(catModalState.kind + ":" + cid);
+          });
+          renderCatModalList();
+        });
+        page.querySelector("#JlCatInvert").addEventListener("click", function () {
+          getVisibleCategories().forEach(function (c) {
+            var cid = c.id ?? c.Id;
+            var key = catModalState.kind + ":" + cid;
+            if (catModalState.disabledSet.has(key) || catModalState.disabledSet.has(cid)) {
+              catModalState.disabledSet.delete(cid);
+              catModalState.disabledSet.delete(key);
+            } else {
+              catModalState.disabledSet.add(key);
+            }
+          });
+          renderCatModalList();
+        });
+        page.querySelector("#JlCatSave").addEventListener("click", async function () {
+          page.querySelector("#JlCatStatus").textContent = "Saving...";
+          try {
+            await ApiClient.ajax({
+              type: "PUT",
+              url: ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(catModalState.sourceId) + "/category-filters"),
+              contentType: "application/json",
+              data: JSON.stringify({ DisabledCategoryIds: Array.from(catModalState.disabledSet) }),
+              dataType: "json"
+            });
+            setSrcStatus("Saved category filters for \"" + catModalState.sourceName + "\".", false);
+            closeCategoryFilterModal();
+            loadDirectSources();
+          } catch {
+            page.querySelector("#JlCatStatus").textContent = "Failed to save filters.";
+          }
+        });
+
+        page.querySelector("#JlSrcGenSnBtn").addEventListener("click", function () {
+          var chars = "0123456789ABCDEF";
+          var out = "";
+          for (var i = 0; i < 13; i++) out += chars[Math.floor(Math.random() * chars.length)];
+          page.querySelector("#JlSrcSn").value = out;
+        });
+
+        page.querySelector("#JlSrcGenDevIds").addEventListener("change", async function () {
+          if (!this.checked) return;
+          var mac = (page.querySelector("#JlSrcMac").value || "").trim().replace(/[-.]/g, ":").toUpperCase();
+          if (!mac || !window.crypto || !window.crypto.subtle) {
+            setSrcStatus("Enter a MAC address first to generate Device IDs.", true);
+            this.checked = false;
+            return;
+          }
+          var buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(mac));
+          var hex = Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("").toUpperCase();
+          page.querySelector("#JlSrcDevId").value = hex;
+          page.querySelector("#JlSrcDevId2").value = hex;
+          setSrcStatus("Generated StbEmu SHA-256 Device IDs from MAC address.", false);
+        });
+
+        page.querySelector("#JlSrcType").addEventListener("change", syncSourceTypeFields);
+        page.querySelector("#JlSrcClearBtn").addEventListener("click", function () {
+          resetSourceForm();
+          setSrcStatus("Form cleared.", false);
+        });
+        page.querySelector("#JlSrcCancelBtn").addEventListener("click", function () {
+          resetSourceForm();
+          setSrcStatus("Edit cancelled.", false);
+        });
+        page.querySelector("#JlSrcTestBtn").addEventListener("click", async function () {
+          const payload = readSourcePayload();
+          setSrcStatus("Testing connection…", false);
+          try {
+            const res = await ApiClient.ajax({
+              type: "POST",
+              url: ApiClient.getUrl("JellyLive/sources/test"),
+              contentType: "application/json",
+              data: JSON.stringify(payload),
+              dataType: "json"
+            });
+            const ok = res.Ok ?? res.ok;
+            const msg = res.Message ?? res.message ?? (ok ? "Connected." : "Failed.");
+            setSrcStatus(msg, !ok);
+          } catch {
+            setSrcStatus("Test request failed.", true);
+          }
+        });
+
+        var activeSyncPoller = null;
+        var activeSyncSourceId = "";
+
+        function openSyncModal(opts) {
+          if (activeSyncPoller) { clearInterval(activeSyncPoller); activeSyncPoller = null; }
+          page.querySelector("#JlSyncBadge").textContent = opts.badge || "LOCAL CACHE";
+          page.querySelector("#JlSyncTitle").textContent = opts.title || "Syncing source";
+          page.querySelector("#JlSyncStep").textContent = opts.step || "Preparing...";
+          page.querySelector("#JlSyncSub").textContent = opts.sub || "Preparing faster source switching for the next visit.";
+          page.querySelector("#JlSyncDetail").textContent = opts.detail || "";
+          page.querySelector("#JlSyncBar").style.width = Math.max(5, opts.percent || 10) + "%";
+          page.querySelector("#JlSyncBar").style.background = opts.color || "#00a4dc";
+          page.querySelector("#JlSyncStopBtn").textContent = opts.btnText || "Stop sync";
+          page.querySelector("#JlSyncModal").style.display = "flex";
+        }
+
+        function closeSyncModal() {
+          if (activeSyncPoller) { clearInterval(activeSyncPoller); activeSyncPoller = null; }
+          activeSyncSourceId = "";
+          page.querySelector("#JlSyncModal").style.display = "none";
+        }
+
+        function startSyncPolling(sourceId, sourceName) {
+          activeSyncSourceId = sourceId;
+          openSyncModal({
+            badge: "LOCAL CACHE",
+            title: "Syncing source",
+            step: "Connecting to " + sourceName + "...",
+            sub: "Preparing faster source switching for the next visit.",
+            detail: "",
+            percent: 12,
+            btnText: "Stop sync"
+          });
+          activeSyncPoller = setInterval(async function () {
+            try {
+              var st = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(sourceId) + "/sync-status?_t=" + Date.now()));
+              var state = st.state || st.State || "running";
+              var pct = Number(st.percent ?? st.Percent ?? 15);
+              page.querySelector("#JlSyncStep").textContent = st.step || st.Step || "Syncing...";
+              page.querySelector("#JlSyncDetail").textContent = st.detail || st.Detail || "";
+              page.querySelector("#JlSyncBar").style.width = Math.max(6, Math.min(100, pct)) + "%";
+              if (state === "done") {
+                clearInterval(activeSyncPoller); activeSyncPoller = null;
+                page.querySelector("#JlSyncBar").style.background = "#22c55e";
+                page.querySelector("#JlSyncStopBtn").textContent = "Done";
+                setTimeout(closeSyncModal, 1100);
+              } else if (state === "error" || state === "cancelled") {
+                clearInterval(activeSyncPoller); activeSyncPoller = null;
+                page.querySelector("#JlSyncBar").style.background = state === "error" ? "#ef4444" : "#64748b";
+                page.querySelector("#JlSyncStopBtn").textContent = "Close";
+              }
+            } catch {
+              clearInterval(activeSyncPoller); activeSyncPoller = null;
+              closeSyncModal();
+            }
+          }, 500);
+        }
+
+        async function removeSourceWithModal(sourceId, sourceName) {
+          openSyncModal({
+            badge: "CLEANUP",
+            title: "Removing source",
+            step: "Removing " + sourceName + "...",
+            sub: "Clearing cached catalog and saved user references.",
+            detail: "Please wait...",
+            percent: 40,
+            color: "#ef4444",
+            btnText: "Close"
+          });
+          try {
+            await ApiClient.ajax({ type: "DELETE", url: ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(sourceId)) });
+            if (page.querySelector("#JlSrcId").value === sourceId) resetSourceForm();
+            page.querySelector("#JlSyncStep").textContent = "Source removed";
+            page.querySelector("#JlSyncDetail").textContent = "Cache and references cleaned up.";
+            page.querySelector("#JlSyncBar").style.width = "100%";
+            page.querySelector("#JlSyncBar").style.background = "#22c55e";
+            setSrcStatus("Source removed.", false);
+            loadDirectSources();
+            setTimeout(closeSyncModal, 850);
+          } catch {
+            page.querySelector("#JlSyncStep").textContent = "Remove failed";
+            page.querySelector("#JlSyncDetail").textContent = "Could not delete source.";
+            page.querySelector("#JlSyncBar").style.width = "100%";
+          }
+        }
+
+        page.querySelector("#JlSyncStopBtn").addEventListener("click", async function () {
+          var label = (this.textContent || "").trim();
+          if (label === "Stop sync" && activeSyncSourceId) {
+            await ApiClient.ajax({ type: "POST", url: ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(activeSyncSourceId) + "/stop-sync") }).catch(function () {});
+          }
+          closeSyncModal();
+        });
+
+        page.querySelector("#JlSrcAddBtn").addEventListener("click", async function () {
+          const payload = readSourcePayload();
+          const wasEdit = Boolean(payload.Id);
+          if (!payload.Name || !payload.Url) {
+            setSrcStatus("Name and URL are required.", true);
+            return;
+          }
+          setSrcStatus("Saving source...", false);
+          try {
+            const saved = await ApiClient.ajax({
+              type: "POST",
+              url: ApiClient.getUrl("JellyLive/sources"),
+              contentType: "application/json",
+              data: JSON.stringify(payload),
+              dataType: "json"
+            });
+            resetSourceForm();
+            setSrcStatus(wasEdit ? "Source updated." : "Source added.", false);
+            loadDirectSources();
+            const savedId = saved && (saved.id || saved.Id);
+            if (savedId) {
+              startSyncPolling(savedId, payload.Name);
+            }
+          } catch {
+            setSrcStatus("Failed to save source.", true);
+          }
+        });
+
+        function setActiveConfigTab(tabName) {
+          var target = (tabName === "general" || tabName === "tmdb") ? tabName : "sources";
+          page.querySelectorAll(".lf-cfg-tab").forEach(function (btn) {
+            var active = btn.getAttribute("data-jl-tab") === target;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          page.querySelectorAll("[data-jl-panel]").forEach(function (panel) {
+            panel.style.display = panel.getAttribute("data-jl-panel") === target ? "" : "none";
+          });
+          try { sessionStorage.setItem("jellylive:cfg-tab", target); } catch {}
+        }
+
+        page.querySelectorAll(".lf-cfg-tab").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setActiveConfigTab(btn.getAttribute("data-jl-tab"));
+          });
+        });
+
+        page.addEventListener("pageshow", function () {
+          var savedTab = "sources";
+          try { savedTab = sessionStorage.getItem("jellylive:cfg-tab") || "sources"; } catch {}
+          setActiveConfigTab(savedTab);
+          syncSourceTypeFields();
+          loadDirectSources();
         });
       })();
     </script>

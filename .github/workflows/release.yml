@@ -95,7 +95,7 @@ jobs:
           pathlib.Path("dist").mkdir(parents=True, exist_ok=True)
           pathlib.Path("dist/release-notes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-          manifest_changelog = summary or f"Release {tag} — see GitHub Release notes."
+          manifest_changelog = summary or f"Release {tag} - see GitHub Release notes."
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"changelog={manifest_changelog}\n")
           PY
@@ -126,7 +126,7 @@ jobs:
           zip_name = "${{ steps.pkg.outputs.zip_name }}"
           checksum = "${{ steps.pkg.outputs.checksum }}"
           timestamp = "${{ steps.ver.outputs.timestamp }}"
-          changelog = os.environ.get("MANIFEST_CHANGELOG") or f"Release {tag} — see GitHub Release notes."
+          changelog = os.environ.get("MANIFEST_CHANGELOG") or f"Release {tag} - see GitHub Release notes."
           repo = os.environ["GITHUB_REPOSITORY"]
 
           entry = {

@@ -1,13 +1,4 @@
-using System.Net;
-using System.Text;
-using Jellyfin.Plugin.JellyLive.Services;
-using MediaBrowser.Common.Configuration;
-using MediaBrowser.Model.Configuration;
-using MediaBrowser.Model.LiveTv;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
-
-namespace Jellyfin.Plugin.JellyLive.Tests;
+﻿namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class M3uCategoryServiceTests
 {

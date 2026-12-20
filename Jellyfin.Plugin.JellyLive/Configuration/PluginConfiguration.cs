@@ -1,4 +1,4 @@
-namespace Jellyfin.Plugin.JellyLive.Configuration;
+﻿namespace Jellyfin.Plugin.JellyLive.Configuration;
 
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
@@ -59,4 +59,25 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// Cache duration in minutes for parsed fallback XMLTV EPG feeds.
     /// </summary>
     public int EpgCacheMinutes { get; set; } = 120;
+
+    /// <summary>
+    /// Enable optional TMDB metadata enrichment for direct VOD Movies and Series.
+    /// </summary>
+    public bool EnableTmdbMetadata { get; set; } = false;
+
+    /// <summary>
+    /// Optional TMDB v3 API key (never exposed to non-admin clients).
+    /// </summary>
+    public string TmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Preferred TMDB region code (e.g. US, GB, DE).
+    /// </summary>
+    public string TmdbRegion { get; set; } = "US";
+
+    /// <summary>
+    /// Direct external IPTV sources (M3U, Xtream Codes, Stalker Portal) served alongside
+    /// Jellyfin's native Live TV and VOD libraries without creating .strm files.
+    /// </summary>
+    public List<IptvSourceConfig> Sources { get; set; } = [];
 }

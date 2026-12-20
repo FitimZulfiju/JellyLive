@@ -1,0 +1,401 @@
+﻿namespace Jellyfin.Plugin.JellyLive.Services;
+
+public sealed class XtreamClient
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+
+    public XtreamClient(IHttpClientFactory httpClientFactory)
+    {
+        _httpClientFactory = httpClientFactory;
+    }
+
+    public async Task<SourceTestResultDto> TestAccountAsync(IptvSourceConfig source, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(source.Url) || string.IsNullOrWhiteSpace(source.Username) || string.IsNullOrWhiteSpace(source.Password))
+        {
+            return new SourceTestResultDto(false, "Server URL, username, and password are required.");
+        }
+
+        try
+        {
+            var url = BuildApiUrl(source, action: null);
+            var json = await GetJsonAsync(url, cancellationToken).ConfigureAwait(false);
+            var userInfo = json["user_info"];
+            if (userInfo is null || userInfo.Type != JTokenType.Object)
+            {
+                return new SourceTestResultDto(false, "Unexpected response from Xtream server.");
+            }
+
+            var auth = userInfo["auth"]?.Value<int?>() ?? 0;
+            var status = userInfo["status"]?.Value<string>() ?? "Unknown";
+            if (auth != 1 && !string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                return new SourceTestResultDto(false, $"Authentication failed (status: {status}).", AccountStatus: status);
+            }
+
+            DateTimeOffset? expires = null;
+            if (long.TryParse(userInfo["exp_date"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var expUnix) && expUnix > 0)
+            {
+                expires = DateTimeOffset.FromUnixTimeSeconds(expUnix);
+            }
+
+            int.TryParse(userInfo["active_cons"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var active);
+            int.TryParse(userInfo["max_connections"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var max);
+
+            return new SourceTestResultDto(
+                true,
+                $"Connected ({status}).",
+                AccountStatus: status,
+                ExpiresAt: expires,
+                ActiveConnections: active,
+                MaxConnections: max);
+        }
+        catch (Exception ex)
+        {
+            return new SourceTestResultDto(false, $"Xtream connection failed: {ex.Message}");
+        }
+    }
+
+    public async Task<IReadOnlyList<SourceCategoryDto>> GetCategoriesAsync(
+        IptvSourceConfig source,
+        string kind,
+        CancellationToken cancellationToken = default)
+    {
+        var action = kind.ToLowerInvariant() switch
+        {
+            "vod" => "get_vod_categories",
+            "series" => "get_series_categories",
+            _ => "get_live_categories"
+        };
+
+        var arr = await GetJsonArrayAsync(BuildApiUrl(source, action), cancellationToken).ConfigureAwait(false);
+        var result = new List<SourceCategoryDto>(arr.Count);
+        foreach (var item in arr)
+        {
+            var id = item["category_id"]?.ToString()?.Trim();
+            var name = item["category_name"]?.ToString()?.Trim();
+            if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+            {
+                result.Add(new SourceCategoryDto(id, name, kind.ToLowerInvariant()));
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<SourceChannelDto>> GetLiveStreamsAsync(
+        IptvSourceConfig source,
+        string? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var extra = string.IsNullOrWhiteSpace(categoryId)
+            ? null
+            : new Dictionary<string, string> { ["category_id"] = categoryId! };
+
+        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_live_streams", extra), cancellationToken).ConfigureAwait(false);
+        var result = new List<SourceChannelDto>(arr.Count);
+        foreach (var item in arr)
+        {
+            var streamId = item["stream_id"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(streamId)) continue;
+
+            var name = item["name"]?.ToString()?.Trim() ?? "Channel";
+            var catId = item["category_id"]?.ToString()?.Trim() ?? string.Empty;
+            var num = item["num"]?.ToString()?.Trim();
+            var logo = item["stream_icon"]?.ToString()?.Trim();
+            var tvgId = item["epg_channel_id"]?.ToString()?.Trim();
+            var hasArchive = (item["tv_archive"]?.Value<int?>() ?? 0) == 1;
+            var archiveDays = item["tv_archive_duration"]?.Value<int?>() ?? 0;
+
+            result.Add(new SourceChannelDto(
+                SourceId: source.Id,
+                Id: streamId,
+                Name: name,
+                CategoryId: catId,
+                Number: string.IsNullOrEmpty(num) ? null : num,
+                LogoUrl: string.IsNullOrEmpty(logo) ? null : logo,
+                TvgId: string.IsNullOrEmpty(tvgId) ? null : tvgId,
+                HasArchive: hasArchive,
+                ArchiveDays: archiveDays,
+                StreamUrl: BuildLiveStreamUrl(source, streamId, "m3u8")));
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<SourceVodItemDto>> GetVodStreamsAsync(
+        IptvSourceConfig source,
+        string? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var extra = string.IsNullOrWhiteSpace(categoryId)
+            ? null
+            : new Dictionary<string, string> { ["category_id"] = categoryId! };
+
+        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_vod_streams", extra), cancellationToken).ConfigureAwait(false);
+        var result = new List<SourceVodItemDto>(arr.Count);
+        foreach (var item in arr)
+        {
+            var id = item["stream_id"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(id)) continue;
+
+            var ext = item["container_extension"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(ext)) ext = "mp4";
+
+            result.Add(new SourceVodItemDto(
+                SourceId: source.Id,
+                Id: id,
+                Name: item["name"]?.ToString()?.Trim() ?? "Movie",
+                Kind: "movie",
+                CategoryId: item["category_id"]?.ToString()?.Trim() ?? string.Empty,
+                PosterUrl: EmptyToNull(item["stream_icon"]?.ToString()),
+                BackdropUrl: null,
+                Plot: EmptyToNull(item["plot"]?.ToString()),
+                Year: EmptyToNull(item["year"]?.ToString()),
+                Rating: ParseDouble(item["rating"]?.ToString()),
+                ContainerExtension: ext,
+                StreamUrl: BuildVodStreamUrl(source, id, ext)));
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<SourceVodItemDto>> GetSeriesAsync(
+        IptvSourceConfig source,
+        string? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var extra = string.IsNullOrWhiteSpace(categoryId)
+            ? null
+            : new Dictionary<string, string> { ["category_id"] = categoryId! };
+
+        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_series", extra), cancellationToken).ConfigureAwait(false);
+        var result = new List<SourceVodItemDto>(arr.Count);
+        foreach (var item in arr)
+        {
+            var id = item["series_id"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(id)) continue;
+
+            var backdrop = item["backdrop_path"] is JArray bp && bp.Count > 0
+                ? EmptyToNull(bp[0]?.ToString())
+                : EmptyToNull(item["backdrop_path"]?.ToString());
+
+            result.Add(new SourceVodItemDto(
+                SourceId: source.Id,
+                Id: id,
+                Name: item["name"]?.ToString()?.Trim() ?? "Series",
+                Kind: "series",
+                CategoryId: item["category_id"]?.ToString()?.Trim() ?? string.Empty,
+                PosterUrl: EmptyToNull(item["cover"]?.ToString()),
+                BackdropUrl: backdrop,
+                Plot: EmptyToNull(item["plot"]?.ToString()),
+                Year: EmptyToNull(item["releaseDate"]?.ToString()),
+                Rating: ParseDouble(item["rating"]?.ToString()),
+                ContainerExtension: null,
+                StreamUrl: null));
+        }
+
+        return result;
+    }
+
+    public async Task<SourceSeriesInfoDto?> GetSeriesInfoAsync(
+        IptvSourceConfig source,
+        string seriesId,
+        CancellationToken cancellationToken = default)
+    {
+        var json = await GetJsonAsync(
+            BuildApiUrl(source, "get_series_info", new Dictionary<string, string> { ["series_id"] = seriesId }),
+            cancellationToken).ConfigureAwait(false);
+
+        var info = json["info"];
+        var seasonsMap = new SortedDictionary<int, List<SourceEpisodeDto>>();
+
+        if (json["episodes"] is JObject epObj)
+        {
+            foreach (var prop in epObj.Properties())
+            {
+                if (!int.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seasonNum))
+                {
+                    seasonNum = 1;
+                }
+
+                if (prop.Value is not JArray epArr) continue;
+                if (!seasonsMap.TryGetValue(seasonNum, out var list))
+                {
+                    list = [];
+                    seasonsMap[seasonNum] = list;
+                }
+
+                foreach (var ep in epArr)
+                {
+                    var epId = ep["id"]?.ToString()?.Trim();
+                    if (string.IsNullOrEmpty(epId)) continue;
+
+                    var ext = EmptyToNull(ep["container_extension"]?.ToString()) ?? "mp4";
+                    int.TryParse(ep["episode_num"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var epNum);
+                    var epInfo = ep["info"];
+
+                    list.Add(new SourceEpisodeDto(
+                        Id: epId,
+                        SeasonNumber: seasonNum,
+                        EpisodeNumber: epNum,
+                        Title: EmptyToNull(ep["title"]?.ToString()) ?? $"Episode {epNum}",
+                        Overview: EmptyToNull(epInfo?["plot"]?.ToString()),
+                        Duration: EmptyToNull(epInfo?["duration"]?.ToString()),
+                        ContainerExtension: ext,
+                        StreamUrl: BuildEpisodeStreamUrl(source, epId, ext)));
+                }
+            }
+        }
+
+        var seasons = seasonsMap
+            .Select(kvp => new SourceSeasonDto(
+                kvp.Key,
+                $"Season {kvp.Key}",
+                kvp.Value.OrderBy(e => e.EpisodeNumber).ToList()))
+            .ToList();
+
+        var backdrop = info?["backdrop_path"] is JArray bp && bp.Count > 0
+            ? EmptyToNull(bp[0]?.ToString())
+            : EmptyToNull(info?["backdrop_path"]?.ToString());
+
+        return new SourceSeriesInfoDto(
+            SourceId: source.Id,
+            Id: seriesId,
+            Name: EmptyToNull(info?["name"]?.ToString()) ?? "Series",
+            Plot: EmptyToNull(info?["plot"]?.ToString()),
+            PosterUrl: EmptyToNull(info?["cover"]?.ToString()),
+            BackdropUrl: backdrop,
+            Year: EmptyToNull(info?["releaseDate"]?.ToString()),
+            Rating: ParseDouble(info?["rating"]?.ToString()),
+            Seasons: seasons);
+    }
+
+    public async Task<IReadOnlyList<SourceEpgEntryDto>> GetShortEpgAsync(
+        IptvSourceConfig source,
+        string streamId,
+        int limit = 12,
+        CancellationToken cancellationToken = default)
+    {
+        var json = await GetJsonAsync(
+            BuildApiUrl(source, "get_short_epg", new Dictionary<string, string>
+            {
+                ["stream_id"] = streamId,
+                ["limit"] = Math.Clamp(limit, 1, 50).ToString(CultureInfo.InvariantCulture)
+            }),
+            cancellationToken).ConfigureAwait(false);
+
+        var result = new List<SourceEpgEntryDto>();
+        if (json["epg_listings"] is not JArray listings)
+        {
+            return result;
+        }
+
+        foreach (var item in listings)
+        {
+            var title = DecodeMaybeBase64(item["title"]?.ToString());
+            if (string.IsNullOrWhiteSpace(title)) continue;
+
+            var desc = DecodeMaybeBase64(item["description"]?.ToString());
+            if (!TryParseUnixOrDate(item["start_timestamp"]?.ToString(), item["start"]?.ToString(), out var start)
+                || !TryParseUnixOrDate(item["stop_timestamp"]?.ToString(), item["end"]?.ToString(), out var end))
+            {
+                continue;
+            }
+
+            result.Add(new SourceEpgEntryDto(title, string.IsNullOrWhiteSpace(desc) ? null : desc, start, end));
+        }
+
+        return result.OrderBy(e => e.StartDate).ToList();
+    }
+
+    public static string BuildApiUrl(IptvSourceConfig source, string? action, IDictionary<string, string>? extra = null)
+    {
+        var baseUrl = source.Url.Trim().TrimEnd('/');
+        var parts = new List<string>
+        {
+            $"username={Uri.EscapeDataString(source.Username)}",
+            $"password={Uri.EscapeDataString(source.Password)}"
+        };
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            parts.Add($"action={Uri.EscapeDataString(action)}");
+        }
+        if (extra is not null)
+        {
+            foreach (var (k, v) in extra)
+            {
+                parts.Add($"{Uri.EscapeDataString(k)}={Uri.EscapeDataString(v)}");
+            }
+        }
+
+        return $"{baseUrl}/player_api.php?{string.Join('&', parts)}";
+    }
+
+    public static string BuildLiveStreamUrl(IptvSourceConfig source, string streamId, string extension = "m3u8")
+        => $"{source.Url.Trim().TrimEnd('/')}/live/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
+
+    public static string BuildVodStreamUrl(IptvSourceConfig source, string streamId, string extension = "mp4")
+        => $"{source.Url.Trim().TrimEnd('/')}/movie/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
+
+    public static string BuildEpisodeStreamUrl(IptvSourceConfig source, string episodeId, string extension = "mp4")
+        => $"{source.Url.Trim().TrimEnd('/')}/series/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(episodeId)}.{extension}";
+
+    public static string DecodeMaybeBase64(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var s = raw.Trim();
+        if (s.Length >= 4 && s.Length % 4 == 0 && !s.Contains(' ') && s.All(c => char.IsLetterOrDigit(c) || c is '+' or '/' or '='))
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(s);
+                var decoded = Encoding.UTF8.GetString(bytes);
+                if (decoded.All(c => !char.IsControl(c) || c is '\r' or '\n' or '\t'))
+                {
+                    return decoded.Trim();
+                }
+            }
+            catch
+            {
+                /* not base64 */
+            }
+        }
+
+        return s;
+    }
+
+    private async Task<JObject> GetJsonAsync(string url, CancellationToken cancellationToken)
+    {
+        using var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(30);
+        var text = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        return JObject.Parse(text);
+    }
+
+    private async Task<JArray> GetJsonArrayAsync(string url, CancellationToken cancellationToken)
+    {
+        using var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(45);
+        var text = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(text) ? [] : JArray.Parse(text);
+    }
+
+    private static string? EmptyToNull(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
+    private static double? ParseDouble(string? raw) =>
+        double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) ? val : null;
+
+    private static bool TryParseUnixOrDate(string? unixRaw, string? dateRaw, out DateTimeOffset result)
+    {
+        result = default;
+        if (long.TryParse(unixRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ts) && ts > 0)
+        {
+            result = DateTimeOffset.FromUnixTimeSeconds(ts);
+            return true;
+        }
+
+        return DateTimeOffset.TryParse(dateRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out result);
+    }
+}

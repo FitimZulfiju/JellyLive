@@ -139,6 +139,15 @@ describe("Frontend feature & state invariants", () => {
   });
 
   it("includes selective and clear-all recently watched controls with badge", () => {
+    assert.match(APP_JS, /function getVisibleRecents\(/);
+    assert.match(APP_JS, /function getVodRecents\(/);
+    assert.match(APP_JS, /function pushVodRecent\(/);
+    assert.match(APP_JS, /function removeVodRecent\(/);
+    assert.match(APP_JS, /function clearVodRecents\(/);
+    assert.match(APP_JS, /function getVodFavs\(/);
+    assert.match(APP_JS, /function toggleVodFav\(/);
+    assert.match(APP_JS, /__VOD_RECENT__/);
+    assert.match(APP_JS, /__VOD_FAV__/);
     assert.match(APP_JS, /function removeRecent\(/);
     assert.match(APP_JS, /function clearRecents\(/);
     assert.match(APP_JS, /lf-clear-recents-count/);
@@ -252,5 +261,78 @@ describe("Release metadata consistency & secret hygiene", () => {
   it("contains no private homelab hostnames or IPs in tracked web/config files", () => {
     const combined = `${APP_JS}\n${APP_CSS}\n${CONFIG_HTML}`;
     assert.doesNotMatch(combined, /minipc|192\.168\.|dispatcharr:9191/i);
+  });
+});
+
+describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", () => {
+  it("supports editable sources and Auto/Manual EPG mode in admin configPage", () => {
+    assert.match(CONFIG_HTML, /id="JlSrcId"/);
+    assert.match(CONFIG_HTML, /value="auto" selected/);
+    assert.match(CONFIG_HTML, /function detectSourceUrl\(/);
+    assert.match(CONFIG_HTML, /function suggestSourceName\(/);
+    assert.match(CONFIG_HTML, /function applyAutoDetectIfActive\(/);
+    assert.match(CONFIG_HTML, /id="JlSrcMac"/);
+    assert.match(CONFIG_HTML, /id="JlSrcSn"/);
+    assert.match(CONFIG_HTML, /id="JlSrcDevId"/);
+    assert.match(CONFIG_HTML, /id="JlSrcDevId2"/);
+    assert.match(CONFIG_HTML, /id="JlSrcSig"/);
+    assert.match(CONFIG_HTML, /id="JlSrcSig2"/);
+    assert.match(CONFIG_HTML, /id="JlSrcGenDevIds"/);
+    assert.match(CONFIG_HTML, /id="JlSrcGenSnBtn"/);
+    assert.match(CONFIG_HTML, /id="JlSrcStUser"/);
+    assert.match(CONFIG_HTML, /id="JlSrcStPass"/);
+    assert.match(CONFIG_HTML, /id="JlSrcTz"/);
+    assert.match(CONFIG_HTML, /id="JlSrcLang"/);
+    assert.match(CONFIG_HTML, /id="JlSrcUa"/);
+    assert.match(CONFIG_HTML, /id="JlSrcAutoEpg"/);
+    assert.match(CONFIG_HTML, /id="JlSrcEpgUrl"/);
+    assert.match(CONFIG_HTML, /id="JlCatModal"/);
+    assert.match(CONFIG_HTML, /id="JlCatSelectAll"/);
+    assert.match(CONFIG_HTML, /id="JlCatDeselectAll"/);
+    assert.match(CONFIG_HTML, /id="JlCatInvert"/);
+    assert.match(CONFIG_HTML, /category-filters/);
+    assert.match(CONFIG_HTML, /id="JlSyncModal"/);
+    assert.match(CONFIG_HTML, /sync-status/);
+    assert.match(CONFIG_HTML, /stop-sync/);
+    assert.match(CONFIG_HTML, /id="JellyLiveEnableTmdb"/);
+    assert.match(CONFIG_HTML, /id="JellyLiveTmdbClearCache"/);
+    assert.match(CONFIG_HTML, /id="JlSrcCancelBtn"/);
+    assert.match(CONFIG_HTML, /\/config"\)\)/);
+    assert.match(CONFIG_HTML, /Save Changes/);
+  });
+
+  it("wires mpegts.js fallback, direct VOD/Series browser, and EPG auto/manual merge in app.js", () => {
+    assert.match(APP_JS, /async function ensureMpegtsJs\(\)/);
+    assert.match(APP_JS, /__DIRECT_VOD__/);
+    assert.match(APP_JS, /__DIRECT_SERIES__/);
+    assert.match(APP_JS, /allowAuto/);
+    assert.match(APP_JS, /JellyLive\/user-state/);
+  });
+
+  it("shows unified loading indicators across Live TV, VOD, and EPG tabs", () => {
+    assert.match(APP_JS, /function beginGlobalRequest\(\)/);
+    assert.match(APP_JS, /function endGlobalRequest\(\)/);
+    assert.match(APP_JS, /setActivity\("net"/);
+    assert.match(APP_JS, /setActivity\("epg-grid"/);
+    assert.match(APP_JS, /setActivity\("vod-load"/);
+    assert.match(APP_JS, /setActivity\("source-load"/);
+    assert.match(APP_JS, /Loading Live TV channels…/);
+    assert.match(APP_JS, /Loading VOD titles…/);
+    assert.match(APP_JS, /Switching source…/);
+  });
+
+  it("places source selector directly before settings button and persists selection per user", () => {
+    const actionsIdx = APP_JS.indexOf('<div class="lf-topbar-actions">');
+    const selectIdx = APP_JS.indexOf('id="lf-source-select"');
+    const settingsIdx = APP_JS.indexOf('id="lf-btn-settings"');
+    assert.ok(actionsIdx > 0 && selectIdx > actionsIdx && settingsIdx > selectIdx, "source selector must sit inside .lf-topbar-actions right before #lf-btn-settings");
+    assert.match(APP_JS, /function activeSourceKey\(\)/);
+    assert.match(APP_JS, /function persistActiveSourceId\(/);
+    assert.match(APP_JS, /sourceSwitchSeq/);
+    assert.match(APP_JS, /vodReqSeq/);
+    assert.match(APP_JS, /sourceCache/);
+    assert.match(APP_JS, /sourceCache\.delete/);
+    assert.match(APP_JS, /availableIds\.length === 0/);
+    assert.match(APP_JS, /AbortController/);
   });
 });

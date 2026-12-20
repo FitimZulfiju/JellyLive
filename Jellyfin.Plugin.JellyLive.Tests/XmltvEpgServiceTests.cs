@@ -1,11 +1,4 @@
-using System.IO.Compression;
-using System.Net;
-using System.Text;
-using Jellyfin.Plugin.JellyLive.Services;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
-
-namespace Jellyfin.Plugin.JellyLive.Tests;
+﻿namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class XmltvEpgServiceTests
 {

@@ -1,0 +1,478 @@
+﻿namespace Jellyfin.Plugin.JellyLive.Services;
+
+public sealed class StalkerClient
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ConcurrentDictionary<string, CachedToken> _tokens = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _resolvedEndpoints = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(25);
+
+    public StalkerClient(IHttpClientFactory httpClientFactory)
+    {
+        _httpClientFactory = httpClientFactory;
+    }
+
+    public async Task<SourceTestResultDto> TestAccountAsync(IptvSourceConfig source, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(source.Url) || string.IsNullOrWhiteSpace(source.MacAddress))
+        {
+            return new SourceTestResultDto(false, "Portal URL and MAC address are required.");
+        }
+
+        try
+        {
+            var token = await GetTokenAsync(source, forceRefresh: true, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return new SourceTestResultDto(false, "Stalker handshake did not return a token.");
+            }
+
+            var profile = await CallPortalAsync(source, token, BuildProfileQuery(source), cancellationToken).ConfigureAwait(false);
+            var status = profile["js"]?["status"]?.ToString();
+            var expRaw = profile["js"]?["expire_billing_date"]?.ToString();
+            DateTimeOffset? expires = DateTimeOffset.TryParse(expRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedExp)
+                ? parsedExp
+                : null;
+
+            return new SourceTestResultDto(
+                true,
+                $"Connected (MAC {source.MacAddress}).",
+                AccountStatus: string.IsNullOrWhiteSpace(status) ? "Active" : status,
+                ExpiresAt: expires);
+        }
+        catch (Exception ex)
+        {
+            return new SourceTestResultDto(false, $"Stalker connection failed: {ex.Message}");
+        }
+    }
+
+    public async Task<IReadOnlyList<SourceCategoryDto>> GetCategoriesAsync(
+        IptvSourceConfig source,
+        string kind,
+        CancellationToken cancellationToken = default)
+    {
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var normKind = kind.ToLowerInvariant();
+        var query = normKind switch
+        {
+            "vod" => "type=vod&action=get_categories&JsHttpRequest=1-xml",
+            "series" => "type=series&action=get_categories&JsHttpRequest=1-xml",
+            _ => "type=itv&action=get_genres&JsHttpRequest=1-xml"
+        };
+
+        var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
+        if (json["js"] is not JArray arr) return [];
+
+        var result = new List<SourceCategoryDto>(arr.Count);
+        foreach (var item in arr)
+        {
+            var id = item["id"]?.ToString()?.Trim();
+            var title = item["title"]?.ToString()?.Trim();
+            if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(title) && !string.Equals(id, "*", StringComparison.Ordinal))
+            {
+                result.Add(new SourceCategoryDto(id, title, normKind));
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<SourceChannelDto>> GetLiveChannelsAsync(
+        IptvSourceConfig source,
+        CancellationToken cancellationToken = default)
+    {
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var json = await CallPortalAsync(source, token, "type=itv&action=get_all_channels&JsHttpRequest=1-xml", cancellationToken).ConfigureAwait(false);
+        var data = json["js"]?["data"] as JArray ?? json["js"] as JArray;
+        if (data is null) return [];
+
+        var result = new List<SourceChannelDto>(data.Count);
+        foreach (var item in data)
+        {
+            var id = item["id"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(id)) continue;
+
+            var name = item["name"]?.ToString()?.Trim() ?? "Channel";
+            var genreId = item["tv_genre_id"]?.ToString()?.Trim() ?? string.Empty;
+            var num = item["number"]?.ToString()?.Trim();
+            var logo = item["logo"]?.ToString()?.Trim();
+            var cmd = item["cmd"]?.ToString()?.Trim() ?? string.Empty;
+
+            result.Add(new SourceChannelDto(
+                SourceId: source.Id,
+                Id: id,
+                Name: name,
+                CategoryId: genreId,
+                Number: string.IsNullOrEmpty(num) ? null : num,
+                LogoUrl: string.IsNullOrEmpty(logo) ? null : logo,
+                TvgId: id,
+                HasArchive: (item["enable_tv_archive"]?.Value<int?>() ?? 0) == 1,
+                ArchiveDays: item["tv_archive_duration"]?.Value<int?>() ?? 0,
+                StreamUrl: cmd));
+        }
+
+        return result;
+    }
+
+    public async Task<string?> CreateLinkAsync(
+        IptvSourceConfig source,
+        string type,
+        string cmd,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(cmd)) return null;
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var stalkerType = type.ToLowerInvariant() switch
+        {
+            "vod" or "movie" => "vod",
+            "series" or "episode" => "vod",
+            _ => "itv"
+        };
+
+        var query = $"type={stalkerType}&action=create_link&cmd={Uri.EscapeDataString(cmd)}&JsHttpRequest=1-xml";
+        var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
+        var rawLink = json["js"]?["cmd"]?.ToString()?.Trim();
+        return CleanStalkerStreamUrl(rawLink);
+    }
+
+    public async Task<SourceVodPageDto> GetVodPageAsync(
+        IptvSourceConfig source,
+        string kind,
+        string? categoryId = null,
+        int page = 1,
+        CancellationToken cancellationToken = default)
+    {
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var normKind = kind.ToLowerInvariant() == "series" ? "series" : "vod";
+        var catPart = string.IsNullOrWhiteSpace(categoryId) ? "*" : Uri.EscapeDataString(categoryId);
+        var safePage = Math.Max(1, page);
+
+        var query = $"type={normKind}&action=get_ordered_list&category={catPart}&sortby=added&p={safePage}&JsHttpRequest=1-xml";
+        var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
+        var js = json["js"];
+        var data = js?["data"] as JArray;
+        if (data is null || data.Count == 0)
+        {
+            return new SourceVodPageDto([], 0, safePage, 14, false);
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var items = new List<SourceVodItemDto>(data.Count);
+        AppendVodPage(data, source.Id, normKind, seen, items);
+
+        var totalItems = js?["total_items"]?.Value<int?>() ?? items.Count;
+        var pageSize = Math.Max(1, js?["max_page_items"]?.Value<int?>() ?? items.Count);
+        var hasMore = safePage * pageSize < totalItems;
+
+        return new SourceVodPageDto(items, totalItems, safePage, pageSize, hasMore);
+    }
+
+    public async Task<IReadOnlyList<SourceVodItemDto>> GetVodItemsAsync(
+        IptvSourceConfig source,
+        string kind,
+        string? categoryId = null,
+        CancellationToken cancellationToken = default,
+        int maxPages = 20)
+    {
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var normKind = kind.ToLowerInvariant() == "series" ? "series" : "vod";
+        var catPart = string.IsNullOrWhiteSpace(categoryId) ? "*" : Uri.EscapeDataString(categoryId);
+
+        var firstQuery = $"type={normKind}&action=get_ordered_list&category={catPart}&sortby=added&p=1&JsHttpRequest=1-xml";
+        var firstJson = await CallPortalAsync(source, token, firstQuery, cancellationToken).ConfigureAwait(false);
+        var firstJs = firstJson["js"];
+        var firstData = firstJs?["data"] as JArray;
+        if (firstData is null || firstData.Count == 0) return [];
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<SourceVodItemDto>();
+        AppendVodPage(firstData, source.Id, normKind, seen, result);
+
+        var totalItems = firstJs?["total_items"]?.Value<int?>() ?? firstData.Count;
+        var pageSize = Math.Max(1, firstJs?["max_page_items"]?.Value<int?>() ?? firstData.Count);
+        var totalPages = Math.Min(Math.Max(1, maxPages), (int)Math.Ceiling(totalItems / (double)pageSize));
+
+        if (totalPages > 1)
+        {
+            const int batchSize = 4;
+            for (var start = 2; start <= totalPages; start += batchSize)
+            {
+                var end = Math.Min(totalPages, start + batchSize - 1);
+                var tasks = new List<Task<JObject>>(end - start + 1);
+                for (var p = start; p <= end; p++)
+                {
+                    var q = $"type={normKind}&action=get_ordered_list&category={catPart}&sortby=added&p={p}&JsHttpRequest=1-xml";
+                    tasks.Add(CallPortalAsync(source, token, q, cancellationToken));
+                }
+
+                var pages = await Task.WhenAll(tasks).ConfigureAwait(false);
+                foreach (var pg in pages)
+                {
+                    if (pg["js"]?["data"] is JArray pageArr && pageArr.Count > 0)
+                    {
+                        AppendVodPage(pageArr, source.Id, normKind, seen, result);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static void AppendVodPage(
+        JArray data,
+        string sourceId,
+        string normKind,
+        HashSet<string> seen,
+        List<SourceVodItemDto> target)
+    {
+        foreach (var item in data)
+        {
+            var id = item["id"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
+            var ratingRaw = item["rating_imdb"]?.ToString() ?? item["rating"]?.ToString();
+            double? rating = double.TryParse(ratingRaw, NumberStyles.Any, CultureInfo.InvariantCulture, out var r) && r > 0 ? r : null;
+            target.Add(new SourceVodItemDto(
+                SourceId: sourceId,
+                Id: id,
+                Name: item["name"]?.ToString()?.Trim() ?? "Untitled",
+                Kind: normKind,
+                CategoryId: item["category_id"]?.ToString()?.Trim() ?? string.Empty,
+                PosterUrl: item["screenshot_uri"]?.ToString()?.Trim(),
+                BackdropUrl: null,
+                Plot: item["description"]?.ToString()?.Trim(),
+                Year: item["year"]?.ToString()?.Trim(),
+                Rating: rating,
+                ContainerExtension: "mp4",
+                StreamUrl: item["cmd"]?.ToString()?.Trim()));
+        }
+    }
+
+    public void InvalidateToken(string sourceId)
+    {
+        _tokens.TryRemove(sourceId, out _);
+        _resolvedEndpoints.TryRemove(sourceId, out _);
+    }
+
+    public static string NormalizeMac(string? raw)
+    {
+        var s = (raw ?? string.Empty).Trim().Replace('-', ':').Replace('.', ':').ToUpperInvariant();
+        return s;
+    }
+
+    public static string NormalizePortalUrl(string raw)
+    {
+        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+        if (trimmed.EndsWith("/portal.php", StringComparison.OrdinalIgnoreCase)
+            || trimmed.EndsWith("/server/load.php", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+
+        return $"{trimmed}/portal.php";
+    }
+
+    public static IReadOnlyList<string> BuildEndpointCandidates(string raw)
+    {
+        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(trimmed)) return [];
+        if (trimmed.EndsWith("/portal.php", StringComparison.OrdinalIgnoreCase)
+            || trimmed.EndsWith("/server/load.php", StringComparison.OrdinalIgnoreCase))
+        {
+            return [trimmed];
+        }
+
+        var root = trimmed;
+        if (root.EndsWith("/c", StringComparison.OrdinalIgnoreCase))
+        {
+            var baseHost = root[..^2].TrimEnd('/');
+            return
+            [
+                $"{root}/portal.php",
+                $"{baseHost}/portal.php",
+                $"{baseHost}/server/load.php",
+                $"{baseHost}/stalker_portal/server/load.php"
+            ];
+        }
+
+        return
+        [
+            $"{root}/portal.php",
+            $"{root}/server/load.php",
+            $"{root}/stalker_portal/server/load.php"
+        ];
+    }
+
+    public static string? CleanStalkerStreamUrl(string? rawCmd)
+    {
+        if (string.IsNullOrWhiteSpace(rawCmd)) return null;
+        var s = rawCmd.Trim();
+        // Stalker often returns commands like "ffmpeg http://...", "ffrt http://...", or "auto http://..."
+        var httpIdx = s.IndexOf("http://", StringComparison.OrdinalIgnoreCase);
+        if (httpIdx < 0) httpIdx = s.IndexOf("https://", StringComparison.OrdinalIgnoreCase);
+        if (httpIdx >= 0) return s[httpIdx..].Trim();
+
+        var spaceIdx = s.IndexOf(' ');
+        if (spaceIdx > 0 && s[..spaceIdx].ToLowerInvariant() is "ffrt" or "ffmpeg" or "auto")
+        {
+            return s[(spaceIdx + 1)..].Trim();
+        }
+
+        return s;
+    }
+
+    private async Task<string> GetTokenAsync(IptvSourceConfig source, bool forceRefresh, CancellationToken cancellationToken)
+    {
+        if (!forceRefresh && _tokens.TryGetValue(source.Id, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return cached.Token;
+        }
+
+        var candidates = _resolvedEndpoints.TryGetValue(source.Id, out var known) && !forceRefresh
+            ? [known]
+            : BuildEndpointCandidates(source.Url);
+
+        Exception? lastErr = null;
+        using var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(25);
+
+        foreach (var endpoint in candidates)
+        {
+            try
+            {
+                var sep = endpoint.Contains('?') ? '&' : '?';
+                var url = $"{endpoint}{sep}type=stb&action=handshake&token=&JsHttpRequest=1-xml";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                ApplyStalkerHeaders(req, source, endpoint, token: null);
+
+                using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    lastErr = new HttpRequestException($"HTTP {(int)resp.StatusCode} from {endpoint}");
+                    continue;
+                }
+
+                var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(text) || !text.TrimStart().StartsWith('{'))
+                {
+                    lastErr = new InvalidOperationException($"Non-JSON handshake response from {endpoint}");
+                    continue;
+                }
+
+                var json = JObject.Parse(text);
+                var token = json["js"]?["token"]?.ToString()?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(token))
+                {
+                    _resolvedEndpoints[source.Id] = endpoint;
+                    _tokens[source.Id] = new CachedToken(token, DateTimeOffset.UtcNow.Add(TokenTtl));
+                    return token;
+                }
+            }
+            catch (Exception ex)
+            {
+                lastErr = ex;
+            }
+        }
+
+        if (lastErr is not null) throw lastErr;
+        return string.Empty;
+    }
+
+    private async Task<JObject> CallPortalAsync(IptvSourceConfig source, string token, string query, CancellationToken cancellationToken)
+    {
+        var endpoint = _resolvedEndpoints.TryGetValue(source.Id, out var known)
+            ? known
+            : NormalizePortalUrl(source.Url);
+        var sep = endpoint.Contains('?') ? '&' : '?';
+        var url = $"{endpoint}{sep}{query}";
+
+        using var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(30);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        ApplyStalkerHeaders(req, source, endpoint, token);
+
+        using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+        if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            // Retry once with a fresh handshake token
+            _tokens.TryRemove(source.Id, out _);
+            var fresh = await GetTokenAsync(source, forceRefresh: true, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(fresh))
+            {
+                using var retryReq = new HttpRequestMessage(HttpMethod.Get, url);
+                ApplyStalkerHeaders(retryReq, source, endpoint, fresh);
+                using var retryResp = await client.SendAsync(retryReq, cancellationToken).ConfigureAwait(false);
+                retryResp.EnsureSuccessStatusCode();
+                var retryText = await retryResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                return string.IsNullOrWhiteSpace(retryText) ? new JObject() : JObject.Parse(retryText);
+            }
+        }
+
+        resp.EnsureSuccessStatusCode();
+        var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text);
+    }
+
+    public static string BuildProfileQuery(IptvSourceConfig source)
+    {
+        var parts = new List<string>
+        {
+            "type=stb",
+            "action=get_profile",
+            $"hd=1",
+            $"stb_type=MAG250",
+            $"auth_second_step=0"
+        };
+        if (!string.IsNullOrWhiteSpace(source.SerialNumber))
+            parts.Add($"sn={Uri.EscapeDataString(source.SerialNumber.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId))
+            parts.Add($"device_id={Uri.EscapeDataString(source.DeviceId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId2))
+            parts.Add($"device_id2={Uri.EscapeDataString(source.DeviceId2.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.Signature))
+            parts.Add($"signature={Uri.EscapeDataString(source.Signature.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.Signature2))
+            parts.Add($"signature2={Uri.EscapeDataString(source.Signature2.Trim())}");
+        parts.Add("JsHttpRequest=1-xml");
+        return string.Join("&", parts);
+    }
+
+    private static void ApplyStalkerHeaders(HttpRequestMessage req, IptvSourceConfig source, string endpoint, string? token)
+    {
+        const string defaultUa = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3";
+        var mac = NormalizeMac(source.MacAddress);
+        var ua = string.IsNullOrWhiteSpace(source.UserAgent) ? defaultUa : source.UserAgent.Trim();
+        var lang = string.IsNullOrWhiteSpace(source.Language) ? "en" : source.Language.Trim();
+        var tz = string.IsNullOrWhiteSpace(source.Timezone) ? "UTC" : source.Timezone.Trim();
+
+        req.Headers.TryAddWithoutValidation("User-Agent", ua);
+        req.Headers.TryAddWithoutValidation("X-User-Agent", "Model: MAG250; Link: WiFi");
+        req.Headers.TryAddWithoutValidation("Accept", "*/*");
+        if (Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+        {
+            req.Headers.TryAddWithoutValidation("Referer", $"{uri.Scheme}://{uri.Authority}/c/");
+        }
+
+        var cookies = new List<string>
+        {
+            $"mac={Uri.EscapeDataString(mac)}",
+            $"stb_lang={Uri.EscapeDataString(lang)}",
+            $"timezone={Uri.EscapeDataString(tz)}"
+        };
+        if (!string.IsNullOrWhiteSpace(source.SerialNumber))
+            cookies.Add($"sn={Uri.EscapeDataString(source.SerialNumber.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId))
+            cookies.Add($"device_id={Uri.EscapeDataString(source.DeviceId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId2))
+            cookies.Add($"device_id2={Uri.EscapeDataString(source.DeviceId2.Trim())}");
+        req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies));
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        }
+    }
+
+    private sealed record CachedToken(string Token, DateTimeOffset ExpiresAt);
+}
