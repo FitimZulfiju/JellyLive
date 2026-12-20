@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.0.0.1",
+        "changelog": "v2.0.0.1: Redact raw StreamUrl from non-admin live/VOD/series API responses so embedded M3U credentials never leak, add plain-language Stalker Portal test diagnostics and safe server logging (endpoint + status only), add Stalker Portal troubleshooting & credential storage docs, and surface Jellyfin 12.4.0+ requirement prominently at the top of the README",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.0.0.1/jellylive_2.0.0.1.zip",
+        "checksum": "1844efcc28e009052b087e6aa33bf078",
+        "timestamp": "2026-12-20T07:27:54Z"
+      },
+      {
         "version": "1.0.1.0",
         "changelog": "v1.0.1.0: Preserve Show All / Load All list limits and scroll position on selection, add selective (\u00d7) and Clear all [N] badge for Recently Watched, fix XMLTV program description parsing bug, and add automated xUnit, Node.js, and Playwright E2E test suites",
         "targetAbi": "12.0.0.0",
