@@ -1,19 +1,207 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Services;
+namespace Jellyfin.Plugin.JellyLive.Services;
 
 public sealed partial class StreamProxyService
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ConcurrentDictionary<string, TokenEntry> _tokens = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ProbeCacheEntry> _audioProbeCache = new(StringComparer.Ordinal);
     private readonly byte[] _hmacKey = RandomNumberGenerator.GetBytes(32);
 
     private const int MaxRedirects = 5;
     private const int MaxPlaylistBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan TokenTtl = TimeSpan.FromHours(6);
+    private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromMinutes(30);
+    private static readonly HashSet<string> IncompatibleAudioCodecs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ac3", "eac3", "dts", "dca", "truehd", "mlp",
+        "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_alaw", "pcm_mulaw",
+        "mp2", "wmapro", "wmav2"
+    };
 
     public StreamProxyService(IHttpClientFactory httpClientFactory)
     {
         _httpClientFactory = httpClientFactory;
     }
+
+    public static bool NeedsAudioTranscode(string? codec)
+        => !string.IsNullOrWhiteSpace(codec) && IncompatibleAudioCodecs.Contains(codec.Trim());
+
+    public static string? FindToolPath(string toolName)
+    {
+        string[] candidates =
+        [
+            $"/usr/lib/jellyfin-ffmpeg/{toolName}",
+            $"/usr/bin/{toolName}",
+            $"/usr/local/bin/{toolName}"
+        ];
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path)) return path;
+        }
+
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var full = Path.Combine(dir, toolName + ext);
+            if (File.Exists(full)) return full;
+        }
+
+        return null;
+    }
+
+    public async Task<(string? Codec, bool NeedsTranscode, bool FfmpegAvailable)> ProbeAudioCodecAsync(
+        string targetUrl,
+        CancellationToken cancellationToken = default)
+    {
+        var ffmpegPath = FindToolPath("ffmpeg");
+        var ffprobePath = FindToolPath("ffprobe");
+        if (string.IsNullOrEmpty(ffprobePath) || string.IsNullOrEmpty(ffmpegPath))
+        {
+            return (null, false, !string.IsNullOrEmpty(ffmpegPath));
+        }
+
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(targetUrl)));
+        if (_audioProbeCache.TryGetValue(key, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return (cached.Codec, NeedsAudioTranscode(cached.Codec), true);
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(8));
+
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = ffprobePath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("error");
+            psi.ArgumentList.Add("-select_streams");
+            psi.ArgumentList.Add("a:0");
+            psi.ArgumentList.Add("-show_entries");
+            psi.ArgumentList.Add("stream=codec_name");
+            psi.ArgumentList.Add("-of");
+            psi.ArgumentList.Add("default=nokey=1:noprint_wrappers=1");
+            psi.ArgumentList.Add("-rw_timeout");
+            psi.ArgumentList.Add("6000000");
+            psi.ArgumentList.Add("-user_agent");
+            psi.ArgumentList.Add("VLC/3.0.20 LibVLC/3.0.20");
+            psi.ArgumentList.Add("-i");
+            psi.ArgumentList.Add(targetUrl);
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc is null) return (null, false, true);
+
+            var output = await proc.StandardOutput.ReadToEndAsync(cts.Token).ConfigureAwait(false);
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+
+            var codec = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault()?.ToLowerInvariant();
+            _audioProbeCache[key] = new ProbeCacheEntry(codec, DateTimeOffset.UtcNow.Add(ProbeCacheTtl));
+            return (codec, NeedsAudioTranscode(codec), true);
+        }
+        catch
+        {
+            return (null, false, true);
+        }
+    }
+
+    public async Task ProxyAudioTranscodeAsync(
+        HttpContext httpContext,
+        string targetUrl,
+        CancellationToken cancellationToken = default)
+    {
+        var ffmpegPath = FindToolPath("ffmpeg");
+        if (string.IsNullOrEmpty(ffmpegPath))
+        {
+            await ProxyAsync(httpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await httpContext.Response.WriteAsync("Unsupported stream URL scheme.", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = ffmpegPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-hide_banner");
+        psi.ArgumentList.Add("-loglevel");
+        psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("-user_agent");
+        psi.ArgumentList.Add("VLC/3.0.20 LibVLC/3.0.20");
+        psi.ArgumentList.Add("-reconnect");
+        psi.ArgumentList.Add("1");
+        psi.ArgumentList.Add("-reconnect_streamed");
+        psi.ArgumentList.Add("1");
+        psi.ArgumentList.Add("-reconnect_delay_max");
+        psi.ArgumentList.Add("2");
+        psi.ArgumentList.Add("-i");
+        psi.ArgumentList.Add(targetUrl);
+        psi.ArgumentList.Add("-map");
+        psi.ArgumentList.Add("0:v:0");
+        psi.ArgumentList.Add("-map");
+        psi.ArgumentList.Add("0:a:0?");
+        psi.ArgumentList.Add("-c:v");
+        psi.ArgumentList.Add("copy");
+        psi.ArgumentList.Add("-c:a");
+        psi.ArgumentList.Add("aac");
+        psi.ArgumentList.Add("-b:a");
+        psi.ArgumentList.Add("192k");
+        psi.ArgumentList.Add("-ac");
+        psi.ArgumentList.Add("2");
+        psi.ArgumentList.Add("-movflags");
+        psi.ArgumentList.Add("frag_keyframe+empty_moov+default_base_moof");
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add("mp4");
+        psi.ArgumentList.Add("pipe:1");
+
+        using var proc = System.Diagnostics.Process.Start(psi);
+        if (proc is null)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
+            return;
+        }
+
+        try
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status200OK;
+            httpContext.Response.ContentType = "video/mp4";
+            await proc.StandardOutput.BaseStream.CopyToAsync(httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Client closed stream
+        }
+        finally
+        {
+            try
+            {
+                if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                /* noop */
+            }
+        }
+    }
+
+    private sealed record ProbeCacheEntry(string? Codec, DateTimeOffset ExpiresAt);
 
     public string RegisterSegmentToken(string absoluteUrl)
     {

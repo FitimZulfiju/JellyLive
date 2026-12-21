@@ -524,9 +524,9 @@
       </div>
     </div>
 
-    <div id="JlCatModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
-      <div style="width:80vw;max-width:1400px;height:80vh;min-height:480px;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:12px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.6);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
+    <div id="JlCatModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
+      <div style="width:min(92vw,1400px);max-width:1400px;height:86vh;height:86dvh;max-height:92dvh;min-height:0;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:12px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.6);">
+        <div style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
           <div style="display:flex;align-items:center;gap:10px;">
             <svg class="lf-cfg-ico" style="width:17px;height:17px;color:#00a4dc;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             <strong id="JlCatModalTitle" style="font-size:1.05rem;">Category Filters</strong>
@@ -563,8 +563,8 @@
           </button>
           <span id="JlCatStatus" style="font-size:0.82rem;opacity:0.8;margin-left:auto;"></span>
         </div>
-        <div id="JlCatList" style="flex:1 1 auto;overflow:auto;padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;align-content:start;"></div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid rgba(148,163,184,0.18);">
+        <div id="JlCatList" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px;align-content:start;"></div>
+        <div style="flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px max(12px,env(safe-area-inset-bottom,12px));border-top:1px solid rgba(148,163,184,0.18);background:#181b22;">
           <button type="button" id="JlCatCancel" class="raised emby-button" style="padding:6px 14px;font-size:0.84rem;">
             <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span></span>
           </button>
@@ -575,8 +575,8 @@
       </div>
     </div>
 
-    <div id="JlSyncModal" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.68);align-items:center;justify-content:center;padding:20px;box-sizing:border-box;">
-      <div style="width:min(440px,100%);background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:16px;padding:24px 26px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+    <div id="JlSyncModal" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.68);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
+      <div style="width:min(440px,100%);max-height:90dvh;overflow-y:auto;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:16px;padding:24px 26px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
         <span id="JlSyncBadge" style="display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:0.7rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;background:rgba(148,163,184,0.2);color:#cbd5e1;">LOCAL CACHE</span>
         <h3 id="JlSyncTitle" style="margin:14px 0 6px;font-size:1.35rem;font-weight:700;">Syncing source</h3>
         <div id="JlSyncStep" style="font-size:0.94rem;font-weight:600;color:#e2e8f0;">Preparing...</div>

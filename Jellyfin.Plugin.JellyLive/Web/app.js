@@ -2925,6 +2925,27 @@
         videoEl.src = url;
         videoEl.play().catch(() => {});
         setVodStatus("");
+        void apiJson(
+          `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}/probe?ext=${encodeURIComponent(item.__ext || "mp4")}`,
+          { silent: true }
+        ).then((probe) => {
+          if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== url) return;
+          const codecLabel = String(probe.codec || "audio").toUpperCase();
+          const aacUrl = api.getUrl(
+            `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
+            { ApiKey: token, ext: item.__ext || "mp4", audio: "aac" }
+          );
+          const resumeAt = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+          videoEl.src = aacUrl;
+          if (resumeAt > 1) {
+            videoEl.addEventListener("loadedmetadata", () => {
+              try { videoEl.currentTime = resumeAt; } catch { /* noop */ }
+            }, { once: true });
+          }
+          videoEl.play().catch(() => {});
+          setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
+          window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
+        }).catch(() => {});
         return;
       }
 
@@ -2979,6 +3000,28 @@
             videoEl.src = epUrl;
             videoEl.play().catch(() => {});
             setVodStatus("");
+            const epExt = ep.containerExtension ?? ep.ContainerExtension ?? "mp4";
+            void apiJson(
+              `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}/probe?ext=${encodeURIComponent(epExt)}`,
+              { silent: true }
+            ).then((probe) => {
+              if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== epUrl) return;
+              const codecLabel = String(probe.codec || "audio").toUpperCase();
+              const aacUrl = api.getUrl(
+                `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
+                { ApiKey: token, ext: epExt, audio: "aac" }
+              );
+              const resumeAt = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+              videoEl.src = aacUrl;
+              if (resumeAt > 1) {
+                videoEl.addEventListener("loadedmetadata", () => {
+                  try { videoEl.currentTime = resumeAt; } catch { /* noop */ }
+                }, { once: true });
+              }
+              videoEl.play().catch(() => {});
+              setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
+              window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
+            }).catch(() => {});
           };
           eps.forEach((ep, idx) => {
             const btn = document.createElement("button");

@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Api;
+namespace Jellyfin.Plugin.JellyLive.Api;
 
 [ApiController]
 [Route("JellyLive/stream")]
@@ -13,6 +13,25 @@ public sealed class StreamController : ControllerBase
         _proxy = proxy;
     }
 
+    [HttpGet("{sourceId}/{kind}/{itemId}/probe")]
+    [Authorize]
+    public async Task<IActionResult> ProbeAudio(
+        string sourceId,
+        string kind,
+        string itemId,
+        [FromQuery] string? ext,
+        CancellationToken cancellationToken)
+    {
+        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return NotFound();
+        }
+
+        var (codec, needsTranscode, ffmpegAvailable) = await _proxy.ProbeAudioCodecAsync(targetUrl, cancellationToken).ConfigureAwait(false);
+        return Ok(new { codec, needsTranscode, ffmpegAvailable });
+    }
+
     [HttpGet("{sourceId}/{kind}/{itemId}")]
     [HttpHead("{sourceId}/{kind}/{itemId}")]
     [Authorize]
@@ -21,13 +40,39 @@ public sealed class StreamController : ControllerBase
         string kind,
         string itemId,
         [FromQuery] string? ext,
+        [FromQuery] string? audio,
+        CancellationToken cancellationToken)
+    {
+        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            Response.StatusCode = 404;
+            return;
+        }
+
+        var normKind = kind.Trim().ToLowerInvariant();
+        if (string.Equals(audio, "aac", StringComparison.OrdinalIgnoreCase)
+            && normKind is "vod" or "movie" or "series" or "episode"
+            && !HttpMethods.IsHead(HttpContext.Request.Method))
+        {
+            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string?> ResolveTargetUrlAsync(
+        string sourceId,
+        string kind,
+        string itemId,
+        string? ext,
         CancellationToken cancellationToken)
     {
         var source = _catalog.GetSourceById(sourceId);
         if (source is null)
         {
-            Response.StatusCode = 404;
-            return;
+            return null;
         }
 
         string? targetUrl = null;
@@ -75,13 +120,7 @@ public sealed class StreamController : ControllerBase
             targetUrl = XtreamClient.BuildEpisodeStreamUrl(source, itemId, safeExt);
         }
 
-        if (string.IsNullOrWhiteSpace(targetUrl))
-        {
-            Response.StatusCode = 404;
-            return;
-        }
-
-        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+        return targetUrl;
     }
 
     [HttpGet("seg/{token}")]

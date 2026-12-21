@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class StreamProxyServiceTests
 {
@@ -35,6 +35,21 @@ public sealed class StreamProxyServiceTests
         Assert.Equal("http://origin.invalid/live/seg_001.ts", resolved);
         Assert.False(proxy.TryResolveToken("deadbeef", out _));
         Assert.False(proxy.TryResolveToken("", out _));
+    }
+
+    [Theory]
+    [InlineData("ac3", true)]
+    [InlineData("EAC3", true)]
+    [InlineData("dts", true)]
+    [InlineData("truehd", true)]
+    [InlineData("aac", false)]
+    [InlineData("mp3", false)]
+    [InlineData("opus", false)]
+    [InlineData("flac", false)]
+    [InlineData("", false)]
+    public void NeedsAudioTranscode_DetectsBrowserIncompatibleCodecs(string codec, bool expected)
+    {
+        Assert.Equal(expected, StreamProxyService.NeedsAudioTranscode(codec));
     }
 
     private sealed class StubHttpClientFactory : IHttpClientFactory
