@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.1.0.1",
+        "changelog": "v2.1.0.1: Fix Xtream Codes sync failing with binary/garbled text on providers that compress list responses (gzip, deflate, brotli - including panels that omit Content-Encoding). Add explicit decompression with magic-byte fallback, readable redacted hex diagnostics for undecodable payloads, server-side warning logs, and proper text wrapping inside the sync modal error box",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.1.0.1/jellylive_2.1.0.1.zip",
+        "checksum": "318c5c5f9369e01abe31972ca2d5105e",
+        "timestamp": "2026-12-21T07:06:13Z"
+      },
+      {
         "version": "2.1.0.0",
         "changelog": "v2.1.0.0: Modern mobile UI redesign (compact header with centered search, floating activity pill, inline bottom tab bar with VOD picker sheet, native category dropdowns, touch video controls), VOD display modes (Grid, List, Compact), Live TV display modes (List, Compact, Grid), direct IPTV Live TV Favorites, and Import from Native Live TV migration modal in Admin",
         "targetAbi": "12.0.0.0",
