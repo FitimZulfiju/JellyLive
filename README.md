@@ -145,6 +145,16 @@ Click the **Settings** gear icon next to **Classic View** inside JellyLive to cu
 | **EPG Guide Window** | `12 hours` | Choose `6 hours`, `12 hours`, or `24 hours` for the EPG timeline grid. |
 | **Refresh EPG** | - | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
 
+## Migrating from native Jellyfin Live TV
+
+JellyLive can import existing native Jellyfin Live TV M3U tuners directly into the plugin's own **Direct IPTV Sources** - no native Live TV tuner required once migrated:
+
+1. **Import first:** Open **Dashboard → Plugins → JellyLive → Direct IPTV Sources** and click **Import from Native Live TV**. Select your M3U tuner(s) (Xtream `get.php` URLs can be auto-converted to native Xtream sources for VOD & Series, and matching XMLTV EPG URLs are attached automatically) and click **Import Selected**.
+2. **Verify playback & EPG:** Open JellyLive, switch to the newly imported source in the dropdown, and confirm channels, Live TV playback, and EPG listings work as expected.
+3. **Delete the native tuner (optional):** Once verified, open **Dashboard → Live TV** and delete the old native tuner/listing provider so JellyLive handles everything directly without duplicate channel lists.
+
+Keep both **Enable JellyLive UI** and **Open JellyLive by default on Live TV** turned **ON** in that setup so the JellyLive entry point stays active and opens straight into your plugin sources.
+
 ## Stalker Portal Troubleshooting
 
 Stalker/Ministra portals vary widely between providers. Click **Test Connection** in **Dashboard → Plugins → JellyLive → Direct IPTV Sources** to get a plain-language diagnosis with a safe diagnostic line (endpoint + status, **no MAC, password, or token**):

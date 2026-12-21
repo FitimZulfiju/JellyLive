@@ -146,6 +146,9 @@
     theme: "inherit",
     hasFallbackEpg: false,
     classicOverride: false,
+    manualOpen: false,
+    bootMetaLoaded: false,
+    bootMetaLoading: false,
     loading: false,
     activeTab: TAB_LIVE,
     categories: [],
@@ -256,7 +259,15 @@
     );
   }
 
+  function removeDrawerEntry() {
+    document.getElementById("lf-drawer-link")?.remove();
+  }
+
   function ensureDrawerEntry() {
+    if (!state.bootMetaLoaded || !state.enabled) {
+      removeDrawerEntry();
+      return;
+    }
     if (document.getElementById("lf-drawer-link")) return;
     const container = document.querySelector(".mainDrawer-scrollContainer");
     if (!container) return;
@@ -3739,6 +3750,7 @@
     reopenPill.hidden = true;
     reopenPill.textContent = "● Open JellyLive TV";
     reopenPill.addEventListener("click", () => {
+      state.manualOpen = true;
       state.classicOverride = false;
       syncVisibility();
     });
@@ -4934,9 +4946,13 @@
     });
     rootEl.querySelector("#lf-btn-classic").addEventListener("click", () => {
       state.classicOverride = true;
+      state.manualOpen = false;
       void stopActiveStream();
       void stopVodStream();
       closeSettingsModal();
+      if (/^#!?\/jellylive(?:$|[/?#])/i.test(window.location.hash || "")) {
+        window.location.hash = "#/livetv";
+      }
       syncVisibility();
     });
     rootEl.querySelector("#lf-btn-refresh").addEventListener("click", () => {
@@ -5015,6 +5031,7 @@
       ]);
 
       if (boot) {
+        state.bootMetaLoaded = true;
         state.enabled = boot.enabled !== false;
         state.replaceDefault = boot.replaceDefaultLiveTvView !== false;
         state.hasFallbackEpg = !!boot.hasFallbackEpg;
@@ -5024,17 +5041,21 @@
         for (const [k, v] of Object.entries(boot.byName || {})) {
           state.byName[normalizeName(k)] = v;
         }
+        ensureDrawerEntry();
+        ensureHomeMediaCard();
         if (!state.enabled) {
           document.documentElement.classList.remove("jellylive-active");
           if (rootEl) rootEl.hidden = true;
           if (reopenPill) reopenPill.hidden = true;
           return;
         }
-        if (!state.replaceDefault && !state.classicOverride) {
+        const onDedicatedRoute = /^#!?\/jellylive(?:$|[/?#])/i.test(window.location.hash || "");
+        const showPluginUi = !state.classicOverride && (state.replaceDefault || state.manualOpen || onDedicatedRoute);
+        if (!showPluginUi) {
           document.documentElement.classList.remove("jellylive-active");
           if (rootEl) rootEl.hidden = true;
           if (reopenPill) reopenPill.hidden = false;
-        } else if (!state.classicOverride) {
+        } else {
           document.documentElement.classList.add("jellylive-active");
           syncThemeFromJellyfin();
           if (rootEl) rootEl.hidden = false;
@@ -5390,7 +5411,7 @@
   }
 
   function ensureHomeMediaCard() {
-    if (!state.enabled || !isHomeRoute()) {
+    if (!state.bootMetaLoaded || !state.enabled || !isHomeRoute()) {
       removeHomeFallback();
       return;
     }
@@ -5483,23 +5504,49 @@
     }
   }
 
+  function ensureBootFlags() {
+    if (state.bootMetaLoaded || state.bootMetaLoading) return;
+    const api = getApi();
+    if (!api?.getCurrentUserId?.()) return;
+    state.bootMetaLoading = true;
+    apiJson("JellyLive/bootstrap")
+      .then((boot) => {
+        if (!boot) return;
+        state.bootMetaLoaded = true;
+        state.enabled = boot.enabled !== false;
+        state.replaceDefault = boot.replaceDefaultLiveTvView !== false;
+        ensureDrawerEntry();
+        ensureHomeMediaCard();
+        state.lastVisKey = "";
+        syncVisibility();
+      })
+      .catch(() => { /* ignore until next poll/navigation */ })
+      .finally(() => {
+        state.bootMetaLoading = false;
+      });
+  }
+
   function syncVisibility() {
     buildUi();
+    const api = getApi();
+    const signedIn = !!api?.getCurrentUserId?.();
+    if (signedIn && !state.bootMetaLoaded) {
+      ensureBootFlags();
+    }
     ensureDrawerEntry();
     ensureHomeMediaCard();
     const onLiveTv = isLiveTvRoute();
-    const api = getApi();
-    const signedIn = !!api?.getCurrentUserId?.();
     const justEntered = onLiveTv && !state.wasOnLiveTv;
     state.wasOnLiveTv = onLiveTv;
 
-    const visKey = `${onLiveTv}|${signedIn}|${state.enabled}|${state.replaceDefault}|${state.classicOverride}`;
+    const visKey = `${onLiveTv}|${signedIn}|${state.bootMetaLoaded}|${state.enabled}|${state.replaceDefault}|${state.classicOverride}|${state.manualOpen}`;
     if (!justEntered && state.bootstrapped && visKey === state.lastVisKey) {
       return;
     }
     state.lastVisKey = visKey;
 
     if (!onLiveTv || !signedIn) {
+      state.manualOpen = false;
       document.documentElement.classList.remove("jellylive-active");
       if (!rootEl.hidden) {
         void stopActiveStream();
@@ -5517,6 +5564,7 @@
     }
 
     if (!state.enabled) {
+      state.manualOpen = false;
       document.documentElement.classList.remove("jellylive-active");
       if (!rootEl.hidden) {
         void stopActiveStream();
@@ -5526,10 +5574,15 @@
         rootEl.hidden = true;
       }
       reopenPill.hidden = true;
+      if (/^#!?\/jellylive(?:$|[/?#])/i.test(window.location.hash || "")) {
+        window.location.hash = "#/home";
+      }
       return;
     }
 
-    if (state.replaceDefault && !state.classicOverride) {
+    const onDedicatedRoute = /^#!?\/jellylive(?:$|[/?#])/i.test(window.location.hash || "");
+        const showPluginUi = !state.classicOverride && (state.replaceDefault || state.manualOpen || onDedicatedRoute);
+    if (showPluginUi) {
       document.documentElement.classList.add("jellylive-active");
       syncThemeFromJellyfin();
       rootEl.hidden = false;
