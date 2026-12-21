@@ -1998,19 +1998,21 @@ html.jellylive-active .toastContainer {
     padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Sleek compact top bar */
+  /* Sleek single-row compact top bar */
   .lf-topbar {
-    flex-wrap: wrap;
-    padding: 8px 10px 6px;
-    gap: 6px;
+    flex-wrap: nowrap;
+    padding: 6px 8px;
+    gap: 5px;
     min-height: 0;
   }
   #lf-btn-home {
     order: 1;
-    padding: 0 8px;
-    min-width: 34px;
-    height: 34px;
+    padding: 0;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
     justify-content: center;
+    flex: none;
   }
   #lf-btn-home span {
     display: none;
@@ -2018,11 +2020,15 @@ html.jellylive-active .toastContainer {
   .lf-brand {
     order: 2;
     font-size: 0.96rem;
-    gap: 6px;
+    gap: 5px;
+    flex: none;
+  }
+  .lf-brand > span:not(.lf-live-dot) {
+    display: none;
   }
   .lf-brand-logo {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
   }
   .lf-result-count {
     display: none;
@@ -2030,27 +2036,37 @@ html.jellylive-active .toastContainer {
   .lf-topbar-actions {
     order: 4;
     margin-left: 0;
-    gap: 5px;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
   }
   #lf-btn-classic {
-    padding: 0 8px;
-    min-width: 34px;
-    height: 34px;
+    padding: 0;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
     justify-content: center;
+    flex: none;
   }
   #lf-btn-classic span {
     display: none;
   }
   .lf-btn-icon {
-    min-width: 34px;
-    height: 34px;
-    padding: 0 8px;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    flex: none;
   }
   .lf-source-select {
-    height: 34px;
-    max-width: 112px;
-    font-size: 0.76rem;
-    border-radius: 9px;
+    height: 32px;
+    flex: 0 1 112px;
+    min-width: 64px;
+    max-width: 118px;
+    padding: 0 6px;
+    font-size: 0.72rem;
+    border-radius: 8px;
   }
   /* Floating toast pill above bottom tab bar (never shifts top-bar buttons) */
   .lf-activity-pill {
@@ -2088,8 +2104,8 @@ html.jellylive-active .toastContainer {
   .lf-search-icon {
     position: static;
     transform: none;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 7px;
     border: 1px solid var(--lf-border);
     background: var(--lf-surface-2);
@@ -2127,15 +2143,15 @@ html.jellylive-active .toastContainer {
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.32);
   }
   .lf-tabs .lf-tab {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     min-height: 38px;
     padding: 6px 8px;
     border-radius: 10px;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.01em;
     border: 0;
@@ -2145,7 +2161,24 @@ html.jellylive-active .toastContainer {
     text-overflow: ellipsis;
   }
   .lf-tabs .lf-tab[data-tab="vod"] {
-    flex: 1.55 1 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 10px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+  .lf-tabs .lf-tab[data-tab="vod"] > span {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-tabs .lf-tab[data-tab="vod"] .lf-pill-count {
+    font-size: 0.66rem;
+    padding: 1px 5px;
+    margin-left: 4px !important;
+    flex: none;
   }
   .lf-tabs .lf-tab[data-tab="vod"].active::after {
     content: "";
@@ -2154,7 +2187,7 @@ html.jellylive-active .toastContainer {
     border-top: 2px solid currentColor;
     border-right: 2px solid currentColor;
     transform: rotate(-45deg) translate(-1px, 2px);
-    margin-left: 5px;
+    margin-left: 4px;
     opacity: 0.95;
     flex: none;
   }
@@ -2282,6 +2315,7 @@ html.jellylive-active .toastContainer {
     display: block;
     width: 100%;
     height: 36px;
+    margin: 0;
     padding: 0 10px;
     border-radius: 10px;
     border: 1px solid var(--lf-border);
@@ -2373,17 +2407,70 @@ html.jellylive-active .toastContainer {
     height: 26px;
   }
 
-  /* EPG Guide: Chips on top -> Scrollable timeline grid */
+  /* EPG Guide: Category dropdown on top (fixed height) -> Scrollable timeline grid */
   .lf-epg-grid-shell {
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
+  #lf-epg-cat-pane,
+  .lf-epg-grid-shell .lf-cats-pane {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 0;
+    padding: 5px 10px;
+    box-sizing: border-box;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--lf-border);
+    z-index: 2;
+  }
   #lf-epg-stage {
-    --lf-epg-ch-w: 112px !important;
+    --lf-epg-ch-w: 124px !important;
     flex: 1 1 auto;
     min-height: 0;
+  }
+  .lf-epg-corner {
+    padding: 7px 8px;
+    font-size: 0.66rem;
+  }
+  .lf-epg-slot-head {
+    padding: 7px 8px;
+    font-size: 0.68rem;
+  }
+  .lf-epg-ch-row {
+    height: 44px;
+  }
+  .lf-epg-ch-cell {
+    padding: 4px 7px;
+    gap: 5px;
+  }
+  .lf-epg-ch-cell .lf-ch-logo {
+    width: 26px;
+    height: 18px;
+    flex: none;
+  }
+  .lf-epg-ch-cell .lf-ch-name {
+    font-size: 0.72rem;
+    line-height: 1.15;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .lf-epg-block {
+    top: 4px;
+    bottom: 4px;
+    padding: 3px 6px;
+    border-radius: 6px;
+  }
+  .lf-epg-block-title {
+    font-size: 0.72rem;
+  }
+  .lf-epg-block-time {
+    font-size: 0.64rem;
   }
   .lf-pane {
     min-width: 0;
