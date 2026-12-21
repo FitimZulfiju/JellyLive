@@ -173,6 +173,205 @@ public sealed class XtreamClientTests
         Assert.DoesNotContain("secret", testEmpty.Message);
     }
 
+    [Fact]
+    public async Task GzipAndBrotliResponses_DecompressCleanly()
+    {
+        var json = """[{"category_id":"7","category_name":"Movies"}]""";
+        var jsonBytes = Encoding.UTF8.GetBytes(json);
+
+        byte[] gzBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var gz = new GZipStream(ms, CompressionMode.Compress, leaveOpen: true))
+            {
+                gz.Write(jsonBytes);
+            }
+            gzBytes = ms.ToArray();
+        }
+
+        byte[] brBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var br = new BrotliStream(ms, CompressionMode.Compress, leaveOpen: true))
+            {
+                br.Write(jsonBytes);
+            }
+            brBytes = ms.ToArray();
+        }
+
+        // Gzip with explicit Content-Encoding header
+        var gzHeaderClient = new XtreamClient(new StubHttpClientFactory(_ =>
+        {
+            var content = new ByteArrayContent(gzBytes);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            content.Headers.ContentEncoding.Add("gzip");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+        var gzCats = await gzHeaderClient.GetCategoriesAsync(Source, "live");
+        Assert.Single(gzCats);
+        Assert.Equal("Movies", gzCats[0].Name);
+
+        // Gzip without Content-Encoding header (magic-byte fallback)
+        var gzMagicClient = new XtreamClient(new StubHttpClientFactory(_ =>
+        {
+            var content = new ByteArrayContent(gzBytes);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+        var magicCats = await gzMagicClient.GetCategoriesAsync(Source, "live");
+        Assert.Single(magicCats);
+        Assert.Equal("Movies", magicCats[0].Name);
+
+        // Brotli with Content-Encoding header
+        var brClient = new XtreamClient(new StubHttpClientFactory(_ =>
+        {
+            var content = new ByteArrayContent(brBytes);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            content.Headers.ContentEncoding.Add("br");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+        var brCats = await brClient.GetCategoriesAsync(Source, "live");
+        Assert.Single(brCats);
+        Assert.Equal("Movies", brCats[0].Name);
+    }
+
+    [Fact]
+    public async Task BinaryGarbageResponse_ReportsHexMagicInsteadOfRawGarbledText()
+    {
+        var garbage = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01, 0xFF, 0xFE, 0x02, 0x03 };
+        var client = new XtreamClient(new StubHttpClientFactory(_ =>
+        {
+            var content = new ByteArrayContent(garbage);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetCategoriesAsync(Source, "live"));
+        Assert.Contains("binary/undecodable", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DEADBEEF", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("get_live_categories", ex.Message);
+        Assert.DoesNotContain('\uFFFD', ex.Message);
+    }
+
+    [Fact]
+    public async Task SpecialCharactersInPassword_AreUrlEncodedInBothTestAndSync()
+    {
+        var specialSource = new IptvSourceConfig
+        {
+            Id = "xt2",
+            Name = "Special Xtream",
+            Type = IptvSourceType.Xtream,
+            Url = "https://host.invalid:8443/",
+            Username = "user+1",
+            Password = "p@ss&w=rd/1#2"
+        };
+        var seen = new List<string>();
+        var client = new XtreamClient(new StubHttpClientFactory(req =>
+        {
+            seen.Add(req.RequestUri!.OriginalString);
+            if (req.RequestUri.Query.Contains("action=get_live_categories"))
+            {
+                return JsonResponse("""[{"category_id":"1","category_name":"News"}]""");
+            }
+            return JsonResponse("""{ "user_info": { "auth": 1, "status": "Active" } }""");
+        }));
+
+        Assert.True((await client.TestAccountAsync(specialSource)).Ok);
+        Assert.Single(await client.GetCategoriesAsync(specialSource, "live"));
+        Assert.All(seen, u =>
+        {
+            Assert.Contains("username=user%2B1", u);
+            Assert.Contains("password=p%40ss%26w%3Drd%2F1%232", u);
+        });
+    }
+
+    [Fact]
+    public async Task RealTcpServer_CompressedWithoutHeader_AndBrotli_WorkOverSocketsHttpHandler()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var serverTask = Task.Run(async () =>
+        {
+            for (var handled = 0; handled < 3; handled++)
+            {
+                using var tcp = await listener.AcceptTcpClientAsync(cts.Token);
+                using var stream = tcp.GetStream();
+                var buf = new byte[4096];
+                var read = await stream.ReadAsync(buf, cts.Token);
+                var reqText = Encoding.ASCII.GetString(buf, 0, read);
+                var firstLine = reqText.Split("\r\n")[0];
+
+                byte[] body;
+                string extraHeaders = string.Empty;
+                if (firstLine.Contains("action=get_live_categories"))
+                {
+                    // Exact worst-case matching user screenshot: gzip bytes, NO Content-Encoding header
+                    using var ms = new MemoryStream();
+                    using (var gz = new GZipStream(ms, CompressionMode.Compress, leaveOpen: true))
+                    {
+                        gz.Write(Encoding.UTF8.GetBytes("""[{"category_id":"1","category_name":"Sports"}]"""));
+                    }
+                    body = ms.ToArray();
+                }
+                else if (firstLine.Contains("action=get_live_streams"))
+                {
+                    using var ms = new MemoryStream();
+                    using (var br = new BrotliStream(ms, CompressionMode.Compress, leaveOpen: true))
+                    {
+                        br.Write(Encoding.UTF8.GetBytes("""[{"stream_id":10,"name":"Live One","category_id":"1"}]"""));
+                    }
+                    body = ms.ToArray();
+                    extraHeaders = "Content-Encoding: br\r\n";
+                }
+                else
+                {
+                    body = Encoding.UTF8.GetBytes("""{ "user_info": { "auth": 1, "status": "Active" } }""");
+                }
+
+                var header = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{extraHeaders}Content-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                var headerBytes = Encoding.ASCII.GetBytes(header);
+                await stream.WriteAsync(headerBytes, cts.Token);
+                await stream.WriteAsync(body, cts.Token);
+                await stream.FlushAsync(cts.Token);
+            }
+        }, cts.Token);
+
+        var realSource = new IptvSourceConfig
+        {
+            Id = "real1",
+            Name = "Real Loopback Xtream",
+            Type = IptvSourceType.Xtream,
+            Url = $"http://127.0.0.1:{port}",
+            Username = "alice",
+            Password = "secret"
+        };
+
+        var client = new XtreamClient(new RealNoDecompressHttpClientFactory());
+        var testRes = await client.TestAccountAsync(realSource, cts.Token);
+        Assert.True(testRes.Ok);
+
+        var cats = await client.GetCategoriesAsync(realSource, "live", cts.Token);
+        Assert.Single(cats);
+        Assert.Equal("Sports", cats[0].Name);
+
+        var streams = await client.GetLiveStreamsAsync(realSource, null, cts.Token);
+        Assert.Single(streams);
+        Assert.Equal("Live One", streams[0].Name);
+
+        await serverTask;
+    }
+
+    private sealed class RealNoDecompressHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.None
+        });
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 

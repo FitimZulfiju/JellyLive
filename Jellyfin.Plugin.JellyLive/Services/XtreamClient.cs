@@ -3,6 +3,14 @@ namespace Jellyfin.Plugin.JellyLive.Services;
 public sealed class XtreamClient
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<XtreamClient>? _logger;
+
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+    public XtreamClient(IHttpClientFactory httpClientFactory, ILogger<XtreamClient> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
 
     public XtreamClient(IHttpClientFactory httpClientFactory)
     {
@@ -376,7 +384,8 @@ public sealed class XtreamClient
         var endpoint = SafeEndpointLabel(url);
         if (!text.StartsWith('{'))
         {
-            var snippet = RedactSnippet(text, source);
+            var snippet = RedactSnippet(text, source, 200);
+            _logger?.LogWarning("JellyLive: Xtream non-JSON response (HTTP {Status}, {ContentType}) at {Endpoint}: {Snippet}", status, contentType, endpoint, snippet);
             throw new InvalidOperationException(
                 $"Xtream server returned non-JSON response (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
         }
@@ -387,7 +396,8 @@ public sealed class XtreamClient
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var snippet = RedactSnippet(text, source);
+            var snippet = RedactSnippet(text, source, 200);
+            _logger?.LogWarning("JellyLive: Xtream invalid JSON (HTTP {Status}, {ContentType}) at {Endpoint}: {Snippet}", status, contentType, endpoint, snippet);
             throw new InvalidOperationException(
                 $"Invalid JSON from Xtream server (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
         }
@@ -399,7 +409,8 @@ public sealed class XtreamClient
         var endpoint = SafeEndpointLabel(url);
         if (!text.StartsWith('[') && !text.StartsWith('{'))
         {
-            var snippet = RedactSnippet(text, source);
+            var snippet = RedactSnippet(text, source, 200);
+            _logger?.LogWarning("JellyLive: Xtream non-JSON list response (HTTP {Status}, {ContentType}) at {Endpoint}: {Snippet}", status, contentType, endpoint, snippet);
             throw new InvalidOperationException(
                 $"Xtream server returned non-JSON response (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
         }
@@ -453,28 +464,222 @@ public sealed class XtreamClient
         var ua = string.IsNullOrWhiteSpace(source.UserAgent) ? "JellyLive/2.0" : source.UserAgent.Trim();
         req.Headers.TryAddWithoutValidation("User-Agent", ua);
         req.Headers.TryAddWithoutValidation("Accept", "application/json, */*");
+        req.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate, br");
 
         using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
         var status = (int)resp.StatusCode;
         var contentType = resp.Content.Headers.ContentType?.MediaType ?? "unknown";
-        var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        var text = raw.TrimStart('\uFEFF').Trim();
+        var charSet = resp.Content.Headers.ContentType?.CharSet;
+        var contentEncodings = resp.Content.Headers.ContentEncoding.ToList();
+        var encodingLabel = contentEncodings.Count > 0 ? string.Join(", ", contentEncodings) : "none";
+        var rawBytes = await resp.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = SafeEndpointLabel(url);
+
+        var decodedBytes = DecompressIfNeeded(rawBytes, contentEncodings);
+        var encoding = ResolveTextEncoding(charSet);
+        var raw = encoding.GetString(decodedBytes);
+        var text = raw.TrimStart('\uFEFF').Trim();
 
         if (!resp.IsSuccessStatusCode)
         {
-            var snippet = string.IsNullOrEmpty(text) ? "(empty body)" : RedactSnippet(text, source);
+            var snippet = string.IsNullOrEmpty(text)
+                ? "(empty body)"
+                : LooksBinary(text)
+                    ? $"(binary data, {rawBytes.Length} bytes, magic: {FormatHexPrefix(rawBytes)})"
+                    : RedactSnippet(text, source, 200);
+            _logger?.LogWarning(
+                "JellyLive: Xtream HTTP {Status} ({ContentType}, encoding: {Encoding}, {Bytes} bytes) at {Endpoint}: {Snippet}",
+                status,
+                contentType,
+                encodingLabel,
+                rawBytes.Length,
+                endpoint,
+                snippet);
             throw new InvalidOperationException(
                 $"Xtream server returned HTTP {status} ({contentType}) at {endpoint}: {snippet}");
         }
 
         if (string.IsNullOrEmpty(text))
         {
+            _logger?.LogWarning(
+                "JellyLive: Xtream empty response (HTTP {Status}, {ContentType}, encoding: {Encoding}) at {Endpoint}",
+                status,
+                contentType,
+                encodingLabel,
+                endpoint);
             throw new InvalidOperationException(
                 $"Xtream server returned an empty response (HTTP {status}, {contentType}) at {endpoint}. Check the server URL, port, and provider compatibility.");
         }
 
+        if (LooksBinary(text))
+        {
+            var hex = FormatHexPrefix(rawBytes);
+            _logger?.LogWarning(
+                "JellyLive: Xtream returned binary/undecodable payload (HTTP {Status}, {ContentType}, encoding: {Encoding}, {Bytes} bytes, magic: {Hex}) at {Endpoint}",
+                status,
+                contentType,
+                encodingLabel,
+                rawBytes.Length,
+                hex,
+                endpoint);
+            throw new InvalidOperationException(
+                $"Xtream server returned binary/undecodable data (HTTP {status}, {contentType}, encoding: {encodingLabel}, {rawBytes.Length} bytes, magic: {hex}) at {endpoint}. Try setting a custom User-Agent or verify the provider does not encrypt/compress list endpoints with an unsupported format.");
+        }
+
         return (status, contentType, text);
+    }
+
+    internal static byte[] DecompressIfNeeded(byte[] rawBytes, IReadOnlyList<string> contentEncodings)
+    {
+        if (rawBytes.Length == 0)
+        {
+            return rawBytes;
+        }
+
+        // Apply declared Content-Encoding headers in reverse order
+        var current = rawBytes;
+        for (var i = contentEncodings.Count - 1; i >= 0; i--)
+        {
+            var enc = (contentEncodings[i] ?? string.Empty).Trim().ToLowerInvariant();
+            if (enc is "gzip" or "x-gzip")
+            {
+                if (TryDecompressGzip(current, out var gzOut)) current = gzOut;
+            }
+            else if (enc == "br")
+            {
+                if (TryDecompressBrotli(current, out var brOut)) current = brOut;
+            }
+            else if (enc == "deflate")
+            {
+                if (TryDecompressZlibOrDeflate(current, out var dfOut)) current = dfOut;
+            }
+        }
+
+        // Magic-byte fallback for panels that compress bodies without setting Content-Encoding
+        if (ReferenceEquals(current, rawBytes) || current.SequenceEqual(rawBytes))
+        {
+            if (current.Length >= 2 && current[0] == 0x1F && current[1] == 0x8B && TryDecompressGzip(current, out var gzMagic))
+            {
+                return gzMagic;
+            }
+
+            if (current.Length >= 2 && current[0] == 0x78 && current[1] is 0x01 or 0x5E or 0x9C or 0xDA && TryDecompressZlibOrDeflate(current, out var zlMagic))
+            {
+                return zlMagic;
+            }
+        }
+
+        return current;
+    }
+
+    private static bool TryDecompressGzip(byte[] input, out byte[] output)
+    {
+        try
+        {
+            using var ms = new MemoryStream(input);
+            using var gz = new GZipStream(ms, CompressionMode.Decompress);
+            using var outMs = new MemoryStream();
+            gz.CopyTo(outMs);
+            output = outMs.ToArray();
+            return output.Length > 0;
+        }
+        catch
+        {
+            output = input;
+            return false;
+        }
+    }
+
+    private static bool TryDecompressBrotli(byte[] input, out byte[] output)
+    {
+        try
+        {
+            using var ms = new MemoryStream(input);
+            using var br = new BrotliStream(ms, CompressionMode.Decompress);
+            using var outMs = new MemoryStream();
+            br.CopyTo(outMs);
+            output = outMs.ToArray();
+            return output.Length > 0;
+        }
+        catch
+        {
+            output = input;
+            return false;
+        }
+    }
+
+    private static bool TryDecompressZlibOrDeflate(byte[] input, out byte[] output)
+    {
+        try
+        {
+            using var ms = new MemoryStream(input);
+            using var zl = new ZLibStream(ms, CompressionMode.Decompress);
+            using var outMs = new MemoryStream();
+            zl.CopyTo(outMs);
+            output = outMs.ToArray();
+            return output.Length > 0;
+        }
+        catch
+        {
+            try
+            {
+                using var ms = new MemoryStream(input);
+                using var df = new DeflateStream(ms, CompressionMode.Decompress);
+                using var outMs = new MemoryStream();
+                df.CopyTo(outMs);
+                output = outMs.ToArray();
+                return output.Length > 0;
+            }
+            catch
+            {
+                output = input;
+                return false;
+            }
+        }
+    }
+
+    private static Encoding ResolveTextEncoding(string? charSet)
+    {
+        if (!string.IsNullOrWhiteSpace(charSet))
+        {
+            try
+            {
+                return Encoding.GetEncoding(charSet.Trim().Trim('"'));
+            }
+            catch
+            {
+                /* fallback to UTF-8 */
+            }
+        }
+
+        return Encoding.UTF8;
+    }
+
+    internal static bool LooksBinary(string text)
+    {
+        var sampleLen = Math.Min(text.Length, 256);
+        var bad = 0;
+        for (var i = 0; i < sampleLen; i++)
+        {
+            var c = text[i];
+            if (c == '\uFFFD' || (c < 0x20 && c is not '\r' and not '\n' and not '\t'))
+            {
+                bad++;
+                if (bad >= 3)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string FormatHexPrefix(byte[] bytes, int maxBytes = 12)
+    {
+        if (bytes.Length == 0) return "(empty)";
+        var len = Math.Min(bytes.Length, maxBytes);
+        return Convert.ToHexString(bytes.AsSpan(0, len));
     }
 
     public static string SafeEndpointLabel(string url)
