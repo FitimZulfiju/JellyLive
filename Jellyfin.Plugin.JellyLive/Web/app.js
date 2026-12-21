@@ -5121,23 +5121,49 @@
     return !hash || hash === "#" || hash === "#/" || /^#!?\/home(?:$|[/?#]|\.html)/.test(hash);
   }
 
+  function removeHomeFallback() {
+    document.getElementById("lf-home-section")?.remove();
+    document.getElementById("lf-home-card")?.remove();
+  }
+
   function ensureHomeMediaCard() {
     if (!state.enabled || !isHomeRoute()) {
+      removeHomeFallback();
       return;
     }
-    if (document.getElementById("lf-home-card")) return;
 
     const myMediaContainer = document.querySelector(
       ".section0 .itemsContainer, .verticalSection.MyMedia .itemsContainer, [data-type='userview'] .itemsContainer"
     );
 
     if (myMediaContainer) {
-      // Skip if Jellyfin already renders a native Live TV card in My Media
+      // If Jellyfin already renders a native Live TV card in My Media, remove any injected fallback and bail out
       const hasNativeLiveTv = Boolean(
         myMediaContainer.querySelector('[data-type="livetv"], [data-collectiontype="livetv"], a[href*="#/livetv"]')
       );
-      if (hasNativeLiveTv) return;
+      if (hasNativeLiveTv) {
+        removeHomeFallback();
+        return;
+      }
+      // Clean up the zero-library top banner if My Media appeared after initial load
       document.getElementById("lf-home-section")?.remove();
+      if (myMediaContainer.querySelector("#lf-home-card")) return;
+      document.getElementById("lf-home-card")?.remove();
+    } else {
+      // Wait for Jellyfin to finish rendering Home sections before showing a zero-library fallback
+      const homeContainerCheck = document.querySelector(".homeSectionsContainer, #indexPage .padded-top-page, #indexPage");
+      if (!homeContainerCheck) return;
+      const hasOtherSections = Boolean(
+        homeContainerCheck.querySelector(".verticalSection:not(#lf-home-section), .itemsContainer")
+      );
+      if (hasOtherSections) {
+        removeHomeFallback();
+        return;
+      }
+      // Still no sections at all: only show fallback if direct sources exist or Jellyfin truly has zero libraries
+      const existingCard = document.getElementById("lf-home-card");
+      if (existingCard && document.getElementById("lf-home-section")) return;
+      if (!state.sources.length && !state.channels.length) return;
     }
 
     const card = document.createElement("div");

@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.0.0.4"
+version: "2.0.0.5"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.0.0.4: Stack Live TV channel number above logo/fallback badge to free up horizontal space, fix seek bar jumping on auto-remuxed AAC VOD streams (probed real duration + server-side -ss seeking), clear stale AAC seek state on stop/switch, and expand browser-incompatible audio codec detection (ec3, ac4, lpcm, wmav1, wmalossless, amr_nb, amr_wb)."
+changelog: "v2.0.0.5: Fix race condition where the zero-library JellyLive Home banner (#lf-home-section) stayed stuck above My Media even when native Live TV or other Home sections existed. Now removes the fallback immediately on non-Home routes or when native Live TV is detected, waits for My Media before injecting, and places the card inline inside My Media when media libraries exist without Live TV."
