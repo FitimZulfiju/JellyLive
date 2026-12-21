@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Services;
+namespace Jellyfin.Plugin.JellyLive.Services;
 
 public sealed record M3uSourceCatalog(
     DateTimeOffset UpdatedAt,
@@ -16,7 +16,7 @@ public sealed partial class M3uSourceClient
 
     public async Task<M3uSourceCatalog> FetchCatalogAsync(IptvSourceConfig source, CancellationToken cancellationToken = default)
     {
-        var content = await LoadContentAsync(source.Url, cancellationToken).ConfigureAwait(false);
+        var content = await LoadContentAsync(source.Url, source.UserAgent, cancellationToken).ConfigureAwait(false);
         return Parse(source.Id, content);
     }
 
@@ -52,7 +52,7 @@ public sealed partial class M3uSourceClient
         }
     }
 
-    private async Task<string> LoadContentAsync(string url, CancellationToken cancellationToken)
+    private async Task<string> LoadContentAsync(string url, string? userAgent, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -63,7 +63,13 @@ public sealed partial class M3uSourceClient
         {
             using var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(30);
-            return await client.GetStringAsync(uri, cancellationToken).ConfigureAwait(false);
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            var ua = string.IsNullOrWhiteSpace(userAgent) ? "JellyLive/2.0" : userAgent.Trim();
+            req.Headers.TryAddWithoutValidation("User-Agent", ua);
+            using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return raw.TrimStart('\uFEFF');
         }
 
         if (File.Exists(url))

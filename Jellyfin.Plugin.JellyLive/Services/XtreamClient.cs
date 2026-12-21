@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Services;
+namespace Jellyfin.Plugin.JellyLive.Services;
 
 public sealed class XtreamClient
 {
@@ -19,7 +19,7 @@ public sealed class XtreamClient
         try
         {
             var url = BuildApiUrl(source, action: null);
-            var json = await GetJsonAsync(url, cancellationToken).ConfigureAwait(false);
+            var json = await GetJsonAsync(source, url, cancellationToken).ConfigureAwait(false);
             var userInfo = json["user_info"];
             if (userInfo is null || userInfo.Type != JTokenType.Object)
             {
@@ -68,7 +68,7 @@ public sealed class XtreamClient
             _ => "get_live_categories"
         };
 
-        var arr = await GetJsonArrayAsync(BuildApiUrl(source, action), cancellationToken).ConfigureAwait(false);
+        var arr = await GetJsonArrayAsync(source, BuildApiUrl(source, action), cancellationToken).ConfigureAwait(false);
         var result = new List<SourceCategoryDto>(arr.Count);
         foreach (var item in arr)
         {
@@ -92,7 +92,7 @@ public sealed class XtreamClient
             ? null
             : new Dictionary<string, string> { ["category_id"] = categoryId! };
 
-        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_live_streams", extra), cancellationToken).ConfigureAwait(false);
+        var arr = await GetJsonArrayAsync(source, BuildApiUrl(source, "get_live_streams", extra), cancellationToken).ConfigureAwait(false);
         var result = new List<SourceChannelDto>(arr.Count);
         foreach (var item in arr)
         {
@@ -132,7 +132,7 @@ public sealed class XtreamClient
             ? null
             : new Dictionary<string, string> { ["category_id"] = categoryId! };
 
-        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_vod_streams", extra), cancellationToken).ConfigureAwait(false);
+        var arr = await GetJsonArrayAsync(source, BuildApiUrl(source, "get_vod_streams", extra), cancellationToken).ConfigureAwait(false);
         var result = new List<SourceVodItemDto>(arr.Count);
         foreach (var item in arr)
         {
@@ -169,7 +169,7 @@ public sealed class XtreamClient
             ? null
             : new Dictionary<string, string> { ["category_id"] = categoryId! };
 
-        var arr = await GetJsonArrayAsync(BuildApiUrl(source, "get_series", extra), cancellationToken).ConfigureAwait(false);
+        var arr = await GetJsonArrayAsync(source, BuildApiUrl(source, "get_series", extra), cancellationToken).ConfigureAwait(false);
         var result = new List<SourceVodItemDto>(arr.Count);
         foreach (var item in arr)
         {
@@ -204,6 +204,7 @@ public sealed class XtreamClient
         CancellationToken cancellationToken = default)
     {
         var json = await GetJsonAsync(
+            source,
             BuildApiUrl(source, "get_series_info", new Dictionary<string, string> { ["series_id"] = seriesId }),
             cancellationToken).ConfigureAwait(false);
 
@@ -278,6 +279,7 @@ public sealed class XtreamClient
         CancellationToken cancellationToken = default)
     {
         var json = await GetJsonAsync(
+            source,
             BuildApiUrl(source, "get_short_epg", new Dictionary<string, string>
             {
                 ["stream_id"] = streamId,
@@ -309,9 +311,12 @@ public sealed class XtreamClient
         return result.OrderBy(e => e.StartDate).ToList();
     }
 
+    public static string NormalizeBaseUrl(string? url)
+        => (url ?? string.Empty).Trim().TrimEnd('/', '\\');
+
     public static string BuildApiUrl(IptvSourceConfig source, string? action, IDictionary<string, string>? extra = null)
     {
-        var baseUrl = source.Url.Trim().TrimEnd('/');
+        var baseUrl = NormalizeBaseUrl(source.Url);
         var parts = new List<string>
         {
             $"username={Uri.EscapeDataString(source.Username)}",
@@ -333,13 +338,13 @@ public sealed class XtreamClient
     }
 
     public static string BuildLiveStreamUrl(IptvSourceConfig source, string streamId, string extension = "m3u8")
-        => $"{source.Url.Trim().TrimEnd('/')}/live/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
+        => $"{NormalizeBaseUrl(source.Url)}/live/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
 
     public static string BuildVodStreamUrl(IptvSourceConfig source, string streamId, string extension = "mp4")
-        => $"{source.Url.Trim().TrimEnd('/')}/movie/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
+        => $"{NormalizeBaseUrl(source.Url)}/movie/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(streamId)}.{extension}";
 
     public static string BuildEpisodeStreamUrl(IptvSourceConfig source, string episodeId, string extension = "mp4")
-        => $"{source.Url.Trim().TrimEnd('/')}/series/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(episodeId)}.{extension}";
+        => $"{NormalizeBaseUrl(source.Url)}/series/{Uri.EscapeDataString(source.Username)}/{Uri.EscapeDataString(source.Password)}/{Uri.EscapeDataString(episodeId)}.{extension}";
 
     public static string DecodeMaybeBase64(string? raw)
     {
@@ -365,20 +370,133 @@ public sealed class XtreamClient
         return s;
     }
 
-    private async Task<JObject> GetJsonAsync(string url, CancellationToken cancellationToken)
+    private async Task<JObject> GetJsonAsync(IptvSourceConfig source, string url, CancellationToken cancellationToken)
     {
-        using var client = _httpClientFactory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(30);
-        var text = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
-        return JObject.Parse(text);
+        var (status, contentType, text) = await FetchBodyAsync(source, url, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        var endpoint = SafeEndpointLabel(url);
+        if (!text.StartsWith('{'))
+        {
+            var snippet = RedactSnippet(text, source);
+            throw new InvalidOperationException(
+                $"Xtream server returned non-JSON response (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
+        }
+
+        try
+        {
+            return JObject.Parse(text);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var snippet = RedactSnippet(text, source);
+            throw new InvalidOperationException(
+                $"Invalid JSON from Xtream server (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
+        }
     }
 
-    private async Task<JArray> GetJsonArrayAsync(string url, CancellationToken cancellationToken)
+    private async Task<JArray> GetJsonArrayAsync(IptvSourceConfig source, string url, CancellationToken cancellationToken)
+    {
+        var (status, contentType, text) = await FetchBodyAsync(source, url, TimeSpan.FromSeconds(45), cancellationToken).ConfigureAwait(false);
+        var endpoint = SafeEndpointLabel(url);
+        if (!text.StartsWith('[') && !text.StartsWith('{'))
+        {
+            var snippet = RedactSnippet(text, source);
+            throw new InvalidOperationException(
+                $"Xtream server returned non-JSON response (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
+        }
+
+        try
+        {
+            var token = JToken.Parse(text);
+            if (token is JArray arr) return arr;
+            if (token is JObject obj)
+            {
+                if (obj["user_info"] is JObject ui)
+                {
+                    var uiStatus = ui["status"]?.ToString() ?? "Unknown";
+                    throw new InvalidOperationException(
+                        $"Xtream server returned account info instead of list data (HTTP {status}, status: {uiStatus}) at {endpoint}.");
+                }
+
+                // Some Xtream panels serialize indexed lists as {"0": {...}, "1": {...}}
+                var mapped = new JArray();
+                foreach (var prop in obj.Properties())
+                {
+                    if (prop.Value is JObject item) mapped.Add(item);
+                }
+                return mapped;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var snippet = RedactSnippet(text, source);
+            throw new InvalidOperationException(
+                $"Invalid JSON from Xtream server (HTTP {status}, {contentType}) at {endpoint}: {snippet}");
+        }
+
+        throw new InvalidOperationException(
+            $"Unexpected JSON format from Xtream server (HTTP {status}, {contentType}) at {endpoint}: {RedactSnippet(text, source)}");
+    }
+
+    private async Task<(int Status, string ContentType, string Body)> FetchBodyAsync(
+        IptvSourceConfig source,
+        string url,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         using var client = _httpClientFactory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(45);
-        var text = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(text) ? [] : JArray.Parse(text);
+        client.Timeout = timeout;
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        var ua = string.IsNullOrWhiteSpace(source.UserAgent) ? "JellyLive/2.0" : source.UserAgent.Trim();
+        req.Headers.TryAddWithoutValidation("User-Agent", ua);
+        req.Headers.TryAddWithoutValidation("Accept", "application/json, */*");
+
+        using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+        var status = (int)resp.StatusCode;
+        var contentType = resp.Content.Headers.ContentType?.MediaType ?? "unknown";
+        var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var text = raw.TrimStart('\uFEFF').Trim();
+        var endpoint = SafeEndpointLabel(url);
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            var snippet = string.IsNullOrEmpty(text) ? "(empty body)" : RedactSnippet(text, source);
+            throw new InvalidOperationException(
+                $"Xtream server returned HTTP {status} ({contentType}) at {endpoint}: {snippet}");
+        }
+
+        if (string.IsNullOrEmpty(text))
+        {
+            throw new InvalidOperationException(
+                $"Xtream server returned an empty response (HTTP {status}, {contentType}) at {endpoint}. Check the server URL, port, and provider compatibility.");
+        }
+
+        return (status, contentType, text);
+    }
+
+    public static string SafeEndpointLabel(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "player_api.php";
+        var q = uri.Query;
+        var actionIdx = q.IndexOf("action=", StringComparison.OrdinalIgnoreCase);
+        if (actionIdx >= 0)
+        {
+            var end = q.IndexOf('&', actionIdx);
+            var actionPart = end >= 0 ? q[actionIdx..end] : q[actionIdx..];
+            return $"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}?{actionPart}";
+        }
+        return $"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}";
+    }
+
+    public static string RedactSnippet(string raw, IptvSourceConfig source, int maxLen = 120)
+    {
+        var s = (raw ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (!string.IsNullOrEmpty(source.Password)) s = s.Replace(source.Password, "***", StringComparison.Ordinal);
+        if (!string.IsNullOrEmpty(source.Username)) s = s.Replace(source.Username, "***", StringComparison.Ordinal);
+        return s.Length <= maxLen ? s : s[..maxLen] + "...";
     }
 
     private static string? EmptyToNull(string? raw) =>

@@ -191,6 +191,7 @@ public sealed class SourcesController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     public async Task<IActionResult> TestSource([FromBody] IptvSourceConfig config, CancellationToken cancellationToken)
     {
+        config.Url = XtreamClient.NormalizeBaseUrl(config.Url);
         var result = await _catalog.TestSourceAsync(config, cancellationToken).ConfigureAwait(false);
         return Ok(result);
     }
@@ -214,7 +215,7 @@ public sealed class SourcesController : ControllerBase
         var id = string.IsNullOrWhiteSpace(input.Id) ? Guid.NewGuid().ToString("N")[..12] : input.Id.Trim();
         input.Id = id;
         input.Name = input.Name.Trim();
-        input.Url = input.Url.Trim();
+        input.Url = XtreamClient.NormalizeBaseUrl(input.Url);
         input.Username = (input.Username ?? string.Empty).Trim();
         input.Password = input.Password ?? string.Empty;
         input.MacAddress = (input.MacAddress ?? string.Empty).Trim();

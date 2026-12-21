@@ -269,6 +269,23 @@ public sealed class StalkerClientTests
         Assert.Contains("status=non-json", errHtml);
     }
 
+    [Fact]
+    public void ParseStalkerJson_HandlesBomEmptyAndRejectsHtml()
+    {
+        var bom = StalkerClient.ParseStalkerJson("\uFEFF{\"js\":{\"token\":\"abc\"}}", 200, "http://portal.example/c/portal.php");
+        Assert.Equal("abc", bom["js"]?["token"]?.ToString());
+
+        var empty = StalkerClient.ParseStalkerJson("   ", 200, "http://portal.example/c/portal.php");
+        Assert.Empty(empty.Properties());
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            StalkerClient.ParseStalkerJson("<html>Blocked</html>", 200, "http://portal.example/c/portal.php"));
+        Assert.Contains("Non-JSON", ex.Message);
+        Assert.Contains("HTTP 200", ex.Message);
+
+        Assert.Equal("http://portal.example/c/portal.php", StalkerClient.NormalizePortalUrl("http://portal.example/c\\"));
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK)
         {

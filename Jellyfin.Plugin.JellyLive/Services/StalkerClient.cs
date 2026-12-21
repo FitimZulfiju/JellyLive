@@ -317,7 +317,7 @@ public sealed class StalkerClient
 
     public static string NormalizePortalUrl(string raw)
     {
-        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/');
+        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/', '\\');
         if (string.IsNullOrEmpty(trimmed)) return string.Empty;
         if (trimmed.EndsWith("/portal.php", StringComparison.OrdinalIgnoreCase)
             || trimmed.EndsWith("/server/load.php", StringComparison.OrdinalIgnoreCase))
@@ -330,7 +330,7 @@ public sealed class StalkerClient
 
     public static IReadOnlyList<string> BuildEndpointCandidates(string raw)
     {
-        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/');
+        var trimmed = (raw ?? string.Empty).Trim().TrimEnd('/', '\\');
         if (string.IsNullOrEmpty(trimmed)) return [];
         if (trimmed.EndsWith("/portal.php", StringComparison.OrdinalIgnoreCase)
             || trimmed.EndsWith("/server/load.php", StringComparison.OrdinalIgnoreCase))
@@ -341,7 +341,7 @@ public sealed class StalkerClient
         var root = trimmed;
         if (root.EndsWith("/c", StringComparison.OrdinalIgnoreCase))
         {
-            var baseHost = root[..^2].TrimEnd('/');
+            var baseHost = root[..^2].TrimEnd('/', '\\');
             return
             [
                 $"{root}/portal.php",
@@ -408,14 +408,14 @@ public sealed class StalkerClient
                     continue;
                 }
 
-                var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(text) || !text.TrimStart().StartsWith('{'))
+                var text = (await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)).TrimStart('\uFEFF').Trim();
+                if (string.IsNullOrWhiteSpace(text) || !text.StartsWith('{'))
                 {
                     lastErr = new InvalidOperationException($"Non-JSON handshake response from {SafeEndpoint(endpoint)}");
                     continue;
                 }
 
-                var json = JObject.Parse(text);
+                var json = ParseStalkerJson(text, (int)resp.StatusCode, SafeEndpoint(endpoint));
                 var token = json["js"]?["token"]?.ToString()?.Trim() ?? string.Empty;
                 if (!string.IsNullOrEmpty(token))
                 {
@@ -460,13 +460,34 @@ public sealed class StalkerClient
                 using var retryResp = await client.SendAsync(retryReq, cancellationToken).ConfigureAwait(false);
                 retryResp.EnsureSuccessStatusCode();
                 var retryText = await retryResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                return string.IsNullOrWhiteSpace(retryText) ? new JObject() : JObject.Parse(retryText);
+                return ParseStalkerJson(retryText, (int)retryResp.StatusCode, SafeEndpoint(endpoint));
             }
         }
 
         resp.EnsureSuccessStatusCode();
         var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text);
+        return ParseStalkerJson(text, (int)resp.StatusCode, SafeEndpoint(endpoint));
+    }
+
+    public static JObject ParseStalkerJson(string? raw, int status, string safeEndpoint)
+    {
+        var text = (raw ?? string.Empty).TrimStart('\uFEFF').Trim();
+        if (string.IsNullOrEmpty(text)) return new JObject();
+        if (!text.StartsWith('{'))
+        {
+            throw new InvalidOperationException(
+                $"Non-JSON response from Stalker portal (HTTP {status}) at {safeEndpoint}");
+        }
+
+        try
+        {
+            return JObject.Parse(text);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                $"Invalid JSON from Stalker portal (HTTP {status}, {ex.GetType().Name}) at {safeEndpoint}");
+        }
     }
 
     public static string BuildProfileQuery(IptvSourceConfig source)

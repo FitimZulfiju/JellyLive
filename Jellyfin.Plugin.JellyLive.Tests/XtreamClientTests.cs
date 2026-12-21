@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class XtreamClientTests
 {
@@ -94,6 +94,83 @@ public sealed class XtreamClientTests
         var epg = await client.GetShortEpgAsync(Source, "10");
         Assert.Single(epg);
         Assert.Equal("Live Match", epg[0].Title);
+    }
+
+    [Theory]
+    [InlineData("https://host:8443", "https://host:8443")]
+    [InlineData("https://host:8443/", "https://host:8443")]
+    [InlineData("https://host:8443\\", "https://host:8443")]
+    [InlineData("  https://host:8443/\\  ", "https://host:8443")]
+    public void NormalizeBaseUrl_HandlesHttpsCustomPortAndTrailingSlashes(string input, string expected)
+    {
+        Assert.Equal(expected, XtreamClient.NormalizeBaseUrl(input));
+        var cfg = new IptvSourceConfig { Id = "p", Type = IptvSourceType.Xtream, Url = input, Username = "u", Password = "p" };
+        Assert.StartsWith($"{expected}/player_api.php?", XtreamClient.BuildApiUrl(cfg, "get_live_categories"));
+        Assert.Equal($"{expected}/live/u/p/12.m3u8", XtreamClient.BuildLiveStreamUrl(cfg, "12"));
+    }
+
+    [Fact]
+    public async Task SyncEndpoints_SendHeadersAndHandleBomAndObjectMaps()
+    {
+        string? seenUa = null;
+        string? seenAccept = null;
+        var cfg = new IptvSourceConfig
+        {
+            Id = "bom",
+            Type = IptvSourceType.Xtream,
+            Url = "https://host:8443\\",
+            Username = "alice",
+            Password = "secret",
+            UserAgent = "CustomAgent/1.0"
+        };
+
+        var client = new XtreamClient(new StubHttpClientFactory(req =>
+        {
+            seenUa = req.Headers.UserAgent.ToString();
+            seenAccept = req.Headers.Accept.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("\uFEFF{\"0\":{\"category_id\":\"5\",\"category_name\":\"News\"}}", Encoding.UTF8, "application/json")
+            };
+        }));
+
+        var cats = await client.GetCategoriesAsync(cfg, "live");
+        Assert.Single(cats);
+        Assert.Equal("News", cats[0].Name);
+        Assert.Equal("CustomAgent/1.0", seenUa);
+        Assert.Contains("application/json", seenAccept);
+    }
+
+    [Fact]
+    public async Task NonJsonAndEmptyResponses_ThrowReadableRedactedErrors()
+    {
+        var htmlClient = new XtreamClient(new StubHttpClientFactory(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("<html><body>Blocked for alice / secret</body></html>", Encoding.UTF8, "text/html")
+            }));
+
+        var htmlEx = await Assert.ThrowsAsync<InvalidOperationException>(() => htmlClient.GetCategoriesAsync(Source, "live"));
+        Assert.Contains("HTTP 200", htmlEx.Message);
+        Assert.Contains("text/html", htmlEx.Message);
+        Assert.Contains("get_live_categories", htmlEx.Message);
+        Assert.DoesNotContain("alice", htmlEx.Message);
+        Assert.DoesNotContain("secret", htmlEx.Message);
+
+        var emptyClient = new XtreamClient(new StubHttpClientFactory(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("", Encoding.UTF8, "application/json")
+            }));
+
+        var emptyEx = await Assert.ThrowsAsync<InvalidOperationException>(() => emptyClient.GetCategoriesAsync(Source, "live"));
+        Assert.Contains("empty response", emptyEx.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("HTTP 200", emptyEx.Message);
+
+        var testEmpty = await emptyClient.TestAccountAsync(Source);
+        Assert.False(testEmpty.Ok);
+        Assert.Contains("empty response", testEmpty.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("secret", testEmpty.Message);
     }
 
     private static HttpResponseMessage JsonResponse(string json) =>
