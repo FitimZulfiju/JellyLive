@@ -7,16 +7,19 @@ public sealed class SourcesController : ControllerBase
     private readonly SourceCatalogService _catalog;
     private readonly UserStateService? _userState;
     private readonly IConfigurationManager? _configurationManager;
+    private readonly MediaBrowser.Controller.Library.IUserManager? _userManager;
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public SourcesController(
         SourceCatalogService catalog,
         UserStateService userState,
-        IConfigurationManager configurationManager)
+        IConfigurationManager configurationManager,
+        MediaBrowser.Controller.Library.IUserManager userManager)
     {
         _catalog = catalog;
         _userState = userState;
         _configurationManager = configurationManager;
+        _userManager = userManager;
     }
 
     public SourcesController(SourceCatalogService catalog)
@@ -24,11 +27,176 @@ public sealed class SourcesController : ControllerBase
         _catalog = catalog;
     }
 
+    private string? CurrentUserId()
+        => User?.FindFirst("Jellyfin-UserId")?.Value
+            ?? User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+    private bool IsCurrentUserAdmin()
+        => User?.IsInRole("Administrator") == true
+            || string.Equals(User?.FindFirst("Jellyfin-Role")?.Value, "Administrator", StringComparison.OrdinalIgnoreCase);
+
+    private bool HasNativeLiveTvAccess(string? userId)
+    {
+        if (_userManager is null || string.IsNullOrWhiteSpace(userId) || !Guid.TryParse(userId, out var guid))
+        {
+            return false;
+        }
+
+        try
+        {
+            var user = _userManager.GetUserById(guid);
+            return user is not null && user.Permissions.Any(p =>
+                p.Kind == Jellyfin.Database.Implementations.Enums.PermissionKind.EnableLiveTvAccess
+                && p.Value);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     [HttpGet]
     [Authorize]
     public IActionResult ListSources()
     {
-        return Ok(new { sources = _catalog.GetPublicSources() });
+        var uid = CurrentUserId();
+        var isAdmin = IsCurrentUserAdmin();
+        var inherit = Plugin.Instance?.Configuration.InheritNativeLiveTvAccessForUnassignedUsers ?? false;
+        var hasNative = inherit && !isAdmin && HasNativeLiveTvAccess(uid);
+        return Ok(new { sources = _catalog.GetPublicSourcesForUser(uid, isAdmin, hasNative, inherit) });
+    }
+
+    [HttpGet("views")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult ListAllViews([FromQuery] string? sourceId = null)
+    {
+        var plugin = Plugin.Instance;
+        var views = (plugin?.Configuration.SourceViews ?? [])
+            .Where(v => v is not null && (string.IsNullOrWhiteSpace(sourceId) || string.Equals(v.SourceId, sourceId, StringComparison.OrdinalIgnoreCase)))
+            .Select(v => new SourceViewDto(
+                Id: v.Id,
+                SourceId: v.SourceId,
+                Name: v.Name,
+                Enabled: v.Enabled,
+                AssignedUserIds: v.AssignedUserIds ?? [],
+                DisabledCategoryCount: v.DisabledCategoryIds?.Count ?? 0,
+                DisabledItemCount: v.DisabledItemIds?.Count ?? 0,
+                DisabledLiveCount: (v.DisabledCategoryIds?.Count(id => id.StartsWith("live:", StringComparison.OrdinalIgnoreCase)) ?? 0)
+                    + (v.DisabledItemIds?.Count(id => id.StartsWith("live:", StringComparison.OrdinalIgnoreCase)) ?? 0),
+                DisabledVodCount: (v.DisabledCategoryIds?.Count(id => id.StartsWith("vod:", StringComparison.OrdinalIgnoreCase)) ?? 0)
+                    + (v.DisabledItemIds?.Count(id => id.StartsWith("vod:", StringComparison.OrdinalIgnoreCase)) ?? 0),
+                DisabledSeriesCount: (v.DisabledCategoryIds?.Count(id => id.StartsWith("series:", StringComparison.OrdinalIgnoreCase)) ?? 0)
+                    + (v.DisabledItemIds?.Count(id => id.StartsWith("series:", StringComparison.OrdinalIgnoreCase)) ?? 0)))
+            .ToList();
+        return Ok(new { views });
+    }
+
+    [HttpPost("{sourceId}/views")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult CreateSourceView(string sourceId, [FromBody] SaveSourceViewRequest? request)
+    {
+        var plugin = Plugin.Instance;
+        if (plugin is null) return StatusCode(503, new { error = "Plugin instance not initialized." });
+
+        var baseSrc = plugin.Configuration.Sources?.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+        if (baseSrc is null) return NotFound(new { error = $"Source '{sourceId}' not found." });
+
+        var views = plugin.Configuration.SourceViews ?? [];
+        var copyFrom = !string.IsNullOrWhiteSpace(request?.CopyFromViewId)
+            ? views.FirstOrDefault(v => string.Equals(v.Id, request.CopyFromViewId, StringComparison.OrdinalIgnoreCase))
+            : null;
+        var view = new SourceViewConfig
+        {
+            Id = Guid.NewGuid().ToString("N")[..12],
+            SourceId = baseSrc.Id,
+            Name = string.IsNullOrWhiteSpace(request?.Name) ? $"{baseSrc.Name} View" : request.Name.Trim(),
+            Enabled = request?.Enabled ?? true,
+            AssignedUserIds = (request?.AssignedUserIds ?? []).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            DisabledCategoryIds = request?.DisabledCategoryIds is not null
+                ? request.DisabledCategoryIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : (copyFrom?.DisabledCategoryIds ?? baseSrc.DisabledCategoryIds ?? []).ToList(),
+            DisabledItemIds = request?.DisabledItemIds is not null
+                ? request.DisabledItemIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : (copyFrom?.DisabledItemIds ?? baseSrc.DisabledItemIds ?? []).ToList()
+        };
+
+        views.Add(view);
+        plugin.Configuration.SourceViews = views;
+        plugin.SaveConfiguration();
+        return Ok(new { ok = true, view, views = _catalog.GetViewsForSource(baseSrc.Id) });
+    }
+
+    [HttpPut("views/{viewId}")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult UpdateSourceView(string viewId, [FromBody] SaveSourceViewRequest? request)
+    {
+        var plugin = Plugin.Instance;
+        if (plugin is null) return StatusCode(503, new { error = "Plugin instance not initialized." });
+
+        var views = plugin.Configuration.SourceViews ?? [];
+        var view = views.FirstOrDefault(v => string.Equals(v.Id, viewId, StringComparison.OrdinalIgnoreCase));
+        if (view is null) return NotFound(new { error = $"View '{viewId}' not found." });
+
+        if (!string.IsNullOrWhiteSpace(request?.Name)) view.Name = request.Name.Trim();
+        if (request?.Enabled.HasValue == true) view.Enabled = request.Enabled.Value;
+        if (request?.AssignedUserIds is not null)
+        {
+            view.AssignedUserIds = request.AssignedUserIds.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        if (request?.DisabledCategoryIds is not null)
+        {
+            view.DisabledCategoryIds = request.DisabledCategoryIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        if (request?.DisabledItemIds is not null)
+        {
+            view.DisabledItemIds = request.DisabledItemIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        plugin.Configuration.SourceViews = views;
+        plugin.SaveConfiguration();
+        return Ok(new { ok = true, view, views = _catalog.GetViewsForSource(view.SourceId) });
+    }
+
+    [HttpDelete("views/{viewId}")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult DeleteSourceView(string viewId)
+    {
+        var plugin = Plugin.Instance;
+        if (plugin is null) return StatusCode(503, new { error = "Plugin instance not initialized." });
+
+        var views = plugin.Configuration.SourceViews ?? [];
+        var removed = views.RemoveAll(v => string.Equals(v.Id, viewId, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return NotFound(new { error = $"View '{viewId}' not found." });
+
+        plugin.Configuration.SourceViews = views;
+        plugin.SaveConfiguration();
+        _userState?.RemoveActiveSourceReferences(viewId);
+        return Ok(new { ok = true });
+    }
+
+    [HttpGet("{sourceId}/raw-items")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<IActionResult> GetRawItemsForCategory(
+        string sourceId,
+        [FromQuery] string kind = "live",
+        [FromQuery] string categoryId = "",
+        CancellationToken cancellationToken = default)
+    {
+        return await WrapAsync(async () =>
+        {
+            var items = await _catalog.GetRawItemsForCategoryAsync(sourceId, kind, categoryId, cancellationToken).ConfigureAwait(false);
+            return new { count = items.Count, items };
+        }).ConfigureAwait(false);
+    }
+
+    public sealed class SaveSourceViewRequest
+    {
+        public string? Name { get; set; }
+        public bool? Enabled { get; set; }
+        public string? CopyFromViewId { get; set; }
+        public List<string>? AssignedUserIds { get; set; }
+        public List<string>? DisabledCategoryIds { get; set; }
+        public List<string>? DisabledItemIds { get; set; }
     }
 
     [HttpGet("{sourceId}/config")]
@@ -73,8 +241,9 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetLiveCategories(string sourceId, CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken, uid).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -86,9 +255,10 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
         {
-            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
+            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
             var safeChannels = channels.Select(c => c with { StreamUrl = string.Empty }).ToList();
             return new { count = safeChannels.Count, channels = safeChannels };
         }).ConfigureAwait(false);
@@ -98,8 +268,9 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetVodCategories(string sourceId, CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken, uid).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -112,15 +283,16 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int? page,
         CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken, uid).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
+            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
@@ -130,8 +302,9 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetSeriesCategories(string sourceId, CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken, uid).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -144,15 +317,16 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int? page,
         CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken, uid).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken).ConfigureAwait(false);
+            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
@@ -162,9 +336,10 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetSeriesInfo(string sourceId, string seriesId, CancellationToken cancellationToken)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
         {
-            var info = await _catalog.GetSeriesInfoAsync(sourceId, seriesId, cancellationToken).ConfigureAwait(false);
+            var info = await _catalog.GetSeriesInfoAsync(sourceId, seriesId, cancellationToken, uid).ConfigureAwait(false);
             return info ?? throw new KeyNotFoundException($"Series '{seriesId}' not found.");
         }).ConfigureAwait(false);
     }
@@ -177,9 +352,10 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int limit = 12,
         CancellationToken cancellationToken = default)
     {
+        var uid = CurrentUserId();
         return await WrapAsync(async () =>
         {
-            var entries = await _catalog.GetShortEpgAsync(sourceId, streamId, limit, cancellationToken).ConfigureAwait(false);
+            var entries = await _catalog.GetShortEpgAsync(sourceId, streamId, limit, cancellationToken, uid).ConfigureAwait(false);
             return new { count = entries.Count, entries };
         }).ConfigureAwait(false);
     }
@@ -276,7 +452,7 @@ public sealed class SourcesController : ControllerBase
     public IActionResult StopSync(string sourceId)
         => Ok(new { ok = _catalog.CancelSync(sourceId) });
 
-    public sealed record CategoryFiltersBody(List<string> DisabledCategoryIds);
+    public sealed record CategoryFiltersBody(List<string>? DisabledCategoryIds, List<string>? DisabledItemIds = null);
 
     [HttpGet("{sourceId}/raw-categories")]
     [Authorize(Policy = "RequiresElevation")]
@@ -287,15 +463,20 @@ public sealed class SourcesController : ControllerBase
     {
         return await WrapAsync(async () =>
         {
+            var view = _catalog.GetViewById(sourceId);
+            var baseId = view?.SourceId ?? sourceId;
             var src = (Plugin.Instance?.Configuration.Sources ?? [])
-                .FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(s => string.Equals(s.Id, baseId, StringComparison.OrdinalIgnoreCase))
                 ?? throw new KeyNotFoundException($"Source '{sourceId}' not found.");
-            var categories = await _catalog.GetRawCategoriesAsync(sourceId, kind, cancellationToken).ConfigureAwait(false);
+            var categories = await _catalog.GetRawCategoriesAsync(baseId, kind, cancellationToken).ConfigureAwait(false);
             return new
             {
                 kind,
+                baseSourceId = baseId,
+                isView = view is not null,
                 categories,
-                disabledCategoryIds = src.DisabledCategoryIds ?? []
+                disabledCategoryIds = view?.DisabledCategoryIds ?? src.DisabledCategoryIds ?? [],
+                disabledItemIds = view?.DisabledItemIds ?? src.DisabledItemIds ?? []
             };
         }).ConfigureAwait(false);
     }
@@ -310,6 +491,27 @@ public sealed class SourcesController : ControllerBase
             return StatusCode(503, new { error = "Plugin instance not initialized." });
         }
 
+        var view = (plugin.Configuration.SourceViews ?? [])
+            .FirstOrDefault(v => string.Equals(v.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+        if (view is not null)
+        {
+            view.DisabledCategoryIds = (body.DisabledCategoryIds ?? [])
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (body.DisabledItemIds is not null)
+            {
+                view.DisabledItemIds = body.DisabledItemIds
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            plugin.SaveConfiguration();
+            return Ok(new { ok = true, disabledCount = view.DisabledCategoryIds.Count, disabledItemCount = view.DisabledItemIds.Count });
+        }
+
         var list = plugin.Configuration.Sources ?? [];
         var src = list.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
         if (src is null)
@@ -322,11 +524,19 @@ public sealed class SourcesController : ControllerBase
             .Select(s => s.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        if (body.DisabledItemIds is not null)
+        {
+            src.DisabledItemIds = body.DisabledItemIds
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
         plugin.Configuration.Sources = list;
         plugin.SaveConfiguration();
         _catalog.InvalidateSource(sourceId);
 
-        return Ok(new { ok = true, disabledCount = src.DisabledCategoryIds.Count });
+        return Ok(new { ok = true, disabledCount = src.DisabledCategoryIds.Count, disabledItemCount = src.DisabledItemIds.Count });
     }
 
     [HttpDelete("{sourceId}")]
@@ -344,6 +554,19 @@ public sealed class SourcesController : ControllerBase
         if (removed == 0)
         {
             return NotFound(new { error = $"Source '{sourceId}' not found." });
+        }
+
+        // Cascade-delete any views referencing this base source
+        var views = plugin.Configuration.SourceViews ?? [];
+        var removedViews = views.Where(v => string.Equals(v.SourceId, sourceId, StringComparison.OrdinalIgnoreCase)).Select(v => v.Id).ToList();
+        if (removedViews.Count > 0)
+        {
+            views.RemoveAll(v => string.Equals(v.SourceId, sourceId, StringComparison.OrdinalIgnoreCase));
+            plugin.Configuration.SourceViews = views;
+            foreach (var vid in removedViews)
+            {
+                _userState?.RemoveActiveSourceReferences(vid);
+            }
         }
 
         plugin.Configuration.Sources = list;

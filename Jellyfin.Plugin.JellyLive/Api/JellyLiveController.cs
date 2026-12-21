@@ -38,6 +38,7 @@ public sealed class JellyLiveController : ControllerBase
 
         return Ok(new
         {
+            version = typeof(JellyLiveController).Assembly.GetName().Version?.ToString() ?? "0.0.0.0",
             enabled = cfg?.Enabled ?? true,
             replaceDefaultLiveTvView = cfg?.ReplaceDefaultLiveTvView ?? true,
             defaultTab = cfg?.DefaultTab ?? "live",

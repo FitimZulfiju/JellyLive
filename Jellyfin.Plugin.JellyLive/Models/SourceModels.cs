@@ -107,9 +107,28 @@ public sealed class IptvSourceConfig
     public List<string> DisabledCategoryIds { get; set; } = [];
 
     /// <summary>
+    /// Individual channel/VOD/series IDs explicitly disabled (e.g. "live:104", "vod:22").
+    /// </summary>
+    public List<string> DisabledItemIds { get; set; } = [];
+
+    /// <summary>
     /// In-memory catalog cache duration in minutes.
     /// </summary>
     public int CacheMinutes { get; set; } = 30;
+}
+
+/// <summary>
+/// A lightweight named view/profile referencing a base IptvSourceConfig (same credentials &amp; cache, zero duplicate sync).
+/// </summary>
+public sealed class SourceViewConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string SourceId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
+    public List<string> AssignedUserIds { get; set; } = [];
+    public List<string> DisabledCategoryIds { get; set; } = [];
+    public List<string> DisabledItemIds { get; set; } = [];
 }
 
 public sealed record IptvSourcePublicDto(
@@ -125,7 +144,22 @@ public sealed record IptvSourcePublicDto(
     int DisabledCategoryCount = 0,
     int DisabledLiveCount = 0,
     int DisabledVodCount = 0,
-    int DisabledSeriesCount = 0);
+    int DisabledSeriesCount = 0,
+    string BaseSourceId = "",
+    bool IsView = false,
+    int DisabledItemCount = 0);
+
+public sealed record SourceViewDto(
+    string Id,
+    string SourceId,
+    string Name,
+    bool Enabled,
+    IReadOnlyList<string> AssignedUserIds,
+    int DisabledCategoryCount,
+    int DisabledItemCount,
+    int DisabledLiveCount,
+    int DisabledVodCount,
+    int DisabledSeriesCount);
 
 public sealed record SourceCategoryDto(
     string Id,

@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Configuration;
+namespace Jellyfin.Plugin.JellyLive.Configuration;
 
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
@@ -80,4 +80,18 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// Jellyfin's native Live TV and VOD libraries without creating .strm files.
     /// </summary>
     public List<IptvSourceConfig> Sources { get; set; } = [];
+
+    /// <summary>
+    /// Lightweight per-user source views referencing a base entry in Sources.
+    /// Shares the base source's credentials and catalog cache while applying per-user category and channel filters.
+    /// </summary>
+    public List<SourceViewConfig> SourceViews { get; set; } = [];
+
+    /// <summary>
+    /// Optional compatibility mode for per-user Views.
+    /// When false (default, strictest): once any View exists, non-admins see only Views explicitly assigned to them.
+    /// When true: non-admins with Jellyfin's native "Allow Live TV access" permission also see base plugin sources
+    /// if they have no View assigned, while users without it see only explicitly assigned Views.
+    /// </summary>
+    public bool InheritNativeLiveTvAccessForUnassignedUsers { get; set; } = false;
 }

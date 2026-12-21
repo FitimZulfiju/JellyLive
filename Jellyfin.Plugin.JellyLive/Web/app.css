@@ -1910,10 +1910,17 @@ html.jellylive-active .toastContainer {
   z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   margin: 4px -18px 0;
   padding: 12px 18px max(14px, env(safe-area-inset-bottom, 14px));
+}
+
+.lf-settings-version {
+  font-size: 0.72rem;
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   background: var(--lf-surface);
   border-top: 1px solid var(--lf-border);
 }

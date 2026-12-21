@@ -149,6 +149,7 @@
     manualOpen: false,
     bootMetaLoaded: false,
     bootMetaLoading: false,
+    version: "",
     loading: false,
     activeTab: TAB_LIVE,
     categories: [],
@@ -422,14 +423,16 @@
   function recentsKey() {
     const api = getApi();
     const uid = api?.getCurrentUserId?.() || "anon";
-    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    const key = resolveStorageSourceKey(state.activeSourceId);
+    const src = key ? `:${key}` : "";
     return `jellylive:recents:${uid}${src}`;
   }
 
   function vodRecentsKey() {
     const api = getApi();
     const uid = api?.getCurrentUserId?.() || "anon";
-    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    const key = resolveStorageSourceKey(state.activeSourceId);
+    const src = key ? `:${key}` : "";
     return `jellylive:vod-recents:${uid}${src}`;
   }
 
@@ -494,7 +497,8 @@
   function vodFavsKey() {
     const api = getApi();
     const uid = api?.getCurrentUserId?.() || "anon";
-    const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
+    const key = resolveStorageSourceKey(state.activeSourceId);
+    const src = key ? `:${key}` : "";
     return `jellylive:vod-favs:${uid}${src}`;
   }
 
@@ -576,10 +580,18 @@
     applyLiveViewMode(resolved);
   }
 
+  function resolveStorageSourceKey(sourceId) {
+    const id = sourceId || state.activeSourceId;
+    if (!id || id === "__JELLYFIN__") return "";
+    const match = state.sources.find((s) => String(s.id ?? s.Id) === String(id));
+    return String(match?.baseSourceId ?? match?.BaseSourceId ?? id);
+  }
+
   function liveFavsKey(sourceId) {
     const api = getApi();
     const uid = api?.getCurrentUserId?.() || "anon";
-    return `jellylive:live-favs:${uid}:${sourceId || state.activeSourceId}`;
+    const key = resolveStorageSourceKey(sourceId) || sourceId || state.activeSourceId;
+    return `jellylive:live-favs:${uid}:${key}`;
   }
 
   function getLiveFavSet(sourceId) {
@@ -864,6 +876,8 @@
 
   function openSettingsModal() {
     if (!settingsModalEl) return;
+    const verEl = settingsModalEl.querySelector("#lf-set-version");
+    if (verEl) verEl.textContent = state.version ? `JellyLive v${state.version}` : "";
     syncThemeFromJellyfin(state.theme);
     selectSettingsThemeSwatch(state.theme || "inherit");
     settingsModalEl.querySelector("#lf-set-default-tab").value = state.defaultTab || TAB_LIVE;
@@ -2319,32 +2333,43 @@
   }
 
   async function loadVodLibraries() {
+    const mode = (state.vodLibraryMode || "iptv_only").toLowerCase();
+    const directLibs = [];
     if (isDirectSourceActive()) {
       const src = state.sources.find((s) => (s.id ?? s.Id) === state.activeSourceId);
-      const libs = [];
       if (src?.supportsVod ?? src?.SupportsVod) {
-        libs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod" });
+        directLibs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod" });
       }
       if (src?.supportsSeries ?? src?.SupportsSeries) {
-        libs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series" });
+        directLibs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series" });
       }
-      state.vodLibraries = libs;
-      if (!libs.some((l) => l.Id === state.vodLibraryId)) {
-        state.vodLibraryId = libs.length ? libs[0].Id : null;
+      if (mode === "iptv_only") {
+        state.vodLibraries = directLibs;
+        if (!directLibs.some((l) => l.Id === state.vodLibraryId)) {
+          state.vodLibraryId = directLibs.length ? directLibs[0].Id : null;
+        }
+        renderVodToolbar();
+        return;
       }
-      renderVodToolbar();
-      return;
     }
-    if (state.vodLibraries.length) return;
+    if (state.vodLibraries.length && !isDirectSourceActive()) return;
     const api = getApi();
     const userId = api?.getCurrentUserId?.();
-    if (!api || !userId) return;
+    if (!api || !userId) {
+      if (directLibs.length) {
+        state.vodLibraries = directLibs;
+        if (!directLibs.some((l) => l.Id === state.vodLibraryId)) {
+          state.vodLibraryId = directLibs[0].Id;
+        }
+        renderVodToolbar();
+      }
+      return;
+    }
 
     const views = await apiJson(`Users/${encodeURIComponent(userId)}/Views`);
     let libs = (views?.Items || []).filter((v) =>
       ["movies", "tvshows"].includes((v.CollectionType || "").toLowerCase())
     );
-    const mode = (state.vodLibraryMode || "iptv_only").toLowerCase();
     if (mode === "iptv_only") {
       libs = libs.filter((v) => /iptv|vod/i.test(v.Name || ""));
     } else if (mode === "custom") {
@@ -2375,12 +2400,13 @@
         }
       })
     );
-    state.vodLibraries = libs;
-    if (!libs.some((l) => l.Id === state.vodLibraryId)) {
-      state.vodLibraryId = libs.length ? libs[0].Id : null;
+    const combined = directLibs.length ? [...directLibs, ...libs] : libs;
+    state.vodLibraries = combined;
+    if (!combined.some((l) => l.Id === state.vodLibraryId)) {
+      state.vodLibraryId = combined.length ? combined[0].Id : null;
     }
     renderVodToolbar();
-    if (!libs.length) {
+    if (!combined.length) {
       const grid = rootEl?.querySelector("#lf-vod-grid");
       if (grid) {
         grid.innerHTML = `<div class="lf-empty">No matching VOD libraries found. Configure <strong>VOD Tab Libraries</strong> in Dashboard → Plugins → JellyLive (or include all Jellyfin libraries).</div>`;
@@ -2511,7 +2537,7 @@
       return;
     }
 
-    if (isDirectSourceActive()) {
+    if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
       const vodSeq = ++state.vodReqSeq;
       const isSeries = state.vodLibraryId === "__DIRECT_SERIES__";
       const label = isSeries ? "Series" : "Movies";
@@ -3696,8 +3722,11 @@
             </div>
           </div>
           <div class="lf-settings-footer">
-            <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
-            <button type="submit" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
+            <span id="lf-set-version" class="lf-settings-version"></span>
+            <span style="display:inline-flex;gap:8px;">
+              <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
+              <button type="submit" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
+            </span>
           </div>
         </form>
       </div>
@@ -5027,11 +5056,12 @@
         apiJson("JellyLive/bootstrap").catch(() => null),
         apiJson(
           `LiveTv/Channels?UserId=${encodeURIComponent(userId)}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&Fields=ChannelInfo,Tags&SortBy=SortName`
-        ),
+        ).catch(() => ({ Items: [] })),
       ]);
 
       if (boot) {
         state.bootMetaLoaded = true;
+        if (boot.version) state.version = String(boot.version);
         state.enabled = boot.enabled !== false;
         state.replaceDefault = boot.replaceDefaultLiveTvView !== false;
         state.hasFallbackEpg = !!boot.hasFallbackEpg;
@@ -5513,6 +5543,7 @@
       .then((boot) => {
         if (!boot) return;
         state.bootMetaLoaded = true;
+        if (boot.version) state.version = String(boot.version);
         state.enabled = boot.enabled !== false;
         state.replaceDefault = boot.replaceDefaultLiveTvView !== false;
         ensureDrawerEntry();

@@ -458,6 +458,16 @@
               </div>
             </div>
 
+            <div style="margin-top:14px;padding:10px 12px;border-radius:8px;background:rgba(148,163,184,0.08);border:1px solid rgba(148,163,184,0.16);">
+              <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                <label class="emby-checkbox-label">
+                  <input id="JellyLiveInheritNativeAccess" type="checkbox" is="emby-checkbox" />
+                  <span>Inherit Jellyfin native Live TV access for unassigned users</span>
+                </label>
+                <div class="fieldDescription"><strong>Off (default, strictest):</strong> Once any View exists, non-admins see <em>only</em> Views explicitly assigned to them (best for kids profiles). <strong>On:</strong> Non-admins with <em>Allow Live TV access</em> enabled in Dashboard &rarr; Users &rarr; Access also see base plugin sources when they have no View assigned; users without it only see their assigned Views.</div>
+              </div>
+            </div>
+
             <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.18);">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
                 <div style="font-size:0.8rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;">Configured Sources</div>
@@ -529,46 +539,59 @@
       </div>
     </div>
 
-    <div id="JlCatModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
-      <div style="width:min(92vw,1400px);max-width:1400px;height:86vh;height:86dvh;max-height:92dvh;min-height:0;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:12px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.6);">
+    <div id="JlCatModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.72);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
+      <div style="width:85vw;max-width:1500px;height:85vh;height:85dvh;max-height:92dvh;min-height:0;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:12px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.6);">
         <div style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <svg class="lf-cfg-ico" style="width:17px;height:17px;color:#00a4dc;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-            <strong id="JlCatModalTitle" style="font-size:1.05rem;">Category Filters</strong>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <svg class="lf-cfg-ico" style="width:17px;height:17px;color:#00a4dc;flex:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <strong id="JlCatModalTitle" style="font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Category &amp; Channel Filters</strong>
             <span id="JlCatModalCount" class="lf-cfg-badge">0 / 0</span>
           </div>
           <button type="button" id="JlCatModalClose" class="raised emby-button" style="padding:5px 10px;font-size:0.85rem;">
             <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
           </button>
         </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(148,163,184,0.14);">
-          <button type="button" class="lf-cfg-tab is-active" data-jl-cat-kind="live" style="padding:7px 14px;font-size:0.84rem;">
+        <div style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid rgba(148,163,184,0.14);">
+          <button type="button" class="lf-cfg-tab is-active" data-jl-cat-kind="live" style="padding:6px 13px;font-size:0.83rem;">
             <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
             <span>Live TV</span>
           </button>
-          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="vod" style="padding:7px 14px;font-size:0.84rem;">
+          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="vod" style="padding:6px 13px;font-size:0.83rem;">
             <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
             <span>VOD</span>
           </button>
-          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="series" style="padding:7px 14px;font-size:0.84rem;">
+          <button type="button" class="lf-cfg-tab" data-jl-cat-kind="series" style="padding:6px 13px;font-size:0.83rem;">
             <svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             <span>Series</span>
           </button>
-          <input id="JlCatSearch" type="text" placeholder="Search categories..." style="flex:1 1 220px;padding:7px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(0,0,0,0.28);color:inherit;font-size:0.86rem;" />
-        </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 20px;border-bottom:1px solid rgba(148,163,184,0.12);background:rgba(255,255,255,0.02);">
-          <button type="button" id="JlCatSelectAll" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
-            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Enable Shown</span></span>
-          </button>
-          <button type="button" id="JlCatDeselectAll" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
-            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg><span>Disable Shown</span></span>
-          </button>
-          <button type="button" id="JlCatInvert" class="raised emby-button" style="padding:5px 11px;font-size:0.8rem;">
-            <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span>Invert Shown</span></span>
-          </button>
+          <input id="JlCatSearch" type="text" placeholder="Search categories..." style="flex:1 1 200px;padding:6px 12px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(0,0,0,0.28);color:inherit;font-size:0.85rem;" />
           <span id="JlCatStatus" style="font-size:0.82rem;opacity:0.8;margin-left:auto;"></span>
         </div>
-        <div id="JlCatList" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px;align-content:start;"></div>
+        <div id="JlCatSplitBody" style="flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--jl-cat-left-w, 38%) 8px minmax(0,1fr);overflow:hidden;">
+          <div style="display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;">
+            <div style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid rgba(148,163,184,0.12);background:rgba(255,255,255,0.02);">
+              <strong style="font-size:0.78rem;letter-spacing:0.04em;text-transform:uppercase;opacity:0.75;margin-right:auto;">Categories</strong>
+              <button type="button" id="JlCatSelectAll" class="raised emby-button" style="padding:4px 8px;font-size:0.75rem;">Enable Shown</button>
+              <button type="button" id="JlCatDeselectAll" class="raised emby-button" style="padding:4px 8px;font-size:0.75rem;">Disable Shown</button>
+              <button type="button" id="JlCatInvert" class="raised emby-button" style="padding:4px 8px;font-size:0.75rem;">Invert</button>
+            </div>
+            <div id="JlCatList" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+          <div id="JlCatSplitter" role="separator" aria-orientation="vertical" title="Drag to resize (double-click to reset)" style="cursor:col-resize;background:rgba(148,163,184,0.14);display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;transition:background 120ms ease;">
+            <span style="width:2px;height:36px;border-radius:2px;background:rgba(148,163,184,0.45);pointer-events:none;"></span>
+          </div>
+          <div style="display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;">
+            <div style="flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid rgba(148,163,184,0.12);background:rgba(255,255,255,0.02);">
+              <strong id="JlItemPaneTitle" style="font-size:0.78rem;letter-spacing:0.04em;text-transform:uppercase;opacity:0.75;">Channels / Items</strong>
+              <input id="JlItemSearch" type="text" placeholder="Filter items in category..." style="flex:1 1 160px;min-width:120px;padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(0,0,0,0.28);color:inherit;font-size:0.8rem;" />
+              <button type="button" id="JlItemEnableAll" class="raised emby-button" style="padding:4px 8px;font-size:0.75rem;">Enable All</button>
+              <button type="button" id="JlItemDisableAll" class="raised emby-button" style="padding:4px 8px;font-size:0.75rem;">Disable All</button>
+            </div>
+            <div id="JlItemList" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:6px;align-content:start;">
+              <div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;font-size:0.84rem;">Select a category on the left to inspect and toggle individual channels or titles.</div>
+            </div>
+          </div>
+        </div>
         <div style="flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px max(12px,env(safe-area-inset-bottom,12px));border-top:1px solid rgba(148,163,184,0.18);background:#181b22;">
           <button type="button" id="JlCatCancel" class="raised emby-button" style="padding:6px 14px;font-size:0.84rem;">
             <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span></span>
@@ -576,6 +599,38 @@
           <button type="button" id="JlCatSave" class="raised emby-button button-submit" style="padding:6px 16px;font-size:0.84rem;">
             <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Filters</span></span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="JlViewModal" style="display:none;position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
+      <div style="width:min(480px,100%);max-height:90dvh;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:14px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+        <div style="flex:none;display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
+          <strong id="JlViewModalTitle" style="font-size:1.02rem;">New Source View</strong>
+          <button type="button" id="JlViewClose" class="raised emby-button" style="padding:4px 10px;font-size:0.8rem;">Close</button>
+        </div>
+        <div style="flex:1 1 auto;min-height:0;overflow:auto;padding:14px 20px;display:flex;flex-direction:column;gap:12px;">
+          <div style="font-size:0.82rem;color:#94a3b8;">A view shares the original source's credentials and catalog cache (no duplicate sync). Assign specific Jellyfin users to restrict what they see.</div>
+          <div>
+            <label for="JlViewName" style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">View Name</label>
+            <input id="JlViewName" type="text" placeholder="e.g. Kids TV" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:7px;border:1px solid rgba(148,163,184,0.3);background:rgba(0,0,0,0.28);color:inherit;font-size:0.88rem;" />
+          </div>
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <div style="font-size:0.8rem;font-weight:600;">Assigned Jellyfin Users</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="JlViewUsersAll" class="raised emby-button" style="padding:3px 9px;font-size:0.74rem;">Select All</button>
+                <button type="button" id="JlViewUsersClear" class="raised emby-button" style="padding:3px 9px;font-size:0.74rem;">Clear</button>
+              </div>
+            </div>
+            <div id="JlViewUserList" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;"></div>
+          </div>
+          <div style="font-size:0.76rem;color:#94a3b8;line-height:1.4;">Note: Native Jellyfin Live TV access is controlled in <strong>Dashboard &rarr; Users &rarr; Access</strong>. To filter native channels/categories per user, import the tuner into Direct IPTV Sources first.</div>
+          <div id="JlViewMsg" style="font-size:0.82rem;color:#f87171;min-height:16px;"></div>
+        </div>
+        <div style="flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px max(12px,env(safe-area-inset-bottom,12px));border-top:1px solid rgba(148,163,184,0.18);">
+          <button type="button" id="JlViewCancel" class="raised emby-button" style="padding:6px 14px;font-size:0.84rem;">Cancel</button>
+          <button type="button" id="JlViewSave" class="raised emby-button button-submit" style="padding:6px 16px;font-size:0.84rem;">Save View</button>
         </div>
       </div>
     </div>
@@ -791,6 +846,8 @@
             page.querySelector("#JellyLiveFallbackXmltv").value = config.FallbackXmltvUrls || "";
             page.querySelector("#JellyLiveEpgCacheMinutes").value = config.EpgCacheMinutes || 120;
             page.querySelector("#JellyLiveEnableTmdb").checked = Boolean(config.EnableTmdbMetadata);
+            var inhEl = page.querySelector("#JellyLiveInheritNativeAccess");
+            if (inhEl) inhEl.checked = Boolean(config.InheritNativeLiveTvAccessForUnassignedUsers);
             page.querySelector("#JellyLiveTmdbKey").value = config.TmdbApiKey || "";
             page.querySelector("#JellyLiveTmdbRegion").value = config.TmdbRegion || "US";
             Dashboard.hideLoadingMsg();
@@ -813,6 +870,8 @@
             config.FallbackXmltvUrls = page.querySelector("#JellyLiveFallbackXmltv").value || "";
             config.EpgCacheMinutes = parseInt(page.querySelector("#JellyLiveEpgCacheMinutes").value, 10) || 120;
             config.EnableTmdbMetadata = page.querySelector("#JellyLiveEnableTmdb").checked;
+            var inhElSave = page.querySelector("#JellyLiveInheritNativeAccess");
+            if (inhElSave) config.InheritNativeLiveTvAccessForUnassignedUsers = inhElSave.checked;
             config.TmdbApiKey = (page.querySelector("#JellyLiveTmdbKey").value || "").trim();
             config.TmdbRegion = page.querySelector("#JellyLiveTmdbRegion").value || "US";
             ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
@@ -1145,7 +1204,9 @@
           if (!listEl) return;
           try {
             const res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources?_t=" + Date.now()));
+            const viewsRes = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/views?_t=" + Date.now())).catch(function () { return { views: [] }; });
             const sources = (res && res.sources) || [];
+            const allViews = (viewsRes && viewsRes.views) || [];
             const tabBadge = page.querySelector("#JlSrcTabCount");
             if (tabBadge) tabBadge.textContent = String(sources.length);
             if (!sources.length) {
@@ -1192,6 +1253,17 @@
               });
               actions.appendChild(catsBtn);
 
+              const dupBtn = document.createElement("button");
+              dupBtn.type = "button";
+              dupBtn.className = "raised emby-button";
+              dupBtn.style.cssText = "padding:5px 10px;font-size:0.8rem;";
+              dupBtn.title = "Create a lightweight per-user view referencing this source (no duplicate sync)";
+              dupBtn.innerHTML = '<span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Duplicate View</span></span>';
+              dupBtn.addEventListener("click", function () {
+                openViewModal({ mode: "create", sourceId: id, sourceName: s.Name || s.name || "Source" });
+              });
+              actions.appendChild(dupBtn);
+
               const edit = document.createElement("button");
               edit.type = "button";
               edit.className = "raised emby-button";
@@ -1237,7 +1309,12 @@
               del.className = "raised emby-button";
               del.style.cssText = "padding:5px 10px;font-size:0.8rem;";
               del.innerHTML = '<span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Remove</span></span>';
+              const childViews = allViews.filter(function (v) { return String(v.sourceId || v.SourceId || "").toLowerCase() === String(id).toLowerCase(); });
               del.addEventListener("click", async function () {
+                if (childViews.length > 0) {
+                  var ok = window.confirm("This source has " + childViews.length + " per-user view(s). Removing the source will also delete those view(s). Continue?");
+                  if (!ok) return;
+                }
                 await removeSourceWithModal(id, s.Name || s.name || "Source");
               });
               actions.appendChild(edit);
@@ -1245,6 +1322,91 @@
               row.appendChild(left);
               row.appendChild(actions);
               listEl.appendChild(row);
+
+              // Render lightweight per-user views nested under this base source
+              childViews.forEach(function (v) {
+                const vid = v.id || v.Id;
+                const vname = v.name || v.Name || "View";
+                const vUsers = v.assignedUserIds || v.AssignedUserIds || [];
+                const vDisCats = Number(v.disabledCategoryCount ?? v.DisabledCategoryCount ?? 0);
+                const vDisItems = Number(v.disabledItemCount ?? v.DisabledItemCount ?? 0);
+                const vRow = document.createElement("div");
+                vRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px 6px 26px;margin-left:18px;border-left:2px solid rgba(0,164,220,0.45);border-radius:0 8px 8px 0;background:rgba(0,164,220,0.06);";
+
+                const vLeft = document.createElement("div");
+                const vBadge = document.createElement("span");
+                vBadge.className = "lf-cfg-badge";
+                vBadge.textContent = "VIEW";
+                vBadge.style.marginRight = "6px";
+                const vStrong = document.createElement("strong");
+                vStrong.style.fontSize = "0.86rem";
+                vStrong.textContent = vname;
+                const vMeta = document.createElement("span");
+                vMeta.style.cssText = "opacity:0.72;font-size:0.78rem;margin-left:6px;";
+                const metaBits = [vUsers.length + " user(s)"];
+                if (vDisCats > 0) metaBits.push(vDisCats + " cat hidden");
+                if (vDisItems > 0) metaBits.push(vDisItems + " item hidden");
+                vMeta.textContent = "(" + metaBits.join(" · ") + ")";
+                vLeft.appendChild(vBadge);
+                vLeft.appendChild(vStrong);
+                vLeft.appendChild(vMeta);
+
+                const vAct = document.createElement("div");
+                vAct.style.cssText = "display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;";
+
+                const vFilterBtn = document.createElement("button");
+                vFilterBtn.type = "button";
+                vFilterBtn.className = "raised emby-button";
+                vFilterBtn.style.cssText = (vDisCats > 0 || vDisItems > 0)
+                  ? "padding:4px 9px;font-size:0.76rem;border:1px solid #00a4dc;background:rgba(0,164,220,0.22);color:#e0f2fe;"
+                  : "padding:4px 9px;font-size:0.76rem;";
+                vFilterBtn.textContent = "Filter";
+                vFilterBtn.addEventListener("click", function () {
+                  openCategoryFilterModal(vid, vname + " (View)");
+                });
+
+                const vEditBtn = document.createElement("button");
+                vEditBtn.type = "button";
+                vEditBtn.className = "raised emby-button";
+                vEditBtn.style.cssText = "padding:4px 9px;font-size:0.76rem;";
+                vEditBtn.textContent = "Users / Rename";
+                vEditBtn.addEventListener("click", function () {
+                  openViewModal({ mode: "edit", sourceId: id, viewId: vid, name: vname, assignedUserIds: vUsers });
+                });
+
+                const vDupBtn = document.createElement("button");
+                vDupBtn.type = "button";
+                vDupBtn.className = "raised emby-button";
+                vDupBtn.style.cssText = "padding:4px 9px;font-size:0.76rem;";
+                vDupBtn.title = "Create a new view copying this view's category & channel filters";
+                vDupBtn.textContent = "Duplicate";
+                vDupBtn.addEventListener("click", function () {
+                  openViewModal({ mode: "create", sourceId: id, copyFromViewId: vid, name: vname + " (Copy)", sourceName: vname });
+                });
+
+                const vDelBtn = document.createElement("button");
+                vDelBtn.type = "button";
+                vDelBtn.className = "raised emby-button";
+                vDelBtn.style.cssText = "padding:4px 9px;font-size:0.76rem;";
+                vDelBtn.textContent = "Delete View";
+                vDelBtn.addEventListener("click", async function () {
+                  try {
+                    await ApiClient.ajax({ type: "DELETE", url: ApiClient.getUrl("JellyLive/sources/views/" + encodeURIComponent(vid)) });
+                    setSrcStatus("Deleted view \"" + vname + "\" (base source untouched).", false);
+                    loadDirectSources();
+                  } catch {
+                    setSrcStatus("Failed to delete view.", true);
+                  }
+                });
+
+                vAct.appendChild(vFilterBtn);
+                vAct.appendChild(vEditBtn);
+                vAct.appendChild(vDupBtn);
+                vAct.appendChild(vDelBtn);
+                vRow.appendChild(vLeft);
+                vRow.appendChild(vAct);
+                listEl.appendChild(vRow);
+              });
             });
           } catch {
             listEl.innerHTML = '<div style="opacity:0.65;font-size:0.84rem;">Unable to load sources.</div>';
@@ -1294,7 +1456,7 @@
           }
           setTimeout(function () { applyAutoDetectIfActive(); }, 0);
         });
-        var catModalState = { sourceId: "", sourceName: "", kind: "live", categories: [], disabledSet: new Set() };
+        var catModalState = { sourceId: "", baseSourceId: "", sourceName: "", kind: "live", categories: [], selectedCategoryId: "", items: [], disabledSet: new Set(), disabledItemSet: new Set(), loadedMeta: false };
 
         function updateCatModalCount() {
           var el = page.querySelector("#JlCatModalCount");
@@ -1306,7 +1468,8 @@
             var key = catModalState.kind + ":" + cid;
             if (!catModalState.disabledSet.has(key) && !catModalState.disabledSet.has(cid)) enabled++;
           });
-          el.textContent = enabled + " / " + total + " enabled";
+          var itemDisCount = catModalState.disabledItemSet.size;
+          el.textContent = enabled + " / " + total + " categories" + (itemDisCount > 0 ? " · " + itemDisCount + " item(s) hidden" : "");
         }
 
         function getVisibleCategories() {
@@ -1317,13 +1480,80 @@
           });
         }
 
+        function getVisibleItems() {
+          var q = (page.querySelector("#JlItemSearch").value || "").trim().toLowerCase();
+          if (!q) return catModalState.items;
+          return catModalState.items.filter(function (it) {
+            return String(it.name ?? it.Name ?? "").toLowerCase().indexOf(q) >= 0;
+          });
+        }
+
+        function renderItemModalList() {
+          var list = page.querySelector("#JlItemList");
+          if (!list) return;
+          list.innerHTML = "";
+          if (!catModalState.selectedCategoryId) {
+            list.innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;font-size:0.84rem;">Select a category on the left to inspect and toggle individual channels or titles.</div>';
+            return;
+          }
+          var items = getVisibleItems();
+          if (!items.length) {
+            list.innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;font-size:0.84rem;">No items found in this category.</div>';
+            return;
+          }
+          items.forEach(function (it) {
+            var iid = it.id ?? it.Id;
+            var iname = (it.number ? it.number + " · " : "") + (it.name ?? it.Name ?? "Unnamed");
+            var key = catModalState.kind + ":" + iid;
+            var isDisabled = catModalState.disabledItemSet.has(key) || catModalState.disabledItemSet.has(iid);
+            var lbl = document.createElement("label");
+            lbl.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(148,163,184,0.12);cursor:pointer;font-size:0.8rem;user-select:none;";
+            var cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = !isDisabled;
+            cb.style.cssText = "appearance:auto !important;-webkit-appearance:checkbox !important;width:15px;height:15px;margin:0;flex:0 0 auto;position:static !important;opacity:1 !important;accent-color:#00a4dc;cursor:pointer;";
+            cb.addEventListener("change", function () {
+              catModalState.disabledItemSet.delete(iid);
+              if (cb.checked) catModalState.disabledItemSet.delete(key);
+              else catModalState.disabledItemSet.add(key);
+              updateCatModalCount();
+            });
+            var span = document.createElement("span");
+            span.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+            span.textContent = iname;
+            span.title = iname;
+            lbl.appendChild(cb);
+            lbl.appendChild(span);
+            list.appendChild(lbl);
+          });
+        }
+
+        async function loadItemsForCategory(categoryId, categoryName) {
+          catModalState.selectedCategoryId = categoryId;
+          page.querySelector("#JlItemPaneTitle").textContent = (categoryName || "Category") + " - Items";
+          page.querySelector("#JlItemList").innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;font-size:0.84rem;">Loading items...</div>';
+          renderCatModalList();
+          try {
+            var baseId = catModalState.baseSourceId || catModalState.sourceId;
+            var res = await ApiClient.getJSON(ApiClient.getUrl(
+              "JellyLive/sources/" + encodeURIComponent(baseId)
+              + "/raw-items?kind=" + encodeURIComponent(catModalState.kind)
+              + "&categoryId=" + encodeURIComponent(categoryId)));
+            catModalState.items = (res && res.items) || [];
+            renderItemModalList();
+          } catch {
+            catModalState.items = [];
+            page.querySelector("#JlItemList").innerHTML = '<div style="grid-column:1 / -1;color:#f87171;padding:18px;text-align:center;font-size:0.84rem;">Failed to load items for this category.</div>';
+          }
+        }
+
         function renderCatModalList() {
           var list = page.querySelector("#JlCatList");
           if (!list) return;
           list.innerHTML = "";
           var items = getVisibleCategories();
           if (!items.length) {
-            list.innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;">No categories found.</div>';
+            list.innerHTML = '<div style="opacity:0.65;padding:18px;text-align:center;">No categories found.</div>';
             updateCatModalCount();
             return;
           }
@@ -1332,12 +1562,16 @@
             var cname = c.name ?? c.Name ?? "Unnamed";
             var key = catModalState.kind + ":" + cid;
             var isDisabled = catModalState.disabledSet.has(key) || catModalState.disabledSet.has(cid);
-            var lbl = document.createElement("label");
-            lbl.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(148,163,184,0.14);cursor:pointer;font-size:0.83rem;user-select:none;";
+            var isSelected = catModalState.selectedCategoryId === cid;
+            var row = document.createElement("div");
+            row.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:0.82rem;user-select:none;border:1px solid "
+              + (isSelected ? "#00a4dc" : "rgba(148,163,184,0.14)")
+              + ";background:" + (isSelected ? "rgba(0,164,220,0.18)" : "rgba(255,255,255,0.04)") + ";";
             var cb = document.createElement("input");
             cb.type = "checkbox";
             cb.checked = !isDisabled;
             cb.style.cssText = "appearance:auto !important;-webkit-appearance:checkbox !important;width:16px;height:16px;margin:0;flex:0 0 auto;position:static !important;opacity:1 !important;accent-color:#00a4dc;cursor:pointer;";
+            cb.addEventListener("click", function (ev) { ev.stopPropagation(); });
             cb.addEventListener("change", function () {
               catModalState.disabledSet.delete(cid);
               if (cb.checked) catModalState.disabledSet.delete(key);
@@ -1345,28 +1579,47 @@
               updateCatModalCount();
             });
             var span = document.createElement("span");
-            span.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+            span.style.cssText = "flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
             span.textContent = cname;
-            span.title = cname;
-            lbl.appendChild(cb);
-            lbl.appendChild(span);
-            list.appendChild(lbl);
+            span.title = cname + " (click to browse channels/items)";
+            var arrow = document.createElement("span");
+            arrow.textContent = "›";
+            arrow.style.cssText = "opacity:0.5;flex:none;";
+            row.appendChild(cb);
+            row.appendChild(span);
+            row.appendChild(arrow);
+            row.addEventListener("click", function () {
+              loadItemsForCategory(cid, cname);
+            });
+            list.appendChild(row);
           });
           updateCatModalCount();
         }
 
         async function loadCatModalKind(kind) {
           catModalState.kind = kind;
+          catModalState.selectedCategoryId = "";
+          catModalState.items = [];
+          page.querySelector("#JlItemPaneTitle").textContent = "Channels / Items";
+          page.querySelector("#JlItemSearch").value = "";
+          renderItemModalList();
           page.querySelectorAll("[data-jl-cat-kind]").forEach(function (btn) {
             btn.classList.toggle("is-active", btn.getAttribute("data-jl-cat-kind") === kind);
           });
           page.querySelector("#JlCatStatus").textContent = "Loading...";
-          page.querySelector("#JlCatList").innerHTML = '<div style="grid-column:1 / -1;opacity:0.65;padding:18px;text-align:center;">Loading categories...</div>';
+          page.querySelector("#JlCatList").innerHTML = '<div style="opacity:0.65;padding:18px;text-align:center;">Loading categories...</div>';
           try {
             var res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(catModalState.sourceId) + "/raw-categories?kind=" + encodeURIComponent(kind)));
             catModalState.categories = (res && res.categories) || [];
-            if (kind === "live" && catModalState.disabledSet.size === 0 && Array.isArray(res && res.disabledCategoryIds)) {
-              res.disabledCategoryIds.forEach(function (id) { catModalState.disabledSet.add(id); });
+            if (res && res.baseSourceId) catModalState.baseSourceId = res.baseSourceId;
+            if (!catModalState.loadedMeta) {
+              catModalState.loadedMeta = true;
+              if (Array.isArray(res && res.disabledCategoryIds)) {
+                res.disabledCategoryIds.forEach(function (id) { catModalState.disabledSet.add(id); });
+              }
+              if (Array.isArray(res && res.disabledItemIds)) {
+                res.disabledItemIds.forEach(function (id) { catModalState.disabledItemSet.add(id); });
+              }
             }
             page.querySelector("#JlCatStatus").textContent = "";
             renderCatModalList();
@@ -1378,9 +1631,10 @@
         }
 
         function openCategoryFilterModal(sourceId, sourceName) {
-          catModalState = { sourceId: sourceId, sourceName: sourceName, kind: "live", categories: [], disabledSet: new Set() };
-          page.querySelector("#JlCatModalTitle").textContent = "Categories - " + sourceName;
+          catModalState = { sourceId: sourceId, baseSourceId: "", sourceName: sourceName, kind: "live", categories: [], selectedCategoryId: "", items: [], disabledSet: new Set(), disabledItemSet: new Set(), loadedMeta: false };
+          page.querySelector("#JlCatModalTitle").textContent = "Filters - " + sourceName;
           page.querySelector("#JlCatSearch").value = "";
+          page.querySelector("#JlItemSearch").value = "";
           page.querySelector("#JlCatModal").style.display = "flex";
           loadCatModalKind("live");
         }
@@ -1428,6 +1682,24 @@
           });
           renderCatModalList();
         });
+        page.querySelector("#JlItemSearch").addEventListener("input", renderItemModalList);
+        page.querySelector("#JlItemEnableAll").addEventListener("click", function () {
+          getVisibleItems().forEach(function (it) {
+            var iid = it.id ?? it.Id;
+            catModalState.disabledItemSet.delete(iid);
+            catModalState.disabledItemSet.delete(catModalState.kind + ":" + iid);
+          });
+          renderItemModalList();
+          updateCatModalCount();
+        });
+        page.querySelector("#JlItemDisableAll").addEventListener("click", function () {
+          getVisibleItems().forEach(function (it) {
+            var iid = it.id ?? it.Id;
+            catModalState.disabledItemSet.add(catModalState.kind + ":" + iid);
+          });
+          renderItemModalList();
+          updateCatModalCount();
+        });
         page.querySelector("#JlCatSave").addEventListener("click", async function () {
           page.querySelector("#JlCatStatus").textContent = "Saving...";
           try {
@@ -1435,16 +1707,144 @@
               type: "PUT",
               url: ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(catModalState.sourceId) + "/category-filters"),
               contentType: "application/json",
-              data: JSON.stringify({ DisabledCategoryIds: Array.from(catModalState.disabledSet) }),
+              data: JSON.stringify({
+                DisabledCategoryIds: Array.from(catModalState.disabledSet),
+                DisabledItemIds: Array.from(catModalState.disabledItemSet)
+              }),
               dataType: "json"
             });
-            setSrcStatus("Saved category filters for \"" + catModalState.sourceName + "\".", false);
+            setSrcStatus("Saved filters for \"" + catModalState.sourceName + "\".", false);
             closeCategoryFilterModal();
             loadDirectSources();
           } catch {
             page.querySelector("#JlCatStatus").textContent = "Failed to save filters.";
           }
         });
+
+        var viewModalState = { mode: "create", sourceId: "", viewId: "", copyFromViewId: "", assigned: [] };
+        function closeViewModal() {
+          var m = page.querySelector("#JlViewModal");
+          if (m) m.style.display = "none";
+        }
+        async function openViewModal(opts) {
+          viewModalState = {
+            mode: opts.mode || "create",
+            sourceId: opts.sourceId || "",
+            viewId: opts.viewId || "",
+            copyFromViewId: opts.copyFromViewId || "",
+            assigned: Array.isArray(opts.assignedUserIds) ? opts.assignedUserIds.slice() : []
+          };
+          page.querySelector("#JlViewModalTitle").textContent = viewModalState.mode === "edit" ? "Edit Source View" : "Duplicate View - " + (opts.sourceName || "Source");
+          page.querySelector("#JlViewName").value = opts.name || (opts.sourceName ? opts.sourceName + " (Filtered)" : "");
+          page.querySelector("#JlViewMsg").textContent = "";
+          var ul = page.querySelector("#JlViewUserList");
+          ul.innerHTML = '<div style="font-size:0.82rem;opacity:0.65;">Loading users...</div>';
+          page.querySelector("#JlViewModal").style.display = "flex";
+          try {
+            var users = await ApiClient.getUsers();
+            ul.innerHTML = "";
+            var assignedLower = viewModalState.assigned.map(function (x) { return String(x).replace(/-/g, "").toLowerCase(); });
+            (users || []).forEach(function (u) {
+              var uid = String(u.Id || "");
+              var lbl = document.createElement("label");
+              lbl.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;background:rgba(255,255,255,0.05);cursor:pointer;font-size:0.84rem;";
+              var cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.className = "jl-view-user-cb";
+              cb.value = uid;
+              cb.checked = assignedLower.indexOf(uid.replace(/-/g, "").toLowerCase()) >= 0;
+              cb.style.cssText = "appearance:auto !important;-webkit-appearance:checkbox !important;width:16px;height:16px;accent-color:#00a4dc;";
+              var sp = document.createElement("span");
+              sp.textContent = u.Name || uid;
+              lbl.appendChild(cb);
+              lbl.appendChild(sp);
+              ul.appendChild(lbl);
+            });
+          } catch {
+            ul.innerHTML = '<div style="font-size:0.82rem;color:#f87171;">Failed to load Jellyfin users.</div>';
+          }
+        }
+        page.querySelector("#JlViewClose").addEventListener("click", closeViewModal);
+        page.querySelector("#JlViewCancel").addEventListener("click", closeViewModal);
+        page.querySelector("#JlViewUsersAll").addEventListener("click", function () {
+          page.querySelectorAll(".jl-view-user-cb").forEach(function (cb) { cb.checked = true; });
+        });
+        page.querySelector("#JlViewUsersClear").addEventListener("click", function () {
+          page.querySelectorAll(".jl-view-user-cb").forEach(function (cb) { cb.checked = false; });
+        });
+        page.querySelector("#JlViewModal").addEventListener("click", function (ev) { if (ev.target === this) closeViewModal(); });
+        page.querySelector("#JlViewSave").addEventListener("click", async function () {
+          var name = (page.querySelector("#JlViewName").value || "").trim();
+          var msg = page.querySelector("#JlViewMsg");
+          if (!name) { msg.textContent = "Please enter a view name."; return; }
+          var users = Array.prototype.slice.call(page.querySelectorAll(".jl-view-user-cb:checked")).map(function (el) { return el.value; });
+          try {
+            if (viewModalState.mode === "edit") {
+              await ApiClient.ajax({
+                type: "PUT",
+                url: ApiClient.getUrl("JellyLive/sources/views/" + encodeURIComponent(viewModalState.viewId)),
+                contentType: "application/json",
+                data: JSON.stringify({ Name: name, AssignedUserIds: users }),
+                dataType: "json"
+              });
+            } else {
+              await ApiClient.ajax({
+                type: "POST",
+                url: ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(viewModalState.sourceId) + "/views"),
+                contentType: "application/json",
+                data: JSON.stringify({
+                  Name: name,
+                  AssignedUserIds: users,
+                  CopyFromViewId: viewModalState.copyFromViewId || null
+                }),
+                dataType: "json"
+              });
+            }
+            closeViewModal();
+            setSrcStatus("Saved view \"" + name + "\".", false);
+            loadDirectSources();
+          } catch (err) {
+            msg.textContent = "Failed to save view: " + ((err && err.message) || err);
+          }
+        });
+
+        // Draggable vertical splitter inside the 85% Filter Modal
+        (function initCatModalSplitter() {
+          var splitBody = page.querySelector("#JlCatSplitBody");
+          var splitter = page.querySelector("#JlCatSplitter");
+          if (!splitBody || !splitter) return;
+          try {
+            var savedW = localStorage.getItem("jellylive:catModalLeftW");
+            if (savedW) splitBody.style.setProperty("--jl-cat-left-w", savedW);
+          } catch { /* noop */ }
+          var dragging = false;
+          splitter.addEventListener("pointerdown", function (ev) {
+            dragging = true;
+            splitter.setPointerCapture && splitter.setPointerCapture(ev.pointerId);
+            splitter.style.background = "rgba(0,164,220,0.45)";
+            ev.preventDefault();
+          });
+          splitter.addEventListener("pointermove", function (ev) {
+            if (!dragging) return;
+            var rect = splitBody.getBoundingClientRect();
+            if (!rect.width) return;
+            var pct = Math.max(18, Math.min(72, ((ev.clientX - rect.left) / rect.width) * 100));
+            var val = pct.toFixed(1) + "%";
+            splitBody.style.setProperty("--jl-cat-left-w", val);
+            try { localStorage.setItem("jellylive:catModalLeftW", val); } catch { /* noop */ }
+          });
+          function endDrag() {
+            if (!dragging) return;
+            dragging = false;
+            splitter.style.background = "rgba(148,163,184,0.14)";
+          }
+          splitter.addEventListener("pointerup", endDrag);
+          splitter.addEventListener("pointercancel", endDrag);
+          splitter.addEventListener("dblclick", function () {
+            splitBody.style.setProperty("--jl-cat-left-w", "38%");
+            try { localStorage.removeItem("jellylive:catModalLeftW"); } catch { /* noop */ }
+          });
+        })();
 
         page.querySelector("#JlSrcGenSnBtn").addEventListener("click", function () {
           var chars = "0123456789ABCDEF";

@@ -111,7 +111,10 @@ Open **Dashboard → Plugins → JellyLive** to manage three dedicated tabs (wit
 > **Credential Storage:** Direct source credentials (Xtream username/password, Stalker MAC/device IDs/portal login) and the optional TMDB API key are stored in plain text inside Jellyfin's standard plugin config XML (`<jellyfin-config>/plugins/configurations/Jellyfin.Plugin.JellyLive.xml`). Only Jellyfin server administrators and users with filesystem access to the config directory can view them; non-admin users only see redacted source names/types and same-origin proxy streams.
 
 1. **Direct IPTV Sources** *(default tab, with live count badge)*:
-   - Add, **Test Connection**, **Edit**, **Filter** (large popup for Live TV / VOD / Series categories), and **Remove** M3U, Xtream Codes, and Stalker Portal (MAC) sources with live sync progress modal.
+   - Add, **Test Connection**, **Edit**, **Filter** (`85vw x 85vh` split popup with draggable divider for both categories and individual Live TV / VOD / Series channels/titles), **Duplicate View**, and **Remove** M3U, Xtream Codes, and Stalker Portal (MAC) sources with live sync progress modal.
+   - **Per-User Source Views:** Lightweight profiles referencing a base source (one shared sync, shared credentials, shared Favorites/Recently Watched keyed by base source). Click **Duplicate View** on a source (or **Duplicate** on an existing view to copy its filters), assign Jellyfin users (`Select All` / `Clear`), and filter categories and individual channels per user. Filtering is enforced server-side across API endpoints and the stream proxy (excluded channels/items return `404` even with a copied URL).
+   - **Inherit Jellyfin native Live TV access for unassigned users** *(default: **Off**)*: When **Off** (strictest, best for kids profiles), non-admins see *only* Views explicitly assigned to them once any View exists. When **On**, unassigned non-admins with Jellyfin's **Allow Live TV access** permission also see base plugin sources (assigned users still see *only* their assigned Views).
+   - **How native Jellyfin rules interact:** Jellyfin's **Library access** and **Parental Control** (max rating / blocked tags) automatically govern native Jellyfin Movie/TV libraries shown in the VOD tab. Because direct IPTV providers (M3U / Xtream / Stalker) do not supply Jellyfin parental ratings or tags, use **Source Views** for exact per-category and per-channel filtering on IPTV sources.
    - Default **`Auto-detect (Recommended)`** mode provides a multi-row paste box with live examples and fills URL, type, credentials, MAC address, and default name automatically.
    - Per-source **EPG Mode**: **Automatic (Provider + Fallback XMLTV)** or **Manual XMLTV EPG Only** with an optional custom XMLTV URL.
    - Collapsible **Additional Portal Settings** for Stalker portals (serial number generator, StbEmu SHA-256 device ID generator, `device_id`/`device_id2`, `signature`/`signature2`, optional login, timezone, language, custom User-Agent).
@@ -140,10 +143,11 @@ Click the **Settings** gear icon next to **Classic View** inside JellyLive to cu
 | **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, or `Daylight`. |
 | **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG Guide`). |
 | **Show VOD Tab** | `true` | Show or hide the 50/50 split VOD browser tab. |
-| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate from IPTV VOD by default; optionally switch to **All Movie & TV libraries** or **Custom library names**. |
+| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate from IPTV VOD by default; optionally switch to **All Movie & TV libraries** or **Custom library names** (works alongside direct plugin IPTV sources too). |
 | **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
 | **EPG Guide Window** | `12 hours` | Choose `6 hours`, `12 hours`, or `24 hours` for the EPG timeline grid. |
 | **Refresh EPG** | - | Triggers Jellyfin's built-in `Refresh Guide` task (for admins), refreshes fallback XMLTV feeds, tracks progress live in the topbar pill, and reloads the EPG grid. |
+| **Version** | *(live)* | Displayed in the bottom-left footer of the user Settings modal for easy bug reporting without admin access. |
 
 ## Migrating from native Jellyfin Live TV
 

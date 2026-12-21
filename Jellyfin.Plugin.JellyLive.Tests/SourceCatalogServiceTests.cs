@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class SourceCatalogServiceTests
 {
@@ -167,6 +167,105 @@ public sealed class SourceCatalogServiceTests
         Assert.Equal("done", status.State);
         Assert.Equal(100, status.Percent);
         Assert.Contains("1 channels", status.Detail);
+    }
+
+    [Fact]
+    public async Task SourceViews_EnforcePerCategoryAndPerItemFiltersServerSide_WithSharedCache()
+    {
+        var calls = 0;
+        var sources = new List<IptvSourceConfig>
+        {
+            new() { Id = "base1", Name = "Main IPTV", Type = IptvSourceType.Xtream, Enabled = true, Url = "http://base.invalid", Username = "u", Password = "p" }
+        };
+        var views = new List<SourceViewConfig>
+        {
+            new()
+            {
+                Id = "viewKids",
+                SourceId = "base1",
+                Name = "Kids IPTV",
+                Enabled = true,
+                AssignedUserIds = ["kid-user-1"],
+                DisabledCategoryIds = ["live:2"],
+                DisabledItemIds = ["live:102"]
+            }
+        };
+
+        var httpFactory = new StubHttpClientFactory(req =>
+        {
+            calls++;
+            var q = req.RequestUri!.Query;
+            var json = q.Contains("get_live_categories")
+                ? """[{"category_id":"1","category_name":"Kids"},{"category_id":"2","category_name":"Horror"}]"""
+                : """[{"stream_id":101,"name":"Cartoons","category_id":"1","num":1},{"stream_id":102,"name":"Late Night","category_id":"1","num":2},{"stream_id":201,"name":"Slasher TV","category_id":"2","num":3}]""";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        });
+
+        var catalog = new SourceCatalogService(
+            new M3uSourceClient(httpFactory),
+            new XtreamClient(httpFactory),
+            null,
+            () => sources,
+            () => views);
+
+        // Assigned kid user only sees Kids view
+        var kidSources = catalog.GetPublicSourcesForUser("kiduser1");
+        Assert.Single(kidSources);
+        Assert.Equal("viewKids", kidSources[0].Id);
+        Assert.Equal("base1", kidSources[0].BaseSourceId);
+        Assert.True(kidSources[0].IsView);
+
+        // Admin sees the unfiltered base source
+        var adminSources = catalog.GetPublicSourcesForUser("admin-user-9", isAdmin: true);
+        Assert.Single(adminSources);
+        Assert.Equal("base1", adminSources[0].Id);
+        Assert.False(adminSources[0].IsView);
+
+        // Unassigned non-admin user sees NO sources when views are configured and inheritance is off
+        var unassignedNonAdmin = catalog.GetPublicSourcesForUser("other-user-2", isAdmin: false, hasNativeLiveTvAccess: true, inheritNativeAccess: false);
+        Assert.Empty(unassignedNonAdmin);
+
+        // With optional inheritance ON, unassigned non-admin WITH native Live TV access sees base source
+        var inheritedWithAccess = catalog.GetPublicSourcesForUser("other-user-2", isAdmin: false, hasNativeLiveTvAccess: true, inheritNativeAccess: true);
+        Assert.Single(inheritedWithAccess);
+        Assert.Equal("base1", inheritedWithAccess[0].Id);
+        Assert.False(inheritedWithAccess[0].IsView);
+
+        // Unassigned non-admin WITHOUT native Live TV access still sees NO sources even when inheritance is ON
+        var inheritedNoAccess = catalog.GetPublicSourcesForUser("other-user-2", isAdmin: false, hasNativeLiveTvAccess: false, inheritNativeAccess: true);
+        Assert.Empty(inheritedNoAccess);
+
+        // Filtered categories & individual item exclusion
+        var kidCats = await catalog.GetCategoriesAsync("viewKids", "live", userId: "kid-user-1");
+        Assert.Single(kidCats);
+        Assert.Equal("Kids", kidCats[0].Name);
+
+        var kidChannels = await catalog.GetLiveChannelsAsync("viewKids", userId: "kid-user-1");
+        Assert.Single(kidChannels);
+        Assert.Equal("101", kidChannels[0].Id);
+
+        // Anti-bypass: kid trying to query base1 directly still gets filtered
+        var kidBypassChannels = await catalog.GetLiveChannelsAsync("base1", userId: "kid-user-1");
+        Assert.Single(kidBypassChannels);
+        Assert.Equal("101", kidBypassChannels[0].Id);
+
+        // Stream authorization checks
+        Assert.True(await catalog.IsItemAllowedForUserAsync("viewKids", "live", "101", "kid-user-1"));
+        Assert.False(await catalog.IsItemAllowedForUserAsync("viewKids", "live", "102", "kid-user-1")); // item disabled
+        Assert.False(await catalog.IsItemAllowedForUserAsync("viewKids", "live", "201", "kid-user-1")); // category disabled
+        Assert.False(await catalog.IsItemAllowedForUserAsync("base1", "live", "201", "kid-user-1"));    // anti-bypass
+
+        // Unassigned non-admin cannot open kid's private view OR raw base source
+        Assert.Throws<KeyNotFoundException>(() => catalog.ResolveAccess("viewKids", "other-user-2"));
+        Assert.Throws<KeyNotFoundException>(() => catalog.ResolveAccess("base1", "other-user-2"));
+
+        // Direct admin (no userId filter) still sees everything
+        var adultChannels = await catalog.GetLiveChannelsAsync("base1", userId: null);
+        Assert.Equal(3, adultChannels.Count);
+        Assert.True(await catalog.IsItemAllowedForUserAsync("base1", "live", "201", null));
+
+        // One shared upstream cache across both users (1 categories fetch + 1 live streams fetch)
+        Assert.Equal(2, calls);
     }
 
     private sealed class StubHttpClientFactory(Func<HttpRequestMessage, HttpResponseMessage> responder) : IHttpClientFactory
