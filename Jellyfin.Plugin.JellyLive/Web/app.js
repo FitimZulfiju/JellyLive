@@ -3767,8 +3767,21 @@
         return;
       }
       const activePill = rootEl.querySelector("#lf-vod-toolbar .lf-pill.active");
-      const rawText = activePill ? (activePill.childNodes[0]?.textContent || activePill.textContent || "").trim() : "";
-      vodTabLabel.textContent = rawText ? `VOD · ${rawText}` : "VOD";
+      const nameText = activePill?.querySelector("span:not(.lf-pill-count)")?.textContent?.trim() || "";
+      const countText = activePill?.querySelector(".lf-pill-count")?.textContent?.trim() || "";
+      const label = !nameText
+        ? "VOD"
+        : /^vod$/i.test(nameText)
+          ? "VOD"
+          : `VOD · ${nameText}`;
+      vodTabLabel.replaceChildren(document.createTextNode(label));
+      if (countText) {
+        const cnt = document.createElement("span");
+        cnt.className = "lf-pill-count";
+        cnt.style.marginLeft = "5px";
+        cnt.textContent = countText;
+        vodTabLabel.append(cnt);
+      }
     };
     const openVodSheet = () => {
       const toolbar = rootEl.querySelector("#lf-vod-toolbar");
