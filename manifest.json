@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.1.0.3",
+        "changelog": "v2.1.0.3: Mobile layout fixes from real Android testing - single-row compact top bar (no wrapping on narrow phones), wider bottom VOD tab with breathing room around label/count/chevron, fixed clipped EPG category dropdown with snug spacing, and compact mobile EPG grid with 2-line channel names",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.1.0.3/jellylive_2.1.0.3.zip",
+        "checksum": "5caeded127f7295299e305820eb8cf82",
+        "timestamp": "2026-12-21T19:26:04Z"
+      },
+      {
         "version": "2.1.0.2",
         "changelog": "v2.1.0.2: Mobile VOD tab polish - separate count badge matching the picker menu (fixes mashed VOD12410 label) and replace the tiny dot-like triangle with a crisp CSS upward chevron",
         "targetAbi": "12.0.0.0",
