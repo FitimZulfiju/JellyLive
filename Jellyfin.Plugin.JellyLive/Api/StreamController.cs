@@ -28,8 +28,8 @@ public sealed class StreamController : ControllerBase
             return NotFound();
         }
 
-        var (codec, needsTranscode, ffmpegAvailable) = await _proxy.ProbeAudioCodecAsync(targetUrl, cancellationToken).ConfigureAwait(false);
-        return Ok(new { codec, needsTranscode, ffmpegAvailable });
+        var (codec, duration, needsTranscode, ffmpegAvailable) = await _proxy.ProbeAudioCodecAsync(targetUrl, cancellationToken).ConfigureAwait(false);
+        return Ok(new { codec, duration, needsTranscode, ffmpegAvailable });
     }
 
     [HttpGet("{sourceId}/{kind}/{itemId}")]
@@ -41,6 +41,7 @@ public sealed class StreamController : ControllerBase
         string itemId,
         [FromQuery] string? ext,
         [FromQuery] string? audio,
+        [FromQuery] double? start,
         CancellationToken cancellationToken)
     {
         var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
@@ -55,7 +56,7 @@ public sealed class StreamController : ControllerBase
             && normKind is "vod" or "movie" or "series" or "episode"
             && !HttpMethods.IsHead(HttpContext.Request.Method))
         {
-            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, start ?? 0, cancellationToken).ConfigureAwait(false);
             return;
         }
 

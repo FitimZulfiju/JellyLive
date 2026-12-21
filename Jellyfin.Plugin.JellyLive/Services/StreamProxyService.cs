@@ -13,9 +13,9 @@ public sealed partial class StreamProxyService
     private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromMinutes(30);
     private static readonly HashSet<string> IncompatibleAudioCodecs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ac3", "eac3", "dts", "dca", "truehd", "mlp",
+        "ac3", "eac3", "ec3", "ac4", "dts", "dca", "truehd", "mlp", "lpcm",
         "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_alaw", "pcm_mulaw",
-        "mp2", "wmapro", "wmav2"
+        "mp2", "wmav1", "wmav2", "wmapro", "wmalossless", "amr_nb", "amr_wb"
     };
 
     public StreamProxyService(IHttpClientFactory httpClientFactory)
@@ -50,7 +50,7 @@ public sealed partial class StreamProxyService
         return null;
     }
 
-    public async Task<(string? Codec, bool NeedsTranscode, bool FfmpegAvailable)> ProbeAudioCodecAsync(
+    public async Task<(string? Codec, double? Duration, bool NeedsTranscode, bool FfmpegAvailable)> ProbeAudioCodecAsync(
         string targetUrl,
         CancellationToken cancellationToken = default)
     {
@@ -58,13 +58,13 @@ public sealed partial class StreamProxyService
         var ffprobePath = FindToolPath("ffprobe");
         if (string.IsNullOrEmpty(ffprobePath) || string.IsNullOrEmpty(ffmpegPath))
         {
-            return (null, false, !string.IsNullOrEmpty(ffmpegPath));
+            return (null, null, false, !string.IsNullOrEmpty(ffmpegPath));
         }
 
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(targetUrl)));
         if (_audioProbeCache.TryGetValue(key, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
         {
-            return (cached.Codec, NeedsAudioTranscode(cached.Codec), true);
+            return (cached.Codec, cached.Duration, NeedsAudioTranscode(cached.Codec), true);
         }
 
         try
@@ -85,9 +85,9 @@ public sealed partial class StreamProxyService
             psi.ArgumentList.Add("-select_streams");
             psi.ArgumentList.Add("a:0");
             psi.ArgumentList.Add("-show_entries");
-            psi.ArgumentList.Add("stream=codec_name");
+            psi.ArgumentList.Add("stream=codec_name:format=duration");
             psi.ArgumentList.Add("-of");
-            psi.ArgumentList.Add("default=nokey=1:noprint_wrappers=1");
+            psi.ArgumentList.Add("default=noprint_wrappers=1");
             psi.ArgumentList.Add("-rw_timeout");
             psi.ArgumentList.Add("6000000");
             psi.ArgumentList.Add("-user_agent");
@@ -96,25 +96,40 @@ public sealed partial class StreamProxyService
             psi.ArgumentList.Add(targetUrl);
 
             using var proc = System.Diagnostics.Process.Start(psi);
-            if (proc is null) return (null, false, true);
+            if (proc is null) return (null, null, false, true);
 
             var output = await proc.StandardOutput.ReadToEndAsync(cts.Token).ConfigureAwait(false);
             await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
 
-            var codec = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .FirstOrDefault()?.ToLowerInvariant();
-            _audioProbeCache[key] = new ProbeCacheEntry(codec, DateTimeOffset.UtcNow.Add(ProbeCacheTtl));
-            return (codec, NeedsAudioTranscode(codec), true);
+            string? codec = null;
+            double? duration = null;
+            foreach (var rawLine in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (rawLine.StartsWith("codec_name=", StringComparison.OrdinalIgnoreCase))
+                {
+                    codec ??= rawLine["codec_name=".Length..].Trim().ToLowerInvariant();
+                }
+                else if (rawLine.StartsWith("duration=", StringComparison.OrdinalIgnoreCase)
+                    && double.TryParse(rawLine["duration=".Length..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedDur)
+                    && parsedDur > 0 && double.IsFinite(parsedDur))
+                {
+                    duration = parsedDur;
+                }
+            }
+
+            _audioProbeCache[key] = new ProbeCacheEntry(codec, duration, DateTimeOffset.UtcNow.Add(ProbeCacheTtl));
+            return (codec, duration, NeedsAudioTranscode(codec), true);
         }
         catch
         {
-            return (null, false, true);
+            return (null, null, false, true);
         }
     }
 
     public async Task ProxyAudioTranscodeAsync(
         HttpContext httpContext,
         string targetUrl,
+        double startSeconds = 0,
         CancellationToken cancellationToken = default)
     {
         var ffmpegPath = FindToolPath("ffmpeg");
@@ -151,6 +166,11 @@ public sealed partial class StreamProxyService
         psi.ArgumentList.Add("1");
         psi.ArgumentList.Add("-reconnect_delay_max");
         psi.ArgumentList.Add("2");
+        if (startSeconds > 0.5 && double.IsFinite(startSeconds))
+        {
+            psi.ArgumentList.Add("-ss");
+            psi.ArgumentList.Add(Math.Floor(startSeconds).ToString(CultureInfo.InvariantCulture));
+        }
         psi.ArgumentList.Add("-i");
         psi.ArgumentList.Add(targetUrl);
         psi.ArgumentList.Add("-map");
@@ -201,7 +221,7 @@ public sealed partial class StreamProxyService
         }
     }
 
-    private sealed record ProbeCacheEntry(string? Codec, DateTimeOffset ExpiresAt);
+    private sealed record ProbeCacheEntry(string? Codec, double? Duration, DateTimeOffset ExpiresAt);
 
     public string RegisterSegmentToken(string absoluteUrl)
     {

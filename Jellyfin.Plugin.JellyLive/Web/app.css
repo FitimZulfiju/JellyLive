@@ -455,14 +455,14 @@ html.jellylive-active body {
   width: 100%;
   box-sizing: border-box;
   text-align: left;
-  padding: 8px 10px;
+  padding: 6px 10px;
   margin-bottom: 4px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: var(--lf-surface);
   color: var(--lf-text);
   display: grid;
-  grid-template-columns: 34px 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   cursor: pointer;
@@ -478,31 +478,42 @@ html.jellylive-active body {
   border-color: var(--lf-accent-border);
 }
 
+.lf-ch-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 40px;
+}
+
 .lf-ch-num {
-  font-size: 0.75rem;
+  font-size: 0.66rem;
   font-weight: 700;
+  line-height: 1.1;
   color: var(--lf-muted);
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .lf-ch-logo {
   width: 40px;
-  height: 26px;
+  height: 22px;
   object-fit: contain;
   border-radius: 5px;
   background: var(--lf-surface-2);
-  padding: 2px;
+  padding: 1px 2px;
+  box-sizing: border-box;
 }
 
 .lf-ch-logo-fallback {
   width: 40px;
-  height: 26px;
+  height: 20px;
   border-radius: 5px;
   background: var(--lf-surface-2);
   display: grid;
   place-items: center;
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   font-weight: 700;
   color: var(--lf-muted);
 }

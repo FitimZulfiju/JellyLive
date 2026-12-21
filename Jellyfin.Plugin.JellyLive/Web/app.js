@@ -1250,7 +1250,13 @@
   }
 
   async function stopVodStream() {
-    await teardownSession("vodHls", "vodSession", rootEl?.querySelector("#lf-vod-video"));
+    const vodVideo = rootEl?.querySelector("#lf-vod-video");
+    if (vodVideo) {
+      delete vodVideo.dataset.lfKnownDuration;
+      delete vodVideo.dataset.lfSeekOffset;
+      delete vodVideo.dataset.lfAacBaseUrl;
+    }
+    await teardownSession("vodHls", "vodSession", vodVideo);
   }
 
   async function startJellyfinHls({ itemId, videoEl, hlsKey, sessionKey, onStatus, autoOpenLive }) {
@@ -1805,9 +1811,15 @@
           removeRecent(ch.Id, row);
         });
         actions.append(favBtn, rmBtn);
-        row.append(numEl, logoEl, meta, actions);
+        const lead = document.createElement("div");
+        lead.className = "lf-ch-lead";
+        lead.append(numEl, logoEl);
+        row.append(lead, meta, actions);
       } else {
-        row.append(numEl, logoEl, meta, favBtn);
+        const lead = document.createElement("div");
+        lead.className = "lf-ch-lead";
+        lead.append(numEl, logoEl);
+        row.append(lead, meta, favBtn);
       }
       row.addEventListener("click", () => void playChannel(ch));
       row.addEventListener("keydown", (ev) => {
@@ -2922,6 +2934,12 @@
           `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
           { ApiKey: token, ext: item.__ext || "mp4" }
         );
+        const clearAacMeta = () => {
+          delete videoEl.dataset.lfKnownDuration;
+          delete videoEl.dataset.lfSeekOffset;
+          delete videoEl.dataset.lfAacBaseUrl;
+        };
+        clearAacMeta();
         videoEl.src = url;
         videoEl.play().catch(() => {});
         setVodStatus("");
@@ -2931,17 +2949,16 @@
         ).then((probe) => {
           if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== url) return;
           const codecLabel = String(probe.codec || "audio").toUpperCase();
-          const aacUrl = api.getUrl(
+          const aacBase = api.getUrl(
             `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
             { ApiKey: token, ext: item.__ext || "mp4", audio: "aac" }
           );
-          const resumeAt = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
-          videoEl.src = aacUrl;
-          if (resumeAt > 1) {
-            videoEl.addEventListener("loadedmetadata", () => {
-              try { videoEl.currentTime = resumeAt; } catch { /* noop */ }
-            }, { once: true });
-          }
+          const resumeAt = Number.isFinite(videoEl.currentTime) && videoEl.currentTime > 1 ? Math.floor(videoEl.currentTime) : 0;
+          const knownDur = Number(probe.duration) > 0 ? Number(probe.duration) : (Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0);
+          if (knownDur > 0) videoEl.dataset.lfKnownDuration = String(knownDur);
+          videoEl.dataset.lfSeekOffset = String(resumeAt);
+          videoEl.dataset.lfAacBaseUrl = aacBase;
+          videoEl.src = resumeAt > 0 ? `${aacBase}&start=${resumeAt}` : aacBase;
           videoEl.play().catch(() => {});
           setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
           window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
@@ -2997,6 +3014,9 @@
               `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
               { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
             );
+            delete videoEl.dataset.lfKnownDuration;
+            delete videoEl.dataset.lfSeekOffset;
+            delete videoEl.dataset.lfAacBaseUrl;
             videoEl.src = epUrl;
             videoEl.play().catch(() => {});
             setVodStatus("");
@@ -3007,17 +3027,16 @@
             ).then((probe) => {
               if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== epUrl) return;
               const codecLabel = String(probe.codec || "audio").toUpperCase();
-              const aacUrl = api.getUrl(
+              const aacBase = api.getUrl(
                 `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
                 { ApiKey: token, ext: epExt, audio: "aac" }
               );
-              const resumeAt = Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
-              videoEl.src = aacUrl;
-              if (resumeAt > 1) {
-                videoEl.addEventListener("loadedmetadata", () => {
-                  try { videoEl.currentTime = resumeAt; } catch { /* noop */ }
-                }, { once: true });
-              }
+              const resumeAt = Number.isFinite(videoEl.currentTime) && videoEl.currentTime > 1 ? Math.floor(videoEl.currentTime) : 0;
+              const knownDur = Number(probe.duration) > 0 ? Number(probe.duration) : (Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0);
+              if (knownDur > 0) videoEl.dataset.lfKnownDuration = String(knownDur);
+              videoEl.dataset.lfSeekOffset = String(resumeAt);
+              videoEl.dataset.lfAacBaseUrl = aacBase;
+              videoEl.src = resumeAt > 0 ? `${aacBase}&start=${resumeAt}` : aacBase;
               videoEl.play().catch(() => {});
               setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
               window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
@@ -4192,7 +4211,7 @@
         backBtn.innerHTML = `${ICONS.back10}<span style="margin-left:2px;">10</span>`;
         backBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          if (Number.isFinite(video.currentTime)) video.currentTime = Math.max(0, video.currentTime - 10);
+          seekToTime(getEffectiveTime() - 10);
           poke();
         });
         row.append(backBtn);
@@ -4235,8 +4254,7 @@
         fwdBtn.innerHTML = `${ICONS.fwd10}<span style="margin-left:2px;">10</span>`;
         fwdBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
-          if (Number.isFinite(video.currentTime)) video.currentTime = Math.min(dur, video.currentTime + 10);
+          seekToTime(getEffectiveTime() + 10);
           poke();
         });
         row.append(fwdBtn);
@@ -4536,14 +4554,39 @@
         muteBtn.innerHTML = muted ? ICONS.volOff : ICONS.volOn;
         volEl.value = String(muted ? 0 : video.volume);
       };
+      const getEffectiveDuration = () => {
+        const known = Number(video.dataset.lfKnownDuration);
+        if (Number.isFinite(known) && known > 0) return known;
+        return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      };
+      const getEffectiveTime = () => {
+        const offset = Number(video.dataset.lfSeekOffset) || 0;
+        const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        return offset + cur;
+      };
+      const seekToTime = (targetSec) => {
+        const dur = getEffectiveDuration();
+        const clamped = Math.max(0, dur > 0 ? Math.min(dur, targetSec) : targetSec);
+        const aacBase = video.dataset.lfAacBaseUrl;
+        if (aacBase) {
+          const startAt = Math.floor(clamped);
+          video.dataset.lfSeekOffset = String(startAt);
+          video.src = startAt > 0 ? `${aacBase}&start=${startAt}` : aacBase;
+          void video.play().catch(() => {});
+        } else {
+          video.currentTime = clamped;
+        }
+      };
+
+      let isDraggingSeek = false;
       const syncTime = () => {
         if (!seekEl || !timeEl) return;
-        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-        const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-        if (!seekEl.matches(":active")) {
-          seekEl.value = dur > 0 ? String((cur / dur) * 100) : "0";
+        const dur = getEffectiveDuration();
+        const cur = getEffectiveTime();
+        if (!isDraggingSeek) {
+          seekEl.value = dur > 0 ? String(Math.min(100, (cur / dur) * 100)) : "0";
+          timeEl.textContent = `${formatVideoTime(cur)} / ${formatVideoTime(dur)}`;
         }
-        timeEl.textContent = `${formatVideoTime(cur)} / ${formatVideoTime(dur)}`;
       };
       const poke = () => {
         box.classList.add("lf-vctl-active");
@@ -4579,10 +4622,21 @@
         poke();
       });
       if (seekEl) {
+        seekEl.addEventListener("pointerdown", () => { isDraggingSeek = true; });
         seekEl.addEventListener("input", () => {
-          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+          isDraggingSeek = true;
+          const dur = getEffectiveDuration();
+          if (dur > 0 && timeEl) {
+            const preview = (Number(seekEl.value) / 100) * dur;
+            timeEl.textContent = `${formatVideoTime(preview)} / ${formatVideoTime(dur)}`;
+          }
+          poke();
+        });
+        seekEl.addEventListener("change", () => {
+          const dur = getEffectiveDuration();
+          isDraggingSeek = false;
           if (dur > 0) {
-            video.currentTime = (Number(seekEl.value) / 100) * dur;
+            seekToTime((Number(seekEl.value) / 100) * dur);
           }
           poke();
         });
