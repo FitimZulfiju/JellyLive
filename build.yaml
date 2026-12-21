@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.0.0.5"
+version: "2.1.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.0.0.5: Fix race condition where the zero-library JellyLive Home banner (#lf-home-section) stayed stuck above My Media even when native Live TV or other Home sections existed. Now removes the fallback immediately on non-Home routes or when native Live TV is detected, waits for My Media before injecting, and places the card inline inside My Media when media libraries exist without Live TV."
+changelog: "v2.1.0.0: Modern mobile UI redesign (compact header with centered search, floating activity pill, inline bottom tab bar with VOD picker sheet, native category dropdowns, touch video controls), VOD display modes (Grid, List, Compact), Live TV display modes (List, Compact, Grid), direct IPTV Live TV Favorites, and Import from Native Live TV migration modal in Admin."

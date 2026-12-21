@@ -459,7 +459,12 @@
             </div>
 
             <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.18);">
-              <div style="font-size:0.8rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;margin-bottom:10px;">Configured Sources</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                <div style="font-size:0.8rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;">Configured Sources</div>
+                <button is="emby-button" type="button" id="JlImportNativeBtn" class="raised" style="padding:5px 12px;font-size:0.8rem;">
+                  <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Import from Native Live TV</span></span>
+                </button>
+              </div>
               <div id="JellyLiveSourcesList" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
           </div>
@@ -571,6 +576,38 @@
           <button type="button" id="JlCatSave" class="raised emby-button button-submit" style="padding:6px 16px;font-size:0.84rem;">
             <span class="lf-cfg-btn-inner"><svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Filters</span></span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="JlImportModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.68);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow-y:auto;">
+      <div style="width:min(620px,100%);max-height:90dvh;display:flex;flex-direction:column;background:#181b22;color:#f1f5f9;border:1px solid rgba(148,163,184,0.28);border-radius:14px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+        <div style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(148,163,184,0.18);">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <strong style="font-size:1.02rem;">Import from Native Live TV</strong>
+          </div>
+          <button type="button" id="JlImportClose" class="raised emby-button" style="padding:5px 10px;font-size:0.8rem;">Close</button>
+        </div>
+        <div style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 20px;">
+          <div style="font-size:0.83rem;color:#94a3b8;margin-bottom:12px;">
+            Copy your native Jellyfin Live TV M3U tuners into JellyLive Direct IPTV Sources. Native tuners are left untouched so you can verify playback before removing them in <strong>Dashboard &rarr; Live TV</strong>.
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;font-size:0.82rem;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="JlImportConvertXtream" checked />
+              <span>Convert Xtream <code>get.php</code> URLs into native Xtream sources (unlocks VOD &amp; Series)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="JlImportAttachXmltv" checked />
+              <span>Attach matching XMLTV EPG URL when available</span>
+            </label>
+          </div>
+          <div id="JlImportList" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="JlImportMsg" style="font-size:0.82rem;margin-top:10px;min-height:18px;"></div>
+        </div>
+        <div style="flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px max(12px,env(safe-area-inset-bottom,12px));border-top:1px solid rgba(148,163,184,0.18);background:#181b22;">
+          <button type="button" id="JlImportCancel" class="raised emby-button" style="padding:6px 14px;font-size:0.84rem;">Cancel</button>
+          <button type="button" id="JlImportConfirm" class="raised emby-button button-submit" style="padding:6px 16px;font-size:0.84rem;">Import Selected</button>
         </div>
       </div>
     </div>
@@ -1480,6 +1517,127 @@
           activeSyncSourceId = "";
           page.querySelector("#JlSyncModal").style.display = "none";
         }
+
+        function closeImportModal() {
+          var m = page.querySelector("#JlImportModal");
+          if (m) m.style.display = "none";
+        }
+
+        async function openImportNativeModal() {
+          var modal = page.querySelector("#JlImportModal");
+          var listEl = page.querySelector("#JlImportList");
+          var msgEl = page.querySelector("#JlImportMsg");
+          var confirmBtn = page.querySelector("#JlImportConfirm");
+          if (!modal || !listEl || !msgEl || !confirmBtn) return;
+
+          modal.style.display = "flex";
+          listEl.innerHTML = '<div style="font-size:0.84rem;color:#94a3b8;">Scanning native Live TV tuners...</div>';
+          msgEl.textContent = "";
+          confirmBtn.disabled = true;
+
+          try {
+            var res = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/native-live-tv?_t=" + Date.now()));
+            var tuners = (res && res.tuners) || [];
+            if (!tuners.length) {
+              listEl.innerHTML = '<div style="font-size:0.84rem;color:#94a3b8;">No native Live TV tuners found in Jellyfin.</div>';
+              return;
+            }
+            listEl.innerHTML = "";
+            var selectable = 0;
+            tuners.forEach(function (t) {
+              var row = document.createElement("label");
+              row.style.cssText = "display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:9px;background:rgba(148,163,184,0.1);border:1px solid rgba(148,163,184,0.18);cursor:" + (t.supported && !t.alreadyImported ? "pointer" : "default") + ";opacity:" + (t.supported && !t.alreadyImported ? "1" : "0.68") + ";";
+
+              var cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.className = "jl-import-cb";
+              cb.value = t.id;
+              cb.style.marginTop = "3px";
+              cb.disabled = !t.supported || t.alreadyImported;
+              cb.checked = Boolean(t.supported && !t.alreadyImported);
+              if (cb.checked) selectable++;
+
+              var body = document.createElement("div");
+              body.style.cssText = "min-width:0;flex:1 1 auto;";
+
+              var top = document.createElement("div");
+              top.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+              var title = document.createElement("strong");
+              title.style.fontSize = "0.88rem";
+              title.textContent = t.name || "Tuner";
+              top.appendChild(title);
+
+              var badge = document.createElement("span");
+              badge.className = "lf-cfg-badge";
+              badge.textContent = t.alreadyImported ? "ALREADY IMPORTED" : (t.supported ? String(t.detectedKind || t.type).toUpperCase() : "SKIPPED");
+              if (t.alreadyImported) badge.style.color = "#93c5fd";
+              else if (!t.supported) badge.style.color = "#fca5a5";
+              top.appendChild(badge);
+              body.appendChild(top);
+
+              var sub = document.createElement("div");
+              sub.style.cssText = "font-size:0.78rem;color:#94a3b8;margin-top:3px;word-break:break-all;";
+              sub.textContent = t.supported
+                ? (t.displayUrl + (t.hasEpg ? "  |  EPG: " + t.epgUrl : ""))
+                : (t.skipReason || "Unsupported tuner type.");
+              body.appendChild(sub);
+
+              row.appendChild(cb);
+              row.appendChild(body);
+              listEl.appendChild(row);
+            });
+            confirmBtn.disabled = selectable === 0;
+          } catch (err) {
+            listEl.innerHTML = "";
+            msgEl.style.color = "#f87171";
+            msgEl.textContent = "Failed to load native Live TV tuners: " + ((err && err.message) || err);
+          }
+        }
+
+        var importNativeBtn = page.querySelector("#JlImportNativeBtn");
+        if (importNativeBtn) importNativeBtn.addEventListener("click", openImportNativeModal);
+        var importCloseBtn = page.querySelector("#JlImportClose");
+        if (importCloseBtn) importCloseBtn.addEventListener("click", closeImportModal);
+        var importCancelBtn = page.querySelector("#JlImportCancel");
+        if (importCancelBtn) importCancelBtn.addEventListener("click", closeImportModal);
+        var importModalEl = page.querySelector("#JlImportModal");
+        if (importModalEl) importModalEl.addEventListener("click", function (ev) {
+          if (ev.target === importModalEl) closeImportModal();
+        });
+        var importConfirmBtn = page.querySelector("#JlImportConfirm");
+        if (importConfirmBtn) importConfirmBtn.addEventListener("click", async function () {
+          var checked = Array.prototype.slice.call(page.querySelectorAll(".jl-import-cb:checked")).map(function (el) { return el.value; });
+          var msgEl = page.querySelector("#JlImportMsg");
+          if (!checked.length) {
+            if (msgEl) { msgEl.style.color = "#f87171"; msgEl.textContent = "Select at least one tuner to import."; }
+            return;
+          }
+          importConfirmBtn.disabled = true;
+          if (msgEl) { msgEl.style.color = "#cbd5e1"; msgEl.textContent = "Importing selected tuner(s)..."; }
+          try {
+            var res = await ApiClient.ajax({
+              type: "POST",
+              url: ApiClient.getUrl("JellyLive/sources/import-native"),
+              data: JSON.stringify({
+                tunerIds: checked,
+                convertXtream: Boolean(page.querySelector("#JlImportConvertXtream").checked),
+                attachXmltv: Boolean(page.querySelector("#JlImportAttachXmltv").checked)
+              }),
+              contentType: "application/json",
+              dataType: "json"
+            });
+            var count = Number((res && (res.importedCount ?? res.ImportedCount)) || 0);
+            closeImportModal();
+            loadDirectSources();
+            setSrcStatus(
+              "Imported " + count + " source(s) from native Live TV. Test them below, then remove old tuners in Dashboard -> Live TV if desired.",
+              false
+            );
+          } catch (err) {
+            importConfirmBtn.disabled = false;
+            if (msgEl) { msgEl.style.color = "#f87171"; msgEl.textContent = "Import failed: " + ((err && err.message) || err); }
+          }
+        });
 
         function startSyncPolling(sourceId, sourceName) {
           activeSyncSourceId = sourceId;

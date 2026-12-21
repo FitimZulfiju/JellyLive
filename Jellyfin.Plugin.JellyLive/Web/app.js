@@ -126,6 +126,9 @@
     stop: svgIcon('<rect x="6" y="6" width="12" height="12" rx="1.5"/>'),
     refresh: svgIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
     settings: svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
+    viewGrid: svgIcon('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+    viewList: svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>'),
+    viewCompact: svgIcon('<rect x="2" y="2" width="5" height="5" rx="0.8"/><rect x="9.5" y="2" width="5" height="5" rx="0.8"/><rect x="17" y="2" width="5" height="5" rx="0.8"/><rect x="2" y="9.5" width="5" height="5" rx="0.8"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.8"/><rect x="17" y="9.5" width="5" height="5" rx="0.8"/><rect x="2" y="17" width="5" height="5" rx="0.8"/><rect x="9.5" y="17" width="5" height="5" rx="0.8"/><rect x="17" y="17" width="5" height="5" rx="0.8"/>'),
   };
 
   const state = {
@@ -482,6 +485,112 @@
     const uid = api?.getCurrentUserId?.() || "anon";
     const src = state.activeSourceId && state.activeSourceId !== "__JELLYFIN__" ? `:${state.activeSourceId}` : "";
     return `jellylive:vod-favs:${uid}${src}`;
+  }
+
+  function vodViewModeKey() {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    return `jellylive:vod-view:${uid}`;
+  }
+
+  function getVodViewMode() {
+    try {
+      const val = localStorage.getItem(vodViewModeKey());
+      return val === "list" || val === "compact" ? val : "grid";
+    } catch {
+      return "grid";
+    }
+  }
+
+  function applyVodViewMode(mode) {
+    const resolved = mode === "list" || mode === "compact" ? mode : "grid";
+    const listEl = rootEl?.querySelector("#lf-vod-list");
+    if (listEl) {
+      listEl.classList.remove("lf-vod-grid", "lf-vod-list", "lf-vod-compact");
+      listEl.classList.add(`lf-vod-${resolved}`);
+    }
+    if (rootEl) {
+      for (const btn of rootEl.querySelectorAll(".lf-vod-view-btn")) {
+        const active = btn.dataset.vodView === resolved;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+    }
+  }
+
+  function setVodViewMode(mode) {
+    const resolved = mode === "list" || mode === "compact" ? mode : "grid";
+    try {
+      localStorage.setItem(vodViewModeKey(), resolved);
+    } catch { /* noop */ }
+    applyVodViewMode(resolved);
+  }
+
+  function liveViewModeKey() {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    return `jellylive:live-view:${uid}`;
+  }
+
+  function getLiveViewMode() {
+    try {
+      const val = localStorage.getItem(liveViewModeKey());
+      return val === "compact" || val === "grid" ? val : "list";
+    } catch {
+      return "list";
+    }
+  }
+
+  function applyLiveViewMode(mode) {
+    const resolved = mode === "compact" || mode === "grid" ? mode : "list";
+    const wrap = rootEl?.querySelector("#lf-channels");
+    if (wrap) {
+      wrap.classList.remove("lf-ch-list", "lf-ch-compact", "lf-ch-grid");
+      wrap.classList.add(`lf-ch-${resolved}`);
+    }
+    if (rootEl) {
+      for (const btn of rootEl.querySelectorAll(".lf-live-view-btn")) {
+        const active = btn.dataset.liveView === resolved;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+    }
+  }
+
+  function setLiveViewMode(mode) {
+    const resolved = mode === "compact" || mode === "grid" ? mode : "list";
+    try {
+      localStorage.setItem(liveViewModeKey(), resolved);
+    } catch { /* noop */ }
+    applyLiveViewMode(resolved);
+  }
+
+  function liveFavsKey(sourceId) {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    return `jellylive:live-favs:${uid}:${sourceId || state.activeSourceId}`;
+  }
+
+  function getLiveFavSet(sourceId) {
+    try {
+      const raw = localStorage.getItem(liveFavsKey(sourceId));
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function toggleLiveFav(sourceId, channelId) {
+    const set = getLiveFavSet(sourceId);
+    const id = String(channelId);
+    const added = !set.has(id);
+    if (added) set.add(id);
+    else set.delete(id);
+    try {
+      localStorage.setItem(liveFavsKey(sourceId), JSON.stringify([...set]));
+    } catch { /* noop */ }
+    return added;
   }
 
   function getVodFavs() {
@@ -1681,6 +1790,34 @@
       });
       wrap.append(btn);
     }
+
+    // Mobile category dropdown (replaces horizontal scrolling chips on <= 860px)
+    const pane = wrap.closest(".lf-cats-pane");
+    if (pane) {
+      let sel = pane.querySelector(".lf-cat-mobile-select");
+      if (!sel) {
+        sel = document.createElement("select");
+        sel.className = "lf-cat-mobile-select";
+        sel.setAttribute("aria-label", "Select category");
+        sel.addEventListener("change", () => {
+          state.selectedCategory = sel.value;
+          state.channelLimit = CHANNELS_PAGE_SIZE;
+          state.epgLimit = EPG_PAGE_SIZE;
+          renderCategories();
+          renderChannels(CHANNELS_PAGE_SIZE);
+          if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+        });
+        pane.append(sel);
+      }
+      sel.replaceChildren();
+      for (const entry of entries) {
+        const opt = document.createElement("option");
+        opt.value = entry.id;
+        opt.textContent = `${entry.label} (${entry.count})`;
+        opt.selected = state.selectedCategory === entry.id;
+        sel.append(opt);
+      }
+    }
   }
 
   function renderCategories() {
@@ -1780,6 +1917,13 @@
       favBtn.textContent = isFav ? "★" : "☆";
       favBtn.addEventListener("click", async (ev) => {
         ev.stopPropagation();
+        if (ch.__sourceId) {
+          const nextFav = toggleLiveFav(ch.__sourceId, ch.Id);
+          ch.UserData = { ...(ch.UserData || {}), IsFavorite: nextFav };
+          renderCategories();
+          renderChannels();
+          return;
+        }
         const userId = api?.getCurrentUserId?.();
         if (!api || !userId) return;
         const nextFav = !ch.UserData?.IsFavorite;
@@ -1832,7 +1976,7 @@
     }
     if (list.length > visible.length) {
       const moreWrap = document.createElement("div");
-      moreWrap.style.cssText = "display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px 0;";
+      moreWrap.style.cssText = "grid-column:1 / -1;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px 0;";
       const moreBtn = document.createElement("button");
       moreBtn.type = "button";
       moreBtn.className = "lf-btn lf-btn-primary";
@@ -3298,10 +3442,15 @@
               <span class="lf-pane-title">${ICONS.tv}<span>Channels</span></span>
               <span style="display:inline-flex;align-items:center;gap:6px;">
                 <button type="button" id="lf-clear-recents-btn" class="lf-btn lf-btn-xs" title="Clear all recently watched history" hidden><span>Clear all</span><span id="lf-clear-recents-count" class="lf-btn-badge">0</span></button>
+                <div class="lf-vod-view-toggle" role="group" aria-label="Channel display mode">
+                  <button type="button" class="lf-live-view-btn" data-live-view="list" title="List view" aria-label="List view" aria-pressed="true">${ICONS.viewList}</button>
+                  <button type="button" class="lf-live-view-btn" data-live-view="compact" title="Compact list" aria-label="Compact list" aria-pressed="false">${ICONS.viewCompact}</button>
+                  <button type="button" class="lf-live-view-btn" data-live-view="grid" title="Logo grid" aria-label="Logo grid" aria-pressed="false">${ICONS.viewGrid}</button>
+                </div>
                 <span id="lf-ch-count">0</span>
               </span>
             </div>
-            <div id="lf-channels" class="lf-scroll"></div>
+            <div id="lf-channels" class="lf-scroll lf-ch-list"></div>
           </section>
           <div id="lf-live-split-2" class="lf-splitter" role="separator" aria-orientation="vertical" title="Drag to resize (double-click to reset)">
             <div class="lf-split-controls">
@@ -3371,7 +3520,14 @@
           <section id="lf-vod-pane" class="lf-pane" style="border-right:0;">
             <div class="lf-pane-header">
               <span class="lf-pane-title">${ICONS.film}<span>VOD Titles</span></span>
-              <span id="lf-vod-count">0</span>
+              <div class="lf-vod-header-right">
+                <div class="lf-vod-view-toggle" role="group" aria-label="VOD display mode">
+                  <button type="button" class="lf-vod-view-btn" data-vod-view="grid" title="Poster grid" aria-label="Poster grid" aria-pressed="true">${ICONS.viewGrid}</button>
+                  <button type="button" class="lf-vod-view-btn" data-vod-view="list" title="List view" aria-label="List view" aria-pressed="false">${ICONS.viewList}</button>
+                  <button type="button" class="lf-vod-view-btn" data-vod-view="compact" title="Compact grid" aria-label="Compact grid" aria-pressed="false">${ICONS.viewCompact}</button>
+                </div>
+                <span id="lf-vod-count">0</span>
+              </div>
             </div>
             <div class="lf-scroll">
               <div id="lf-vod-list" class="lf-vod-grid"></div>
@@ -3595,8 +3751,90 @@
       }
     }
 
+    const vodSheetEl = document.createElement("div");
+    vodSheetEl.id = "lf-vod-mobile-sheet";
+    vodSheetEl.className = "lf-vod-sheet";
+    vodSheetEl.hidden = true;
+    rootEl.append(vodSheetEl);
+
+    const closeVodSheet = () => { vodSheetEl.hidden = true; };
+    const syncMobileVodTabLabel = () => {
+      const vodTabLabel = rootEl.querySelector('.lf-tab[data-tab="vod"] span');
+      if (!vodTabLabel) return;
+      const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
+      if (!isMobile) {
+        vodTabLabel.textContent = "VOD";
+        return;
+      }
+      const activePill = rootEl.querySelector("#lf-vod-toolbar .lf-pill.active");
+      const rawText = activePill ? (activePill.childNodes[0]?.textContent || activePill.textContent || "").trim() : "";
+      vodTabLabel.textContent = rawText ? `VOD · ${rawText}` : "VOD";
+    };
+    const openVodSheet = () => {
+      const toolbar = rootEl.querySelector("#lf-vod-toolbar");
+      if (!toolbar) return;
+      const srcBtns = [...toolbar.querySelectorAll("button.lf-pill")];
+      if (!srcBtns.length) return;
+      vodSheetEl.replaceChildren();
+      for (const orig of srcBtns) {
+        const clone = document.createElement("button");
+        clone.type = "button";
+        clone.className = orig.className;
+        clone.innerHTML = orig.innerHTML;
+        clone.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          closeVodSheet();
+          orig.click();
+          window.setTimeout(syncMobileVodTabLabel, 0);
+        });
+        vodSheetEl.append(clone);
+      }
+      vodSheetEl.hidden = false;
+    };
+    document.addEventListener("click", (ev) => {
+      const vodTabBtn = rootEl.querySelector('.lf-tab[data-tab="vod"]');
+      if (!vodSheetEl.hidden && !vodSheetEl.contains(ev.target) && !(vodTabBtn && vodTabBtn.contains(ev.target))) {
+        closeVodSheet();
+      }
+    });
+    window.addEventListener("resize", () => {
+      closeVodSheet();
+      syncMobileVodTabLabel();
+    });
+    // Keep mobile VOD tab label synced whenever toolbar re-renders
+    const toolbarEl = rootEl.querySelector("#lf-vod-toolbar");
+    if (toolbarEl && typeof MutationObserver !== "undefined") {
+      new MutationObserver(syncMobileVodTabLabel).observe(toolbarEl, { childList: true, subtree: true, attributes: true });
+    }
+
+    for (const btn of rootEl.querySelectorAll(".lf-vod-view-btn")) {
+      btn.addEventListener("click", () => {
+        setVodViewMode(btn.dataset.vodView);
+      });
+    }
+    applyVodViewMode(getVodViewMode());
+
+    for (const btn of rootEl.querySelectorAll(".lf-live-view-btn")) {
+      btn.addEventListener("click", () => {
+        setLiveViewMode(btn.dataset.liveView);
+      });
+    }
+    applyLiveViewMode(getLiveViewMode());
+
     for (const btn of rootEl.querySelectorAll(".lf-tab")) {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("click", (ev) => {
+        const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
+        const target = btn.dataset.tab;
+        if (isMobile && target === TAB_VOD && state.activeTab === TAB_VOD) {
+          ev.stopPropagation();
+          if (vodSheetEl.hidden) openVodSheet();
+          else closeVodSheet();
+          return;
+        }
+        closeVodSheet();
+        switchTab(target);
+        syncMobileVodTabLabel();
+      });
     }
 
     const searchEl = rootEl.querySelector("#lf-search");
@@ -4643,6 +4881,12 @@
       }
 
       video.addEventListener("click", () => {
+        const isCoarse = window.matchMedia?.("(pointer: coarse)").matches;
+        if (isCoarse && !video.paused && !video.ended && !box.classList.contains("lf-vctl-active")) {
+          // On touch screens, first tap reveals controls instead of pausing unexpectedly
+          poke();
+          return;
+        }
         if (video.paused || video.ended) void video.play().catch(() => {});
         else video.pause();
         poke();
@@ -4966,6 +5210,10 @@
     const cached = !forceRefresh ? state.sourceCache.get(sourceId) : null;
     if (cached && Array.isArray(cached.channels)) {
       if (seq !== state.sourceSwitchSeq) return;
+      const favSet = getLiveFavSet(sourceId);
+      for (const c of cached.channels) {
+        c.UserData = { ...(c.UserData || {}), IsFavorite: favSet.has(String(c.Id)) };
+      }
       state.channels = cached.channels;
       return;
     }
@@ -4986,15 +5234,17 @@
       for (const c of catsRes?.categories || []) {
         catMap.set(c.id ?? c.Id, c.name ?? c.Name);
       }
+      const favSet = getLiveFavSet(sourceId);
       const mapped = (chRes?.channels || []).map((c) => {
         const catId = c.categoryId ?? c.CategoryId ?? "";
+        const id = c.id ?? c.Id;
         return {
-          Id: c.id ?? c.Id,
+          Id: id,
           Name: c.name ?? c.Name,
           ChannelNumber: c.number ?? c.Number ?? "",
           __category: catMap.get(catId) || "Uncategorized",
           __sourceId: sourceId,
-          UserData: { IsFavorite: false },
+          UserData: { IsFavorite: favSet.has(String(id)) },
           CurrentProgram: null,
         };
       });

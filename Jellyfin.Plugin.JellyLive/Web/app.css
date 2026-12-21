@@ -396,6 +396,10 @@ html.jellylive-active body {
   scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
 }
 
+.lf-cat-mobile-select {
+  display: none;
+}
+
 .lf-cat-item {
   width: 100%;
   text-align: left;
@@ -476,6 +480,119 @@ html.jellylive-active body {
 .lf-ch-item.active {
   background: var(--lf-accent-soft);
   border-color: var(--lf-accent-border);
+}
+
+/* Live TV Compact List mode */
+#lf-channels.lf-ch-compact .lf-ch-item {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 4px 8px;
+  min-height: 36px;
+  gap: 8px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+}
+
+#lf-channels.lf-ch-compact .lf-ch-lead {
+  flex-direction: row;
+  width: auto;
+  gap: 6px;
+}
+
+#lf-channels.lf-ch-compact .lf-ch-num {
+  min-width: 28px;
+  text-align: right;
+  font-size: 0.68rem;
+}
+
+#lf-channels.lf-ch-compact .lf-ch-logo,
+#lf-channels.lf-ch-compact .lf-ch-logo-fallback {
+  width: 28px;
+  height: 18px;
+  font-size: 0.54rem;
+}
+
+#lf-channels.lf-ch-compact .lf-ch-name {
+  font-size: 0.8rem;
+}
+
+#lf-channels.lf-ch-compact .lf-ch-prog,
+#lf-channels.lf-ch-compact .lf-progress-track {
+  display: none;
+}
+
+/* Live TV Logo Grid mode */
+#lf-channels.lf-ch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+
+#lf-channels.lf-ch-grid > :not(.lf-ch-item) {
+  grid-column: 1 / -1;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px 6px 8px;
+  margin: 0;
+  min-height: 86px;
+  text-align: center;
+  border-color: var(--lf-border);
+}
+
+#lf-channels.lf-ch-grid .lf-ch-lead {
+  width: auto;
+  gap: 0;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 0.62rem;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-logo,
+#lf-channels.lf-ch-grid .lf-ch-logo-fallback {
+  width: 52px;
+  height: 30px;
+  font-size: 0.7rem;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-meta {
+  width: 100%;
+  align-items: center;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-name {
+  font-size: 0.74rem;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  width: 100%;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-prog,
+#lf-channels.lf-ch-grid .lf-progress-track {
+  display: none;
+}
+
+#lf-channels.lf-ch-grid .lf-fav-btn,
+#lf-channels.lf-ch-grid .lf-ch-actions {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+#lf-channels.lf-ch-grid .lf-ch-actions .lf-fav-btn {
+  position: static;
 }
 
 .lf-ch-lead {
@@ -1111,10 +1228,162 @@ html.jellylive-active body {
   pointer-events: none;
 }
 
+.lf-vod-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.lf-vod-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--lf-surface-2);
+  border: 1px solid var(--lf-border);
+}
+
+.lf-vod-view-btn,
+.lf-live-view-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--lf-muted);
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.lf-vod-view-btn:hover,
+.lf-live-view-btn:hover {
+  color: var(--lf-text);
+  background: color-mix(in srgb, var(--lf-text) 8%, transparent);
+}
+
+.lf-vod-view-btn.active,
+.lf-live-view-btn.active {
+  background: var(--lf-accent-soft);
+  color: var(--lf-accent);
+}
+
+.lf-vod-view-btn svg,
+.lf-vod-view-btn .lf-ico,
+.lf-live-view-btn svg,
+.lf-live-view-btn .lf-ico {
+  width: 13px;
+  height: 13px;
+}
+
 .lf-vod-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 10px;
+}
+
+.lf-vod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lf-vod-list .lf-vod-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px 5px 5px;
+  min-height: 62px;
+}
+
+.lf-vod-list .lf-vod-card:hover {
+  transform: none;
+}
+
+.lf-vod-list .lf-vod-poster,
+.lf-vod-list .lf-vod-poster-empty {
+  width: 40px;
+  height: 56px;
+  aspect-ratio: auto;
+  border-radius: 5px;
+  flex: none;
+  padding: 2px;
+  font-size: 0.62rem;
+}
+
+.lf-vod-list .lf-vod-meta {
+  flex: 1 1 auto;
+  padding: 0;
+  gap: 3px;
+}
+
+.lf-vod-list .lf-vod-title {
+  font-size: 0.85rem;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.lf-vod-list .lf-vod-sub {
+  font-size: 0.72rem;
+}
+
+.lf-vod-list .lf-ch-actions {
+  margin-left: auto;
+  align-self: center;
+  flex: none;
+}
+
+.lf-vod-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+
+.lf-vod-compact .lf-vod-card {
+  position: relative;
+}
+
+.lf-vod-compact .lf-vod-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20px 5px 5px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88));
+  pointer-events: none;
+}
+
+.lf-vod-compact .lf-vod-title {
+  font-size: 0.7rem;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.lf-vod-compact .lf-vod-sub {
+  display: none;
+}
+
+.lf-vod-compact .lf-ch-actions {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  margin: 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.lf-vod-compact .lf-vod-card:hover .lf-ch-actions,
+.lf-vod-compact .lf-vod-card:focus-within .lf-ch-actions,
+.lf-vod-compact .lf-ch-actions:has(.is-fav) {
+  opacity: 1;
 }
 
 .lf-vod-card {
@@ -1723,87 +1992,418 @@ html.jellylive-active .toastContainer {
   }
 }
 
+/* ── Modern Mobile App Redesign (<= 860px, desktop untouched) ───────── */
 @media (max-width: 860px) {
+  #jellylive-root {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Sleek compact top bar */
   .lf-topbar {
-    padding: 6px 10px;
-    gap: 6px 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px 6px;
+    gap: 6px;
+    min-height: 0;
   }
   #lf-btn-home {
     order: 1;
+    padding: 0 8px;
+    min-width: 34px;
+    height: 34px;
+    justify-content: center;
+  }
+  #lf-btn-home span {
+    display: none;
   }
   .lf-brand {
     order: 2;
+    font-size: 0.96rem;
+    gap: 6px;
   }
-  .lf-topbar-actions {
-    order: 3;
-    margin-left: auto;
-  }
-  .lf-tabs {
-    order: 4;
-  }
-  .lf-vod-inline-bar {
-    order: 5;
+  .lf-brand-logo {
+    width: 22px;
+    height: 22px;
   }
   .lf-result-count {
-    order: 6;
-    margin-left: auto;
-  }
-  .lf-search-wrap {
-    flex: 1 1 100%;
-    max-width: none;
-    min-width: 0;
-    order: 10;
-  }
-  .lf-search {
-    height: 38px;
-    font-size: 16px;
-    padding: 0 34px 0 34px;
-  }
-  .lf-main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 190px minmax(0, 1fr);
-  }
-  .lf-epg-grid-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .lf-epg-ch-splitter {
     display: none;
   }
-  .lf-vod-main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 45% minmax(0, 1fr);
+  .lf-topbar-actions {
+    order: 4;
+    margin-left: 0;
+    gap: 5px;
   }
-  .lf-stage {
-    grid-template-rows: 52% 6px minmax(0, 1fr);
+  #lf-btn-classic {
+    padding: 0 8px;
+    min-width: 34px;
+    height: 34px;
+    justify-content: center;
+  }
+  #lf-btn-classic span {
+    display: none;
+  }
+  .lf-btn-icon {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 8px;
+  }
+  .lf-source-select {
+    height: 34px;
+    max-width: 112px;
+    font-size: 0.76rem;
+    border-radius: 9px;
+  }
+  /* Floating toast pill above bottom tab bar (never shifts top-bar buttons) */
+  .lf-activity-pill {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index: 20600;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    height: 30px;
+    font-size: 0.72rem;
+    padding: 0 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* Compact top-bar search icon centered in remaining space */
+  .lf-search-wrap {
+    order: 3;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    margin: 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .lf-search {
+    display: none;
+  }
+  .lf-search-icon {
+    position: static;
+    transform: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    border: 1px solid var(--lf-border);
+    background: var(--lf-surface-2);
+    color: var(--lf-text);
+  }
+  .lf-search-clear {
+    position: static;
+    transform: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Moved into center VOD tab picker sheet on mobile (saves top vertical space) */
+  .lf-vod-inline-bar {
+    display: none !important;
+  }
+
+  /* Compact inline thumb-friendly bottom tab bar (left Live TV, wide center VOD, right EPG) */
+  .lf-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px max(6px, env(safe-area-inset-bottom, 6px));
+    background: color-mix(in srgb, var(--lf-surface) 94%, #000 6%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--lf-border);
+    border-radius: 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.32);
+  }
+  .lf-tabs .lf-tab {
+    flex: 1 1 0;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    border: 0;
+    background: transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-tabs .lf-tab[data-tab="vod"] {
+    flex: 1.55 1 0;
+  }
+  .lf-tabs .lf-tab[data-tab="vod"].active::after {
+    content: "▴";
+    font-size: 0.65rem;
+    opacity: 0.8;
+    margin-left: 1px;
+  }
+  .lf-tabs .lf-tab.active {
+    background: var(--lf-accent-soft);
+    color: var(--lf-accent);
+  }
+  .lf-tabs .lf-tab .lf-ico {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+
+  /* Mobile VOD library picker sheet above bottom bar */
+  .lf-vod-sheet {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    z-index: 20550;
+    width: min(360px, calc(100vw - 20px));
+    padding: 10px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--lf-surface) 96%, #000 4%);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--lf-border);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .lf-vod-sheet[hidden] {
+    display: none !important;
+  }
+  .lf-vod-sheet .lf-pill {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 120px;
+    justify-content: center;
+    min-height: 38px;
+    font-size: 0.82rem;
+    border-radius: 10px;
+  }
+
+  /* Hide desktop splitters on mobile */
+  .lf-splitter,
+  .lf-hsplitter,
+  .lf-epg-ch-splitter {
+    display: none !important;
+  }
+
+  /* Live TV: Pinned 16:9 player -> Category chips -> Full-width channel list */
+  .lf-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #lf-live-stage {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    flex: none;
     min-width: 0;
     max-width: 100%;
+    padding: 6px 8px 4px;
+    gap: 6px;
+    border-bottom: 1px solid var(--lf-border);
   }
-  .lf-controls-bar {
+  #lf-live-stage .lf-stage-top {
+    padding: 0;
+    flex: none;
+  }
+  #lf-live-stage .lf-player-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 30dvh;
+    height: auto;
+    border-radius: 12px;
+  }
+  #lf-live-stage .lf-stage-bottom {
+    overflow: visible;
+    padding: 0;
+    gap: 4px;
+  }
+  #lf-live-stage .lf-controls-bar {
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 10px;
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
   }
-  .lf-splitter {
+  #lf-live-stage .lf-now-info {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  #lf-live-stage .lf-epg-card {
     display: none;
+  }
+  #lf-live-cat-pane {
+    order: 2;
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--lf-border);
+  }
+  #lf-live-ch-pane {
+    order: 3;
+    flex: 1 1 auto;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  /* Native category dropdown on mobile (replaces long horizontal chip scroll) */
+  .lf-cats-pane .lf-pane-header,
+  .lf-cats-pane .lf-scroll {
+    display: none !important;
+  }
+  .lf-cats-pane {
+    padding: 6px 10px;
+  }
+  .lf-cat-mobile-select {
+    display: block;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--lf-border);
+    background: var(--lf-surface-2);
+    color: var(--lf-text);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    box-sizing: border-box;
+  }
+
+  /* Touch-friendly Live TV channel list */
+  #lf-channels {
+    padding: 6px 8px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lf-ch-item {
+    padding: 9px 10px;
+    min-height: 54px;
+    border-radius: 12px;
+    margin-bottom: 6px;
+  }
+  #lf-channels.lf-ch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)) !important;
+    gap: 6px !important;
+  }
+  .lf-live-view-btn {
+    width: 28px;
+    height: 26px;
+  }
+
+  /* VOD: Pinned player on top -> Responsive poster grid below */
+  .lf-vod-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #lf-vod-stage {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px 8px 4px;
+    gap: 6px;
+    border-bottom: 1px solid var(--lf-border);
+  }
+  #lf-vod-stage .lf-stage-top {
+    padding: 0;
+    flex: none;
+  }
+  #lf-vod-stage .lf-player-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 30dvh;
+    height: auto;
+    border-radius: 12px;
+  }
+  #lf-vod-stage .lf-stage-bottom {
+    max-height: 22dvh;
+    overflow-y: auto;
+    padding: 0;
+    gap: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  #lf-vod-pane {
+    order: 2;
+    flex: 1 1 auto;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  #lf-vod-pane .lf-scroll {
+    padding: 8px 10px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lf-vod-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .lf-vod-compact {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)) !important;
+    gap: 6px !important;
+  }
+  .lf-vod-view-btn {
+    width: 28px;
+    height: 26px;
+  }
+
+  /* EPG Guide: Chips on top -> Scrollable timeline grid */
+  .lf-epg-grid-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #lf-epg-stage {
+    --lf-epg-ch-w: 112px !important;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .lf-pane {
     min-width: 0;
     max-width: 100%;
     border-right: 0;
-    border-bottom: 1px solid var(--lf-border);
   }
-  .lf-cats-pane .lf-scroll {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 6px 8px;
+
+  /* Touch-friendly video overlay controls */
+  .lf-vctl {
+    padding: 16px 8px 8px;
   }
-  .lf-cat-item {
-    width: auto;
-    margin: 0;
-    flex: none;
+  .lf-vctl-row {
+    gap: 4px;
+  }
+  .lf-vctl-btn {
+    min-width: 32px;
+    height: 32px;
+  }
+  .lf-vctl-vol {
+    width: 48px;
+  }
+  .lf-controls-bar {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 }
 
