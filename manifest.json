@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.0.0.4",
+        "changelog": "v2.0.0.4: Stack Live TV channel number above logo/fallback badge to free up horizontal space, fix seek bar jumping on auto-remuxed AAC VOD streams (probed real duration + server-side -ss seeking), clear stale AAC seek state on stop/switch, and expand browser-incompatible audio codec detection (ec3, ac4, lpcm, wmav1, wmalossless, amr_nb, amr_wb)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.0.0.4/jellylive_2.0.0.4.zip",
+        "checksum": "f7873bd3706280ba7b89d21c949ec1d2",
+        "timestamp": "2026-12-21T04:05:29Z"
+      },
+      {
         "version": "2.0.0.3",
         "changelog": "v2.0.0.3: Fix mobile modal clipping (scrollable User Settings form with sticky Cancel/Save footer, responsive dvh sizing and safe-area padding across Admin Category Filter, Sync Progress, VOD Details, and Cast menu) and add automatic silent audio remux for direct VOD Movies/Series (probes AC3/EAC3/DTS/TrueHD via ffprobe, remuxes audio-only to AAC with ffmpeg -c:v copy, and flashes a subtle info notice in the top-bar activity pill)",
         "targetAbi": "12.0.0.0",
