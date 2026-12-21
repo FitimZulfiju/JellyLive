@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.2.0.0",
+        "changelog": "v2.2.0.0: Per-User Source Views (lightweight profiles sharing credentials & cache with Duplicate View, Duplicate, Select All/Clear, strict non-admin isolation, and server-side API + stream proxy enforcement), 85vw x 85vh split Filter Modal with draggable divider and per-channel/item toggles, optional 'Inherit Jellyfin native Live TV access for unassigned users' toggle, VOD Tab Libraries (All/Custom) alongside direct IPTV sources, and live version footer in user Settings modal. Closes #13",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.2.0.0/jellylive_2.2.0.0.zip",
+        "checksum": "96b6a0f4a5fa75d1d03874a0b9a59e14",
+        "timestamp": "2026-12-21T23:36:36Z"
+      },
+      {
         "version": "2.1.0.4",
         "changelog": "v2.1.0.4: Fix JellyLive access toggles (hide drawer/Home entry points and redirect #/jellylive when Enable JellyLive UI is off; fix Open JellyLive TV pill when Open by default is off) and add README section 'Migrating from native Jellyfin Live TV' (import first, verify, then optionally remove native tuners)",
         "targetAbi": "12.0.0.0",
