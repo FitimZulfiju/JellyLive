@@ -124,7 +124,7 @@ describe("Theme definitions & CSS invariants", () => {
     assert.match(APP_CSS, /\.lf-tab\[hidden\]\s*\{[^}]*display:\s*none\s*!important/i);
     assert.match(APP_CSS, /\.lf-activity-pill\b/);
     assert.match(APP_CSS, /\.lf-btn-badge\b/);
-    assert.match(APP_CSS, /grid-template-columns:\s*40px minmax\(0, 1fr\) auto;/);
+    assert.match(APP_CSS, /grid-template-columns:\s*2\.5rem minmax\(0, 1fr\) auto;/);
     assert.match(APP_CSS, /\.lf-ch-lead\s*\{/);
     assert.match(APP_CSS, /::-webkit-scrollbar-track/);
     assert.doesNotMatch(APP_CSS, /rgba\(15,\s*23,\s*42,\s*0\.45\)/);

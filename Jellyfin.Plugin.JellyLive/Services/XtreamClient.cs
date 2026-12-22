@@ -159,7 +159,10 @@ public sealed class XtreamClient
                 PosterUrl: EmptyToNull(item["stream_icon"]?.ToString()),
                 BackdropUrl: null,
                 Plot: EmptyToNull(item["plot"]?.ToString()),
-                Year: EmptyToNull(item["year"]?.ToString()),
+                Year: EmptyToNull(item["year"]?.ToString())
+                    ?? EmptyToNull(item["releaseDate"]?.ToString())
+                    ?? EmptyToNull(item["release_date"]?.ToString())
+                    ?? EmptyToNull(item["releasedate"]?.ToString()),
                 Rating: ParseDouble(item["rating"]?.ToString()),
                 ContainerExtension: ext,
                 StreamUrl: BuildVodStreamUrl(source, id, ext)));
@@ -197,7 +200,10 @@ public sealed class XtreamClient
                 PosterUrl: EmptyToNull(item["cover"]?.ToString()),
                 BackdropUrl: backdrop,
                 Plot: EmptyToNull(item["plot"]?.ToString()),
-                Year: EmptyToNull(item["releaseDate"]?.ToString()),
+                Year: EmptyToNull(item["releaseDate"]?.ToString())
+                    ?? EmptyToNull(item["release_date"]?.ToString())
+                    ?? EmptyToNull(item["releasedate"]?.ToString())
+                    ?? EmptyToNull(item["year"]?.ToString()),
                 Rating: ParseDouble(item["rating"]?.ToString()),
                 ContainerExtension: null,
                 StreamUrl: null));
