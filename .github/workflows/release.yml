@@ -146,9 +146,7 @@ jobs:
               "timestamp": timestamp,
           }
 
-          versions = [v for v in manifest[0].get("versions", []) if v.get("version") != version]
-          versions.insert(0, entry)
-          manifest[0]["versions"] = versions
+          manifest[0]["versions"] = [entry]
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           PY
           git add manifest.json
