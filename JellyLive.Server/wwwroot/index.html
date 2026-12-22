@@ -213,8 +213,9 @@
         setPlayerStatus("Stream is not HLS and browser lacks MSE MPEG-TS support.", true);
         return;
       }
+      const tsUrl = (activeKind === "live" && !url.includes("ext=")) ? (url + (url.includes("?") ? "&" : "?") + "ext=ts") : url;
       setPlayerStatus("Playing via MPEG-TS fallback...");
-      mts = mpegts.createPlayer({ type: "mpegts", isLive: activeKind === "live", url });
+      mts = mpegts.createPlayer({ type: "mpegts", isLive: activeKind === "live", url: tsUrl });
       mts.attachMediaElement(video);
       mts.load();
       mts.on(mpegts.Events.ERROR, (t, d) => setPlayerStatus("Playback error: " + (d || t), true));
@@ -229,7 +230,10 @@
       setPlayerStatus("Loading stream...");
       if (hls) { hls.destroy(); hls = null; }
       if (mts) { try { mts.destroy(); } catch {} mts = null; }
-      if (window.Hls && Hls.isSupported() && url.includes("/live/")) {
+      if (activeKind === "live" && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
+        // Use ?ext=ts directly for Live TV so session-bound HLS segment tokens never 401
+        playMpegTs(url, video);
+      } else if (window.Hls && Hls.isSupported() && url.includes("/live/")) {
         hls = new Hls(); hls.loadSource(url); hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setPlayerStatus("");
