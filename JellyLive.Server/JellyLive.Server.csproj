@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>JellyLive.Server</RootNamespace>
+    <AssemblyName>JellyLive.Server</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>2.2.0.0</Version>
+    <Authors>FitimZulfiju</Authors>
+    <Company>JellyLive</Company>
+    <Product>JellyLive Server</Product>
+    <Description>Standalone IPTV server, Plex/Emby HDHomeRun proxy, and PWA web player powered by JellyLive core.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <!-- Reuse pure JellyLive core files directly (single source of truth, zero duplication, plugin packaging untouched) -->
+  <ItemGroup>
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Models\SourceModels.cs" Link="Core\Models\SourceModels.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\M3uSourceClient.cs" Link="Core\Services\M3uSourceClient.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\XtreamClient.cs" Link="Core\Services\XtreamClient.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\StalkerClient.cs" Link="Core\Services\StalkerClient.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\SourceAutoDetector.cs" Link="Core\Services\SourceAutoDetector.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\SourceFilterHelper.cs" Link="Core\Services\SourceFilterHelper.cs" />
+    <Compile Include="..\Jellyfin.Plugin.JellyLive\Services\StreamProxyService.cs" Link="Core\Services\StreamProxyService.cs" />
+  </ItemGroup>
+
+</Project>

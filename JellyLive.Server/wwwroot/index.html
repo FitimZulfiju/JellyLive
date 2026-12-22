@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>JellyLive Server</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#00a4dc" />
+  <style>
+    :root { color-scheme: dark; --bg:#0b1120; --surface:#111827; --surface2:#0f172a; --border:#1f2937; --accent:#00a4dc; --text:#f1f5f9; --muted:#94a3b8; --ok:#22c55e; --err:#ef4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 20px; background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:20; }
+    h1 { margin:0; font-size:1.05rem; display:flex; align-items:center; gap:8px; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); }
+    main { max-width:1180px; margin:0 auto; padding:16px 18px 44px; display:grid; gap:14px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:15px 17px; }
+    .card h2 { margin:0 0 10px; font-size:0.94rem; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
+    .urlbox { display:flex; align-items:center; gap:6px; margin-top:4px; }
+    code { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--surface2); border:1px solid var(--border); padding:5px 8px; border-radius:6px; font-size:0.8rem; color:#7dd3fc; }
+    input, select, textarea, button { font: inherit; border-radius:8px; border:1px solid var(--border); padding:8px 10px; background:var(--surface2); color:var(--text); }
+    textarea { width:100%; min-height:76px; resize:vertical; font-size:0.85rem; }
+    button { background:var(--accent); color:#fff; border:0; font-weight:600; cursor:pointer; padding:8px 13px; white-space:nowrap; }
+    button.sec { background:#1e293b; border:1px solid var(--border); }
+    button.sm { padding:5px 9px; font-size:0.78rem; }
+    button.active { background:rgba(0,164,220,0.22); border:1px solid var(--accent); color:#7dd3fc; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:700; background:rgba(0,164,220,0.18); color:#7dd3fc; letter-spacing:0.04em; }
+    .list { display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:380px; overflow:auto; }
+    .item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; border-radius:8px; background:var(--surface2); border:1px solid var(--border); }
+    .muted { color:var(--muted); font-size:0.82rem; }
+    .ok { color:var(--ok); }
+    .err { color:var(--err); }
+    video { width:100%; max-height:420px; border-radius:10px; background:#000; }
+    .tabs { display:flex; gap:6px; margin-top:8px; }
+    .field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span class="dot"></span> JellyLive Server <span class="badge">SMART AUTO-DETECT</span></h1>
+    <span class="muted">Plex / Emby HDHomeRun &amp; PWA</span>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Plex / Emby / M3U Integration URLs</h2>
+      <div class="grid">
+        <div><div class="muted">HDHomeRun Tuner URL (Plex / Emby)</div><div class="urlbox"><code id="url-hdhr"></code><button class="sec sm" onclick="copyTxt('url-hdhr', this)">Copy</button></div></div>
+        <div><div class="muted">Lineup JSON</div><div class="urlbox"><code id="url-lineup"></code><button class="sec sm" onclick="copyTxt('url-lineup', this)">Copy</button></div></div>
+        <div><div class="muted">Standard M3U Playlist</div><div class="urlbox"><code id="url-m3u"></code><button class="sec sm" onclick="copyTxt('url-m3u', this)">Copy</button></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Add IPTV Source</span>
+        <span id="detect-badge" class="badge" hidden></span>
+      </h2>
+      <div class="muted" style="margin-bottom:6px;">Paste an M3U link, Xtream <code>get.php</code> URL, multi-line Xtream credentials, or Stalker Portal URL + MAC address - fields auto-fill automatically.</div>
+      <textarea id="s-raw" placeholder="Examples:&#10;https://iptv-org.github.io/iptv/categories/sports.m3u&#10;http://host:8080/get.php?username=USER&amp;password=PASS&#10;Portal: http://portal.example/c/&#10;MAC: 00:1A:79:XX:XX:XX" oninput="debouncedDetect()"></textarea>
+      <div class="field-grid">
+        <input id="s-name" placeholder="Source Name (auto-suggested)" />
+        <select id="s-type" onchange="syncTypeFields()">
+          <option value="0">M3U Playlist</option>
+          <option value="1">Xtream Codes</option>
+          <option value="2">Stalker Portal (MAC)</option>
+        </select>
+        <input id="s-url" placeholder="Server URL / M3U URL" />
+        <input id="s-user" class="xt-only" placeholder="Username" />
+        <input id="s-pass" class="xt-only" type="password" placeholder="Password" />
+        <input id="s-mac" class="st-only" placeholder="MAC (00:1A:79:XX:XX:XX)" />
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="sec" onclick="testSrc()">Test Connection</button>
+        <button onclick="saveSrc()">Save Source</button>
+        <button class="sec" onclick="clearForm()">Clear</button>
+        <span id="s-msg" class="muted"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Configured Sources <span id="src-count" class="badge">0</span></h2>
+      <div id="sources" class="list"></div>
+    </div>
+
+    <div class="card" id="player-card" hidden>
+      <h2><span id="now-playing">Now Playing</span><button class="sec sm" onclick="stopPlayer()">Stop</button></h2>
+      <video id="video" controls playsinline></video>
+      <div id="player-status" class="muted" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="card" id="browse-card" hidden>
+      <h2>
+        <span id="browse-title">Browse</span>
+        <input id="browse-search" placeholder="Filter..." oninput="renderItems()" style="padding:5px 9px;font-size:0.82rem;max-width:220px;" />
+      </h2>
+      <div class="tabs">
+        <button class="sec sm active" data-kind="live" onclick="switchKind('live')">Live TV</button>
+        <button class="sec sm" data-kind="vod" onclick="switchKind('vod')">Movies</button>
+        <button class="sec sm" data-kind="series" onclick="switchKind('series')">Series</button>
+      </div>
+      <div id="items" class="list"></div>
+      <div id="episodes-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <strong id="ep-title">Episodes</strong>
+          <button class="sec sm" onclick="document.getElementById('episodes-panel').hidden=true">Close</button>
+        </div>
+        <div id="ep-list" class="list"></div>
+      </div>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+  <script>
+    const origin = location.origin;
+    document.getElementById("url-hdhr").textContent = origin;
+    document.getElementById("url-lineup").textContent = origin + "/lineup.json";
+    document.getElementById("url-m3u").textContent = origin + "/playlist.m3u";
+
+    let detectTimer = null, hls = null, mts = null, activeSource = null, activeKind = "live", loadedItems = [];
+
+    function copyTxt(id, btn) {
+      navigator.clipboard?.writeText(document.getElementById(id).textContent);
+      const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => btn.textContent = old, 1200);
+    }
+
+    function syncTypeFields() {
+      const t = document.getElementById("s-type").value;
+      document.querySelectorAll(".xt-only").forEach(el => el.style.display = t === "1" ? "" : "none");
+      document.querySelectorAll(".st-only").forEach(el => el.style.display = t === "2" ? "" : "none");
+    }
+
+    function suggestName(url) {
+      try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
+    }
+
+    function debouncedDetect() {
+      clearTimeout(detectTimer);
+      detectTimer = setTimeout(runDetect, 220);
+    }
+
+    async function runDetect() {
+      const raw = document.getElementById("s-raw").value.trim();
+      const badge = document.getElementById("detect-badge");
+      if (!raw) { badge.hidden = true; return; }
+      const r = await fetch("/api/sources/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
+      if (!r.ok) return;
+      const d = await r.json();
+      document.getElementById("s-type").value = String(d.type);
+      if (d.url) document.getElementById("s-url").value = d.url;
+      if (d.username) document.getElementById("s-user").value = d.username;
+      if (d.password) document.getElementById("s-pass").value = d.password;
+      if (d.macAddress) document.getElementById("s-mac").value = d.macAddress;
+      if (!document.getElementById("s-name").value.trim() && d.url) document.getElementById("s-name").value = suggestName(d.url);
+      badge.textContent = d.reason || ("Detected " + d.typeName);
+      badge.hidden = false;
+      syncTypeFields();
+    }
+
+    function payload() {
+      const url = document.getElementById("s-url").value.trim();
+      return {
+        name: document.getElementById("s-name").value.trim() || suggestName(url) || "IPTV Source",
+        type: Number(document.getElementById("s-type").value),
+        enabled: true,
+        url,
+        username: document.getElementById("s-user").value.trim(),
+        password: document.getElementById("s-pass").value,
+        macAddress: document.getElementById("s-mac").value.trim()
+      };
+    }
+
+    function clearForm() {
+      ["s-raw","s-name","s-url","s-user","s-pass","s-mac"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("detect-badge").hidden = true;
+      document.getElementById("s-msg").textContent = "";
+    }
+
+    async function testSrc() {
+      const m = document.getElementById("s-msg");
+      m.className = "muted"; m.textContent = "Testing connection...";
+      const r = await fetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
+      const d = await r.json();
+      m.className = d.ok ? "muted ok" : "muted err";
+      m.textContent = d.message || (d.ok ? "Connected" : "Failed");
+    }
+
+    async function saveSrc() {
+      const m = document.getElementById("s-msg");
+      const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
+      const d = await r.json();
+      m.className = r.ok ? "muted ok" : "muted err";
+      m.textContent = r.ok ? "Saved!" : (d.error || "Error saving source");
+      if (r.ok) { clearForm(); loadSources(); }
+    }
+
+    async function delSrc(id) {
+      await fetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
+      if (activeSource?.id === id) { document.getElementById("browse-card").hidden = true; stopPlayer(); }
+      loadSources();
+    }
+
+    function setPlayerStatus(msg, isErr) {
+      const el = document.getElementById("player-status");
+      if (!el) return;
+      el.className = isErr ? "muted err" : "muted";
+      el.textContent = msg || "";
+    }
+
+    function playMpegTs(url, video) {
+      if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) {
+        setPlayerStatus("Stream is not HLS and browser lacks MSE MPEG-TS support.", true);
+        return;
+      }
+      setPlayerStatus("Playing via MPEG-TS fallback...");
+      mts = mpegts.createPlayer({ type: "mpegts", isLive: activeKind === "live", url });
+      mts.attachMediaElement(video);
+      mts.load();
+      mts.on(mpegts.Events.ERROR, (t, d) => setPlayerStatus("Playback error: " + (d || t), true));
+      video.play().then(() => setPlayerStatus("")).catch(() => {});
+    }
+
+    function playStream(url, title) {
+      const card = document.getElementById("player-card");
+      const video = document.getElementById("video");
+      card.hidden = false;
+      document.getElementById("now-playing").textContent = title;
+      setPlayerStatus("Loading stream...");
+      if (hls) { hls.destroy(); hls = null; }
+      if (mts) { try { mts.destroy(); } catch {} mts = null; }
+      if (window.Hls && Hls.isSupported() && url.includes("/live/")) {
+        hls = new Hls(); hls.loadSource(url); hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          setPlayerStatus("");
+          video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, (_ev, data) => {
+          if (data && data.fatal) {
+            if (hls) { hls.destroy(); hls = null; }
+            playMpegTs(url, video);
+          }
+        });
+      } else {
+        video.src = url;
+        video.play().then(() => setPlayerStatus("")).catch(() => {});
+      }
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function stopPlayer() {
+      const video = document.getElementById("video");
+      if (hls) { hls.destroy(); hls = null; }
+      if (mts) { try { mts.destroy(); } catch {} mts = null; }
+      video.pause(); video.removeAttribute("src"); video.load();
+      setPlayerStatus("");
+      document.getElementById("player-card").hidden = true;
+    }
+
+    async function openSource(s) {
+      activeSource = s;
+      document.getElementById("browse-card").hidden = false;
+      await switchKind("live");
+    }
+
+    async function switchKind(kind) {
+      activeKind = kind;
+      document.querySelectorAll("[data-kind]").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
+      const wrap = document.getElementById("items");
+      wrap.innerHTML = "<div class='muted'>Loading...</div>";
+      const ep = kind === "live" ? "live/channels" : (kind === "vod" ? "vod/items" : "series/items");
+      const r = await fetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/" + ep);
+      const d = await r.json();
+      loadedItems = kind === "live" ? (d.channels || []) : (d.items || []);
+      document.getElementById("browse-title").textContent = activeSource.name + " · " + loadedItems.length + " " + kind;
+      renderItems();
+    }
+
+    async function openSeriesEpisodes(seriesId, seriesName) {
+      const panel = document.getElementById("episodes-panel");
+      const list = document.getElementById("ep-list");
+      document.getElementById("ep-title").textContent = seriesName + " - Loading...";
+      list.innerHTML = "<div class='muted'>Loading seasons &amp; episodes...</div>";
+      panel.hidden = false;
+      try {
+        const r = await fetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/series/" + encodeURIComponent(seriesId));
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const info = await r.json();
+        document.getElementById("ep-title").textContent = info.name || seriesName;
+        list.innerHTML = "";
+        const seasons = info.seasons || [];
+        if (!seasons.length) { list.innerHTML = "<div class='muted'>No episodes found.</div>"; return; }
+        seasons.forEach(se => {
+          const head = document.createElement("div");
+          head.className = "muted";
+          head.style.cssText = "font-weight:700;padding:6px 2px 2px;";
+          head.textContent = se.name || ("Season " + se.seasonNumber);
+          list.appendChild(head);
+          (se.episodes || []).forEach(ep => {
+            const row = document.createElement("div"); row.className = "item";
+            const label = document.createElement("span");
+            label.textContent = "S" + String(ep.seasonNumber).padStart(2, "0") + "E" + String(ep.episodeNumber).padStart(2, "0") + " · " + (ep.title || ("Episode " + ep.episodeNumber));
+            const ext = ep.containerExtension ? ("?ext=" + encodeURIComponent(ep.containerExtension)) : "";
+            const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/episode/" + encodeURIComponent(ep.id) + ext;
+            const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "Play";
+            btn.onclick = () => playStream(streamUrl, (info.name || seriesName) + " - " + label.textContent);
+            row.append(label, btn);
+            list.appendChild(row);
+          });
+        });
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (e) {
+        list.innerHTML = "<div class='muted err'>Failed to load episodes: " + (e.message || e) + "</div>";
+      }
+    }
+
+    function renderItems() {
+      const q = document.getElementById("browse-search").value.trim().toLowerCase();
+      const filtered = q ? loadedItems.filter(i => (i.name || "").toLowerCase().includes(q)) : loadedItems;
+      const wrap = document.getElementById("items"); wrap.innerHTML = "";
+      document.getElementById("episodes-panel").hidden = true;
+      if (!filtered.length) { wrap.innerHTML = "<div class='muted'>No items found.</div>"; return; }
+      filtered.slice(0, 250).forEach(it => {
+        const div = document.createElement("div"); div.className = "item";
+        const span = document.createElement("span");
+        span.textContent = (it.number ? it.number + " · " : "") + (it.name || "Untitled");
+        const act = document.createElement("div"); act.className = "row";
+        if (activeKind !== "series") {
+          const ext = it.containerExtension ? ("?ext=" + encodeURIComponent(it.containerExtension)) : "";
+          const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/" + activeKind + "/" + encodeURIComponent(it.id) + ext;
+          const playBtn = document.createElement("button"); playBtn.className = "sm"; playBtn.textContent = "Play";
+          playBtn.onclick = () => playStream(streamUrl, it.name || "Stream");
+          act.append(playBtn);
+        } else {
+          const epBtn = document.createElement("button"); epBtn.className = "sec sm"; epBtn.textContent = "Episodes";
+          epBtn.onclick = () => openSeriesEpisodes(it.id, it.name || "Series");
+          act.append(epBtn);
+        }
+        div.append(span, act); wrap.appendChild(div);
+      });
+    }
+
+    async function loadSources() {
+      const r = await fetch("/api/sources");
+      const d = await r.json();
+      const list = d.sources || [];
+      document.getElementById("src-count").textContent = String(list.length);
+      const wrap = document.getElementById("sources"); wrap.innerHTML = "";
+      if (!list.length) { wrap.innerHTML = "<div class='muted'>No sources configured yet. Paste any M3U, Xtream, or Stalker info above!</div>"; return; }
+      list.forEach(s => {
+        const div = document.createElement("div"); div.className = "item";
+        const info = document.createElement("span");
+        info.innerHTML = "<strong></strong> <span class='badge'></span>";
+        info.querySelector("strong").textContent = s.name;
+        info.querySelector(".badge").textContent = s.type.toUpperCase();
+        const act = document.createElement("div"); act.className = "row";
+        const b1 = document.createElement("button"); b1.className = "sm"; b1.textContent = "Open"; b1.onclick = () => openSource(s);
+        const b2 = document.createElement("button"); b2.className = "sec sm"; b2.textContent = "Remove"; b2.onclick = () => delSrc(s.id);
+        act.append(b1, b2); div.append(info, act); wrap.appendChild(div);
+      });
+    }
+
+    syncTypeFields();
+    loadSources();
+  </script>
+</body>
+</html>
