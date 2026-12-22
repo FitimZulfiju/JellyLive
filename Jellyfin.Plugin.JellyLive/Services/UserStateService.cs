@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Services;
+namespace Jellyfin.Plugin.JellyLive.Services;
 
 public sealed record UserUiPrefsDto(
     string? Theme = null,
@@ -8,11 +8,20 @@ public sealed record UserUiPrefsDto(
     bool? ShowEpgTab = null,
     string? ActiveSourceId = null);
 
+public sealed class UserSourceFilterConfig
+{
+    public List<string> DisabledCategoryIds { get; set; } = [];
+    public List<string> DisabledItemIds { get; set; } = [];
+}
+
 public sealed class UserStateData
 {
     public List<string> Favorites { get; set; } = [];
     public List<string> Recents { get; set; } = [];
     public UserUiPrefsDto? UiPrefs { get; set; }
+    public Dictionary<string, UserSourceFilterConfig> SourceFilters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string? FilterPinHash { get; set; }
+    public string? FilterPinSalt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -53,6 +62,7 @@ public sealed partial class UserStateService
         var gate = _locks.GetOrAdd(key, _ => new object());
         lock (gate)
         {
+            var existing = ReadUnsafe(key);
             var clean = new UserStateData
             {
                 Favorites = (incoming.Favorites ?? [])
@@ -68,9 +78,154 @@ public sealed partial class UserStateService
                     .Take(50)
                     .ToList(),
                 UiPrefs = incoming.UiPrefs,
+                SourceFilters = incoming.SourceFilters is { Count: > 0 }
+                    ? incoming.SourceFilters
+                    : existing.SourceFilters ?? new(StringComparer.OrdinalIgnoreCase),
+                FilterPinHash = existing.FilterPinHash,
+                FilterPinSalt = existing.FilterPinSalt,
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             WriteUnsafe(key, clean);
+            return clean;
+        }
+    }
+
+    public bool HasFilterPin(string? userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return false;
+        var key = SanitizeUserId(userId);
+        var gate = _locks.GetOrAdd(key, _ => new object());
+        lock (gate)
+        {
+            var state = ReadUnsafe(key);
+            return !string.IsNullOrEmpty(state.FilterPinHash) && !string.IsNullOrEmpty(state.FilterPinSalt);
+        }
+    }
+
+    public bool VerifyFilterPin(string? userId, string? pin)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return false;
+        var key = SanitizeUserId(userId);
+        var gate = _locks.GetOrAdd(key, _ => new object());
+        lock (gate)
+        {
+            var state = ReadUnsafe(key);
+            if (string.IsNullOrEmpty(state.FilterPinHash) || string.IsNullOrEmpty(state.FilterPinSalt))
+            {
+                return true;
+            }
+
+            if (string.IsNullOrEmpty(pin)) return false;
+            var expected = Convert.FromBase64String(state.FilterPinHash);
+            var salt = Convert.FromBase64String(state.FilterPinSalt);
+            var actual = HashPin(pin.Trim(), salt);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, actual);
+        }
+    }
+
+    public void SetFilterPin(string userId, string? newPin)
+    {
+        var key = SanitizeUserId(userId);
+        var gate = _locks.GetOrAdd(key, _ => new object());
+        lock (gate)
+        {
+            var state = ReadUnsafe(key);
+            var trimmed = (newPin ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                state.FilterPinHash = null;
+                state.FilterPinSalt = null;
+            }
+            else
+            {
+                var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+                state.FilterPinSalt = Convert.ToBase64String(salt);
+                state.FilterPinHash = Convert.ToBase64String(HashPin(trimmed, salt));
+            }
+
+            state.UpdatedAt = DateTimeOffset.UtcNow;
+            WriteUnsafe(key, state);
+        }
+    }
+
+    private static byte[] HashPin(string pin, byte[] salt)
+    {
+        return System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+            pin,
+            salt,
+            100_000,
+            System.Security.Cryptography.HashAlgorithmName.SHA256,
+            32);
+    }
+
+    public UserSourceFilterConfig GetSourceFilter(string? userId, string? sourceId)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(sourceId))
+        {
+            return new UserSourceFilterConfig();
+        }
+
+        var key = SanitizeUserId(userId);
+        var gate = _locks.GetOrAdd(key, _ => new object());
+        lock (gate)
+        {
+            var state = ReadUnsafe(key);
+            if (state.SourceFilters is not null
+                && state.SourceFilters.TryGetValue(sourceId.Trim(), out var filter)
+                && filter is not null)
+            {
+                return new UserSourceFilterConfig
+                {
+                    DisabledCategoryIds = [.. filter.DisabledCategoryIds],
+                    DisabledItemIds = [.. filter.DisabledItemIds]
+                };
+            }
+
+            return new UserSourceFilterConfig();
+        }
+    }
+
+    public UserSourceFilterConfig SaveSourceFilter(string userId, string sourceId, UserSourceFilterConfig incoming)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId))
+        {
+            throw new ArgumentException("Source identifier is required.", nameof(sourceId));
+        }
+
+        var sid = sourceId.Trim();
+        var key = SanitizeUserId(userId);
+        var gate = _locks.GetOrAdd(key, _ => new object());
+        lock (gate)
+        {
+            var state = ReadUnsafe(key);
+            state.SourceFilters ??= new(StringComparer.OrdinalIgnoreCase);
+            var clean = new UserSourceFilterConfig
+            {
+                DisabledCategoryIds = (incoming.DisabledCategoryIds ?? [])
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(5000)
+                    .ToList(),
+                DisabledItemIds = (incoming.DisabledItemIds ?? [])
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(10000)
+                    .ToList()
+            };
+
+            if (clean.DisabledCategoryIds.Count == 0 && clean.DisabledItemIds.Count == 0)
+            {
+                state.SourceFilters.Remove(sid);
+            }
+            else
+            {
+                state.SourceFilters[sid] = clean;
+            }
+
+            state.UpdatedAt = DateTimeOffset.UtcNow;
+            WriteUnsafe(key, state);
             return clean;
         }
     }
@@ -162,10 +317,19 @@ public sealed partial class UserStateService
             lock (gate)
             {
                 var state = ReadUnsafe(userKey);
+                var dirty = false;
                 if (state.UiPrefs?.ActiveSourceId is not null
                     && string.Equals(state.UiPrefs.ActiveSourceId, sourceId, StringComparison.OrdinalIgnoreCase))
                 {
                     state.UiPrefs = state.UiPrefs with { ActiveSourceId = null };
+                    dirty = true;
+                }
+                if (state.SourceFilters is not null && state.SourceFilters.Remove(sourceId.Trim()))
+                {
+                    dirty = true;
+                }
+                if (dirty)
+                {
                     state.UpdatedAt = DateTimeOffset.UtcNow;
                     WriteUnsafe(userKey, state);
                     updated++;

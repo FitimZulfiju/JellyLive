@@ -237,13 +237,149 @@ public sealed class SourcesController : ControllerBase
         });
     }
 
+    public sealed class SaveUserFiltersRequest
+    {
+        public List<string>? DisabledCategoryIds { get; set; }
+        public List<string>? DisabledItemIds { get; set; }
+        public string? Pin { get; set; }
+    }
+
+    public sealed class SetFilterPinRequest
+    {
+        public string? CurrentPin { get; set; }
+        public string? Pin { get; set; }
+    }
+
+    [HttpGet("{sourceId}/user-filters")]
+    [Authorize]
+    public IActionResult GetUserFilters(string sourceId)
+    {
+        var uid = CurrentUserId();
+        var filter = !string.IsNullOrWhiteSpace(uid) && _userState is not null
+            ? _userState.GetSourceFilter(uid, sourceId)
+            : new UserSourceFilterConfig();
+        var hasPin = !string.IsNullOrWhiteSpace(uid) && (_userState?.HasFilterPin(uid) ?? false);
+        return Ok(new
+        {
+            sourceId,
+            disabledCategoryIds = filter.DisabledCategoryIds,
+            disabledItemIds = filter.DisabledItemIds,
+            hasPin
+        });
+    }
+
+    [HttpPut("{sourceId}/user-filters")]
+    [Authorize]
+    public IActionResult SaveUserFilters(string sourceId, [FromBody] SaveUserFiltersRequest? body)
+    {
+        var uid = CurrentUserId();
+        if (string.IsNullOrWhiteSpace(uid) || _userState is null)
+        {
+            return Unauthorized(new { error = "User identity required." });
+        }
+
+        if (_userState.HasFilterPin(uid) && !_userState.VerifyFilterPin(uid, body?.Pin))
+        {
+            return StatusCode(403, new { error = "Invalid filter PIN." });
+        }
+
+        var saved = _userState.SaveSourceFilter(uid, sourceId, new UserSourceFilterConfig
+        {
+            DisabledCategoryIds = body?.DisabledCategoryIds ?? [],
+            DisabledItemIds = body?.DisabledItemIds ?? []
+        });
+        return Ok(new
+        {
+            ok = true,
+            sourceId,
+            disabledCategoryIds = saved.DisabledCategoryIds,
+            disabledItemIds = saved.DisabledItemIds,
+            hasPin = _userState.HasFilterPin(uid)
+        });
+    }
+
+    [HttpPost("user-filters/verify-pin")]
+    [Authorize]
+    public IActionResult VerifyUserFilterPin([FromBody] SetFilterPinRequest? body)
+    {
+        var uid = CurrentUserId();
+        if (string.IsNullOrWhiteSpace(uid) || _userState is null)
+        {
+            return Unauthorized(new { error = "User identity required." });
+        }
+
+        if (!_userState.VerifyFilterPin(uid, body?.Pin))
+        {
+            return StatusCode(403, new { ok = false, error = "Invalid filter PIN." });
+        }
+
+        return Ok(new { ok = true, hasPin = _userState.HasFilterPin(uid) });
+    }
+
+    [HttpPost("user-filters/pin")]
+    [Authorize]
+    public IActionResult SetUserFilterPin([FromBody] SetFilterPinRequest? body)
+    {
+        var uid = CurrentUserId();
+        if (string.IsNullOrWhiteSpace(uid) || _userState is null)
+        {
+            return Unauthorized(new { error = "User identity required." });
+        }
+
+        if (_userState.HasFilterPin(uid) && !_userState.VerifyFilterPin(uid, body?.CurrentPin))
+        {
+            return StatusCode(403, new { ok = false, error = "Current PIN is incorrect." });
+        }
+
+        var newPin = (body?.Pin ?? string.Empty).Trim();
+        if (newPin.Length > 0 && (newPin.Length < 4 || newPin.Length > 12 || !newPin.All(char.IsDigit)))
+        {
+            return BadRequest(new { ok = false, error = "PIN must be 4-12 digits." });
+        }
+
+        _userState.SetFilterPin(uid, newPin);
+        return Ok(new { ok = true, hasPin = _userState.HasFilterPin(uid) });
+    }
+
+    [HttpGet("{sourceId}/filter-catalog")]
+    [Authorize]
+    public async Task<IActionResult> GetFilterCatalog(
+        string sourceId,
+        [FromQuery] string kind = "live",
+        CancellationToken cancellationToken = default)
+    {
+        var uid = CurrentUserId();
+        return await WrapAsync(async () =>
+        {
+            var categories = await _catalog.GetFilterCatalogAsync(sourceId, kind, cancellationToken, uid).ConfigureAwait(false);
+            return new { count = categories.Count, categories };
+        }).ConfigureAwait(false);
+    }
+
+    [HttpGet("{sourceId}/filter-items")]
+    [Authorize]
+    public async Task<IActionResult> GetFilterItems(
+        string sourceId,
+        [FromQuery] string kind = "live",
+        [FromQuery] string categoryId = "",
+        CancellationToken cancellationToken = default)
+    {
+        var uid = CurrentUserId();
+        return await WrapAsync(async () =>
+        {
+            var items = await _catalog.GetFilterItemsForCategoryAsync(sourceId, kind, categoryId, cancellationToken, uid).ConfigureAwait(false);
+            return new { count = items.Count, items };
+        }).ConfigureAwait(false);
+    }
+
     [HttpGet("{sourceId}/live/categories")]
     [Authorize]
     public async Task<IActionResult> GetLiveCategories(string sourceId, CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken, uid).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken, uid, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -256,9 +392,10 @@ public sealed class SourcesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
         {
-            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
+            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
             var safeChannels = channels.Select(c => c with { StreamUrl = string.Empty }).ToList();
             return new { count = safeChannels.Count, channels = safeChannels };
         }).ConfigureAwait(false);
@@ -269,8 +406,9 @@ public sealed class SourcesController : ControllerBase
     public async Task<IActionResult> GetVodCategories(string sourceId, CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken, uid).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken, uid, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -284,15 +422,16 @@ public sealed class SourcesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken, uid).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken, uid, uf).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
+            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
@@ -303,8 +442,9 @@ public sealed class SourcesController : ControllerBase
     public async Task<IActionResult> GetSeriesCategories(string sourceId, CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken, uid).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken, uid, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -318,19 +458,25 @@ public sealed class SourcesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var uid = CurrentUserId();
+        var uf = CurrentUserFilter(uid, sourceId);
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken, uid).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken, uid, uf).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken, uid).ConfigureAwait(false);
+            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
     }
+
+    private UserSourceFilterConfig? CurrentUserFilter(string? userId, string sourceId)
+        => !string.IsNullOrWhiteSpace(userId) && _userState is not null
+            ? _userState.GetSourceFilter(userId, sourceId)
+            : null;
 
     [HttpGet("{sourceId}/series/{seriesId}")]
     [Authorize]

@@ -1723,6 +1723,245 @@ html.jellylive-active .toastContainer {
   flex: none;
 }
 
+#lf-btn-filter.has-filters {
+  color: var(--lf-accent);
+  border-color: var(--lf-accent-border);
+  background: var(--lf-accent-soft);
+}
+
+.lf-filter-modal {
+  width: min(62rem, 94vw);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lf-filter-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.lf-filter-subtitle {
+  font-size: 0.76rem;
+  color: var(--lf-muted);
+}
+
+.lf-filter-tabs {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem 0;
+  flex: none;
+}
+
+.lf-filter-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lf-filter-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+.lf-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.lf-filter-summary {
+  font-size: 0.78rem;
+  color: var(--lf-muted);
+  font-weight: 600;
+}
+
+.lf-filter-bar-actions,
+.lf-filter-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lf-filter-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.lf-filter-search-wrap .lf-ico {
+  position: absolute;
+  left: 0.625rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--lf-muted);
+  pointer-events: none;
+}
+
+.lf-filter-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding-left: 2rem;
+}
+
+.lf-filter-bar-actions .lf-btn .lf-ico {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.lf-filter-list {
+  flex: 1 1 auto;
+  min-height: 12rem;
+  overflow-y: auto;
+  border: 0.0625rem solid var(--lf-border);
+  border-radius: 0.5rem;
+  background: var(--lf-surface);
+}
+
+.lf-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--lf-border) 60%, transparent);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.lf-filter-row:last-child {
+  border-bottom: 0;
+}
+
+.lf-filter-row:hover {
+  background: var(--lf-surface-hover);
+}
+
+.lf-filter-row.active {
+  background: var(--lf-accent-soft);
+}
+
+.lf-filter-cb {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--lf-accent);
+  cursor: pointer;
+}
+
+.lf-filter-row-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--lf-text);
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.lf-filter-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lf-filter-row-count {
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  flex: none;
+}
+
+.lf-filter-empty {
+  padding: 1.25rem 0.75rem;
+  color: var(--lf-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.lf-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem 0.875rem;
+  border-top: 0.0625rem solid var(--lf-border);
+  flex: none;
+}
+
+.lf-filter-status {
+  font-size: 0.76rem;
+  color: var(--lf-muted);
+  margin-right: auto;
+  padding-left: 0.5rem;
+}
+
+#lf-flt-pin-btn.is-locked {
+  color: var(--lf-accent);
+  border-color: var(--lf-accent-border);
+  background: var(--lf-accent-soft);
+}
+
+.lf-pin-backdrop {
+  z-index: 22000;
+}
+
+.lf-pin-modal {
+  width: min(24rem, 92vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lf-pin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+}
+
+.lf-pin-input {
+  width: 100%;
+  box-sizing: border-box;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lf-pin-err {
+  font-size: 0.76rem;
+  color: #f87171;
+}
+
+@media (max-width: 860px) {
+  .lf-filter-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .lf-filter-list {
+    min-height: 9rem;
+    max-height: 16rem;
+  }
+}
+
 .lf-cast-grid {
   display: flex;
   flex-wrap: wrap;

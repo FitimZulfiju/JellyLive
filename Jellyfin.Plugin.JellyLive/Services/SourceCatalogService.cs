@@ -338,12 +338,87 @@ public sealed class SourceCatalogService
         string sourceId,
         string kind,
         CancellationToken cancellationToken = default,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         var (source, view) = ResolveAccess(sourceId, userId);
         var normKind = NormalizeKind(kind);
         var cats = await GetRawCategoriesAsync(source.Id, normKind, cancellationToken).ConfigureAwait(false);
-        return ApplyCategoryFilter(cats, source, view, normKind);
+        return ApplyCategoryFilter(cats, source, view, normKind, userFilter);
+    }
+
+    public async Task<IReadOnlyList<object>> GetFilterCatalogAsync(
+        string sourceId,
+        string kind,
+        CancellationToken cancellationToken = default,
+        string? userId = null)
+    {
+        var normKind = NormalizeKind(kind);
+        var allowedCats = await GetCategoriesAsync(sourceId, normKind, cancellationToken, userId).ConfigureAwait(false);
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        if (normKind == "live")
+        {
+            var items = await GetLiveChannelsAsync(sourceId, null, null, cancellationToken, userId).ConfigureAwait(false);
+            foreach (var it in items)
+            {
+                var cid = it.CategoryId ?? string.Empty;
+                counts[cid] = counts.TryGetValue(cid, out var c) ? c + 1 : 1;
+            }
+        }
+        else if (normKind == "series")
+        {
+            var items = await GetSeriesItemsAsync(sourceId, null, null, cancellationToken, userId).ConfigureAwait(false);
+            foreach (var it in items)
+            {
+                var cid = it.CategoryId ?? string.Empty;
+                counts[cid] = counts.TryGetValue(cid, out var c) ? c + 1 : 1;
+            }
+        }
+        else
+        {
+            var items = await GetVodItemsAsync(sourceId, null, null, cancellationToken, userId).ConfigureAwait(false);
+            foreach (var it in items)
+            {
+                var cid = it.CategoryId ?? string.Empty;
+                counts[cid] = counts.TryGetValue(cid, out var c) ? c + 1 : 1;
+            }
+        }
+
+        return allowedCats
+            .Select(c => (object)new
+            {
+                id = c.Id,
+                name = c.Name,
+                kind = normKind,
+                itemCount = counts.TryGetValue(c.Id, out var cnt) ? cnt : 0
+            })
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<object>> GetFilterItemsForCategoryAsync(
+        string sourceId,
+        string kind,
+        string categoryId,
+        CancellationToken cancellationToken = default,
+        string? userId = null)
+    {
+        var normKind = NormalizeKind(kind);
+        if (normKind == "live")
+        {
+            var items = await GetLiveChannelsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false);
+            return items
+                .Select(c => (object)new { id = c.Id, name = c.Name, categoryId = c.CategoryId, number = c.Number, kind = "live" })
+                .ToList();
+        }
+
+        var vitems = normKind == "series"
+            ? await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false)
+            : await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false);
+
+        return vitems
+            .Select(i => (object)new { id = i.Id, name = i.Name, categoryId = i.CategoryId, year = i.Year, kind = normKind })
+            .ToList();
     }
 
     public async Task<IReadOnlyList<object>> GetRawItemsForCategoryAsync(
@@ -401,7 +476,8 @@ public sealed class SourceCatalogService
         string? categoryId = null,
         string? search = null,
         CancellationToken cancellationToken = default,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         var (source, view) = ResolveAccess(sourceId, userId);
         IReadOnlyList<SourceChannelDto> list;
@@ -431,18 +507,18 @@ public sealed class SourceCatalogService
         }
 
         IEnumerable<SourceChannelDto> filtered = list;
-        if (HasEffectiveFilters(source, view))
+        if (HasEffectiveFilters(source, view, userFilter))
         {
             HashSet<string>? allowedCatIds = null;
-            if (HasCategoryFilters(source, view))
+            if (HasCategoryFilters(source, view, userFilter))
             {
-                var allowedCats = await GetCategoriesAsync(sourceId, "live", cancellationToken, userId).ConfigureAwait(false);
+                var allowedCats = await GetCategoriesAsync(sourceId, "live", cancellationToken, userId, userFilter).ConfigureAwait(false);
                 allowedCatIds = allowedCats.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             }
 
             filtered = filtered.Where(c =>
                 (allowedCatIds is null || allowedCatIds.Contains(c.CategoryId))
-                && !IsItemExplicitlyDisabled(source, view, "live", c.Id)
+                && !IsItemExplicitlyDisabled(source, view, "live", c.Id, userFilter)
                 && SourceFilterHelper.IsChannelNameAllowed(c.Name, source.ExcludeChannelPatterns));
         }
 
@@ -467,7 +543,8 @@ public sealed class SourceCatalogService
         string? categoryId = null,
         int page = 1,
         CancellationToken cancellationToken = default,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         var (source, view) = ResolveAccess(sourceId, userId);
         var normKind = string.Equals(kind, "series", StringComparison.OrdinalIgnoreCase) ? "series" : "vod";
@@ -476,10 +553,10 @@ public sealed class SourceCatalogService
         if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
         {
             var pg = await _stalkerClient.GetVodPageAsync(source, normKind, categoryId, safePage, cancellationToken).ConfigureAwait(false);
-            if (HasEffectiveFilters(source, view))
+            if (HasEffectiveFilters(source, view, userFilter))
             {
                 var cleaned = pg.Items.Where(i =>
-                    !IsItemExplicitlyDisabled(source, view, normKind, i.Id)
+                    !IsItemExplicitlyDisabled(source, view, normKind, i.Id, userFilter)
                     && SourceFilterHelper.IsChannelNameAllowed(i.Name, source.ExcludeChannelPatterns)).ToList();
                 return pg with { Items = cleaned };
             }
@@ -487,8 +564,8 @@ public sealed class SourceCatalogService
         }
 
         var all = normKind == "series"
-            ? await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false)
-            : await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false);
+            ? await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId, userFilter).ConfigureAwait(false)
+            : await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId, userFilter).ConfigureAwait(false);
         const int pageSize = 60;
         var skip = (safePage - 1) * pageSize;
         var slice = all.Skip(skip).Take(pageSize).ToList();
@@ -500,7 +577,8 @@ public sealed class SourceCatalogService
         string? categoryId = null,
         string? search = null,
         CancellationToken cancellationToken = default,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         var (source, view) = ResolveAccess(sourceId, userId);
         IReadOnlyList<SourceVodItemDto> list;
@@ -523,7 +601,7 @@ public sealed class SourceCatalogService
             return [];
         }
 
-        return await ApplyVodFilterAsync(sourceId, source, view, "vod", list, categoryId, search, cancellationToken, userId).ConfigureAwait(false);
+        return await ApplyVodFilterAsync(sourceId, source, view, "vod", list, categoryId, search, cancellationToken, userId, userFilter).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SourceVodItemDto>> GetSeriesItemsAsync(
@@ -531,7 +609,8 @@ public sealed class SourceCatalogService
         string? categoryId = null,
         string? search = null,
         CancellationToken cancellationToken = default,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         var (source, view) = ResolveAccess(sourceId, userId);
         IReadOnlyList<SourceVodItemDto> list;
@@ -554,7 +633,7 @@ public sealed class SourceCatalogService
             return [];
         }
 
-        return await ApplyVodFilterAsync(sourceId, source, view, "series", list, categoryId, search, cancellationToken, userId).ConfigureAwait(false);
+        return await ApplyVodFilterAsync(sourceId, source, view, "series", list, categoryId, search, cancellationToken, userId, userFilter).ConfigureAwait(false);
     }
 
     public async Task<SourceSeriesInfoDto?> GetSeriesInfoAsync(
@@ -731,19 +810,21 @@ public sealed class SourceCatalogService
         _ => "live"
     };
 
-    private static bool HasCategoryFilters(IptvSourceConfig source, SourceViewConfig? view)
+    private static bool HasCategoryFilters(IptvSourceConfig source, SourceViewConfig? view, UserSourceFilterConfig? userFilter = null)
         => !string.IsNullOrWhiteSpace(source.IncludeCategories)
             || !string.IsNullOrWhiteSpace(source.ExcludeCategories)
             || (source.DisabledCategoryIds is { Count: > 0 })
-            || (view?.DisabledCategoryIds is { Count: > 0 });
+            || (view?.DisabledCategoryIds is { Count: > 0 })
+            || (userFilter?.DisabledCategoryIds is { Count: > 0 });
 
-    private static bool HasEffectiveFilters(IptvSourceConfig source, SourceViewConfig? view)
-        => HasCategoryFilters(source, view)
+    private static bool HasEffectiveFilters(IptvSourceConfig source, SourceViewConfig? view, UserSourceFilterConfig? userFilter = null)
+        => HasCategoryFilters(source, view, userFilter)
             || !string.IsNullOrWhiteSpace(source.ExcludeChannelPatterns)
             || (source.DisabledItemIds is { Count: > 0 })
-            || (view?.DisabledItemIds is { Count: > 0 });
+            || (view?.DisabledItemIds is { Count: > 0 })
+            || (userFilter?.DisabledItemIds is { Count: > 0 });
 
-    private static bool IsItemExplicitlyDisabled(IptvSourceConfig source, SourceViewConfig? view, string normKind, string itemId)
+    private static bool IsItemExplicitlyDisabled(IptvSourceConfig source, SourceViewConfig? view, string normKind, string itemId, UserSourceFilterConfig? userFilter = null)
     {
         var key = $"{normKind}:{itemId}";
         if (source.DisabledItemIds is { Count: > 0 }
@@ -758,6 +839,12 @@ public sealed class SourceCatalogService
             return true;
         }
 
+        if (userFilter?.DisabledItemIds is { Count: > 0 }
+            && userFilter.DisabledItemIds.Any(id => string.Equals(id, key, StringComparison.OrdinalIgnoreCase) || string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
         return false;
     }
 
@@ -765,9 +852,10 @@ public sealed class SourceCatalogService
         IReadOnlyList<SourceCategoryDto> categories,
         IptvSourceConfig source,
         SourceViewConfig? view,
-        string normKind)
+        string normKind,
+        UserSourceFilterConfig? userFilter = null)
     {
-        if (!HasCategoryFilters(source, view))
+        if (!HasCategoryFilters(source, view, userFilter))
         {
             return categories;
         }
@@ -780,6 +868,10 @@ public sealed class SourceCatalogService
         if (view?.DisabledCategoryIds is { Count: > 0 })
         {
             foreach (var d in view.DisabledCategoryIds) disabled.Add(d);
+        }
+        if (userFilter?.DisabledCategoryIds is { Count: > 0 })
+        {
+            foreach (var d in userFilter.DisabledCategoryIds) disabled.Add(d);
         }
 
         return categories
@@ -798,21 +890,22 @@ public sealed class SourceCatalogService
         string? categoryId,
         string? search,
         CancellationToken cancellationToken,
-        string? userId = null)
+        string? userId = null,
+        UserSourceFilterConfig? userFilter = null)
     {
         IEnumerable<SourceVodItemDto> filtered = list;
-        if (HasEffectiveFilters(source, view))
+        if (HasEffectiveFilters(source, view, userFilter))
         {
             HashSet<string>? allowedCatIds = null;
-            if (HasCategoryFilters(source, view))
+            if (HasCategoryFilters(source, view, userFilter))
             {
-                var allowedCats = await GetCategoriesAsync(sourceId, kind, cancellationToken, userId).ConfigureAwait(false);
+                var allowedCats = await GetCategoriesAsync(sourceId, kind, cancellationToken, userId, userFilter).ConfigureAwait(false);
                 allowedCatIds = allowedCats.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             }
 
             filtered = filtered.Where(i =>
                 (allowedCatIds is null || allowedCatIds.Contains(i.CategoryId))
-                && !IsItemExplicitlyDisabled(source, view, kind, i.Id)
+                && !IsItemExplicitlyDisabled(source, view, kind, i.Id, userFilter)
                 && SourceFilterHelper.IsChannelNameAllowed(i.Name, source.ExcludeChannelPatterns));
         }
 
