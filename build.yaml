@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.3.0.0"
+version: "2.3.1.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.3.0.0: User-side Category & Channel Filtering (Layer 2 on top of admin rules) across Live TV, Movies, and Series with item counts, search, Select/Deselect all, Reset all, and optional server-verified PBKDF2-SHA256 Filter PIN; top-right VOD rating badges, non-destructive release year extraction from movie titles, shared date/favorite footer row, contextual VOD/JF origin chips, Lucide icons across modals & filters, and rem CSS cleanup. Closes #15."
+changelog: "v2.3.1.0: Fix mobile fullscreen landscape cropping (override mobile max-height/aspect-ratio on :fullscreen, :-webkit-full-screen, and fake fullscreen with body scroll lock and exit icon sync); add compact bottom-right Player Settings popup (sliders icon) with Fit / Fill (crop) / Stretch aspect modes and 0.5x-2x playback speed; improve Picture-in-Picture with WebKit support, state sync, and error toasts; align mobile spacing with desktop rem values. Closes #17."

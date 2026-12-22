@@ -104,7 +104,9 @@
 }
 
 @keyframes lf-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 html.jellylive-active,
@@ -186,8 +188,17 @@ html.jellylive-active body {
 }
 
 @keyframes lf-dot-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.65; transform: scale(0.92); }
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
 }
 
 .lf-tabs {
@@ -282,7 +293,20 @@ html.jellylive-active body {
 .lf-search:focus {
   border-color: var(--lf-accent);
 }
-.lf-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 1.375rem; height: 1.375rem; border-radius: 50%; background-color: var(--lf-accent); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 3l10 10M13 3L3 13' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>"); background-repeat: no-repeat; background-position: center; background-size: 0.75rem 0.75rem; cursor: pointer; }
+
+.lf-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background-color: var(--lf-accent);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 3l10 10M13 3L3 13' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.75rem 0.75rem;
+  cursor: pointer;
+}
 
 #jellylive-root .lf-search-wrap,
 #jellylive-root .lf-search {
@@ -547,7 +571,7 @@ html.jellylive-active body {
   align-content: start;
 }
 
-#lf-channels.lf-ch-grid > :not(.lf-ch-item) {
+#lf-channels.lf-ch-grid> :not(.lf-ch-item) {
   grid-column: 1 / -1;
 }
 
@@ -801,8 +825,54 @@ html.jellylive-active body {
   place-items: center;
 }
 
-.lf-player-box.lf-fake-fullscreen { position: fixed; inset: 0; z-index: 9999; background: #000; border-radius: 0; }
-.lf-player-box.lf-fake-fullscreen .lf-video { width: 100%; height: 100%; }
+.lf-player-box:fullscreen,
+.lf-player-box:-webkit-full-screen,
+.lf-player-box.lf-fake-fullscreen,
+#lf-live-stage .lf-player-box:fullscreen,
+#lf-live-stage .lf-player-box:-webkit-full-screen,
+#lf-live-stage .lf-player-box.lf-fake-fullscreen,
+#lf-vod-stage .lf-player-box:fullscreen,
+#lf-vod-stage .lf-player-box:-webkit-full-screen,
+#lf-vod-stage .lf-player-box.lf-fake-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  padding: 0;
+  margin: 0;
+  z-index: 99999;
+}
+
+.lf-player-box:fullscreen .lf-video,
+.lf-player-box:-webkit-full-screen .lf-video,
+.lf-player-box.lf-fake-fullscreen .lf-video {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.lf-video.lf-aspect-fit {
+  object-fit: contain;
+}
+
+.lf-video.lf-aspect-fill {
+  object-fit: cover;
+}
+
+.lf-video.lf-aspect-stretch {
+  object-fit: fill;
+}
+
+body.lf-fs-lock {
+  overflow: hidden;
+}
 
 .lf-hsplitter {
   cursor: row-resize;
@@ -1661,7 +1731,7 @@ html.jellylive-active .toastContainer {
   background: linear-gradient(180deg, rgba(8, 12, 19, 0.45) 0%, var(--lf-surface) 98%);
 }
 
-.lf-modal-hero > * {
+.lf-modal-hero>* {
   position: relative;
   z-index: 1;
 }
@@ -1956,6 +2026,7 @@ html.jellylive-active .toastContainer {
     grid-template-columns: 1fr;
     overflow-y: auto;
   }
+
   .lf-filter-list {
     min-height: 9rem;
     max-height: 16rem;
@@ -2158,7 +2229,7 @@ html.jellylive-active .toastContainer {
   display: inline-block;
 }
 
-.lf-theme-dot + .lf-theme-dot {
+.lf-theme-dot+.lf-theme-dot {
   margin-left: -0.25rem;
 }
 
@@ -2297,24 +2368,29 @@ html.jellylive-active .toastContainer {
   .lf-modal-backdrop {
     padding: 0.625rem;
   }
+
   .lf-modal,
   .lf-settings-modal {
     max-height: 92vh;
     max-height: 92dvh;
   }
+
   .lf-modal-hero {
     min-height: 7.5rem;
     padding: 0.875rem 0.875rem;
     grid-template-columns: 4.875rem minmax(0, 1fr);
     gap: 0.75rem;
   }
+
   .lf-modal-poster {
     width: 4.875rem;
   }
+
   .lf-cast-menu {
     max-width: calc(100% - 1.25rem);
     max-height: 50dvh;
   }
+
   .lf-theme-grid {
     grid-template-columns: 1fr;
   }
@@ -2376,10 +2452,11 @@ html.jellylive-active .toastContainer {
   /* Sleek single-row compact top bar */
   .lf-topbar {
     flex-wrap: nowrap;
-    padding: 0.375rem 0.5rem;
+    padding: 0 0.75rem;
     gap: 0.3125rem;
     min-height: 0;
   }
+
   #lf-btn-home {
     order: 1;
     padding: 0;
@@ -2389,22 +2466,27 @@ html.jellylive-active .toastContainer {
     justify-content: center;
     flex: none;
   }
+
   #lf-btn-home span {
     display: none;
   }
+
   .lf-brand {
     order: 2;
     font-size: 0.96rem;
     gap: 0.3125rem;
     flex: none;
   }
-  .lf-brand > span:not(.lf-live-dot) {
+
+  .lf-brand>span:not(.lf-live-dot) {
     display: none;
   }
+
   .lf-brand-logo {
     width: 1.5rem;
     height: 1.5rem;
   }
+
   .lf-topbar-actions {
     order: 4;
     margin-left: 0;
@@ -2413,6 +2495,7 @@ html.jellylive-active .toastContainer {
     min-width: 0;
     flex-wrap: nowrap;
   }
+
   #lf-btn-classic {
     padding: 0;
     width: 2rem;
@@ -2421,9 +2504,11 @@ html.jellylive-active .toastContainer {
     justify-content: center;
     flex: none;
   }
+
   #lf-btn-classic span {
     display: none;
   }
+
   .lf-btn-icon {
     width: 2rem;
     min-width: 2rem;
@@ -2431,6 +2516,7 @@ html.jellylive-active .toastContainer {
     padding: 0;
     flex: none;
   }
+
   .lf-source-select {
     height: 2rem;
     flex: 0 1 7rem;
@@ -2440,6 +2526,7 @@ html.jellylive-active .toastContainer {
     font-size: 0.72rem;
     border-radius: 0.5rem;
   }
+
   /* Floating toast pill above bottom tab bar (never shifts top-bar buttons) */
   .lf-activity-pill {
     position: fixed;
@@ -2470,9 +2557,11 @@ html.jellylive-active .toastContainer {
     align-items: center;
     gap: 0.25rem;
   }
+
   .lf-search {
     display: none;
   }
+
   .lf-search-icon {
     position: static;
     transform: none;
@@ -2483,6 +2572,7 @@ html.jellylive-active .toastContainer {
     background: var(--lf-surface-2);
     color: var(--lf-text);
   }
+
   .lf-search-clear {
     position: static;
     transform: none;
@@ -2514,6 +2604,7 @@ html.jellylive-active .toastContainer {
     border-radius: 0;
     box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.32);
   }
+
   .lf-tabs .lf-tab {
     flex: 0 0 auto;
     flex-direction: row;
@@ -2532,6 +2623,7 @@ html.jellylive-active .toastContainer {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
   .lf-tabs .lf-tab[data-tab="vod"] {
     flex: 1 1 auto;
     min-width: 0;
@@ -2539,19 +2631,22 @@ html.jellylive-active .toastContainer {
     font-size: 0.74rem;
     gap: 0.3125rem;
   }
-  .lf-tabs .lf-tab[data-tab="vod"] > span {
+
+  .lf-tabs .lf-tab[data-tab="vod"]>span {
     display: inline-flex;
     align-items: center;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
   .lf-tabs .lf-tab[data-tab="vod"] .lf-pill-count {
     font-size: 0.66rem;
     padding: 0.0625rem 0.3125rem;
     margin-left: 0.25rem !important;
     flex: none;
   }
+
   .lf-tabs .lf-tab[data-tab="vod"].active::after {
     content: "";
     width: 0.375rem;
@@ -2563,10 +2658,12 @@ html.jellylive-active .toastContainer {
     opacity: 0.95;
     flex: none;
   }
+
   .lf-tabs .lf-tab.active {
     background: var(--lf-accent-soft);
     color: var(--lf-accent);
   }
+
   .lf-tabs .lf-tab .lf-ico {
     width: 1rem;
     height: 1rem;
@@ -2593,9 +2690,11 @@ html.jellylive-active .toastContainer {
     justify-content: center;
     gap: 0.5rem;
   }
+
   .lf-vod-sheet[hidden] {
     display: none !important;
   }
+
   .lf-vod-sheet .lf-pill {
     flex: 1 1 calc(50% - 0.5rem);
     min-width: 7.5rem;
@@ -2619,6 +2718,7 @@ html.jellylive-active .toastContainer {
     min-height: 0;
     overflow: hidden;
   }
+
   #lf-live-stage {
     order: 1;
     display: flex;
@@ -2626,14 +2726,16 @@ html.jellylive-active .toastContainer {
     flex: none;
     min-width: 0;
     max-width: 100%;
-    padding: 0.375rem 0.5rem 0.25rem;
-    gap: 0.375rem;
+    padding: 0.25rem 0.25rem;
+    gap: 0.1rem;
     border-bottom: 0.0625rem solid var(--lf-border);
   }
+
   #lf-live-stage .lf-stage-top {
     padding: 0;
     flex: none;
   }
+
   #lf-live-stage .lf-player-box {
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -2641,11 +2743,13 @@ html.jellylive-active .toastContainer {
     height: auto;
     border-radius: 0.75rem;
   }
+
   #lf-live-stage .lf-stage-bottom {
     overflow: visible;
-    padding: 0;
-    gap: 0.25rem;
+    padding: 0.125rem 0 0;
+    gap: 0.125rem;
   }
+
   #lf-live-stage .lf-controls-bar {
     padding: 0.375rem 0.5rem;
     gap: 0.375rem;
@@ -2654,19 +2758,23 @@ html.jellylive-active .toastContainer {
     max-width: 100%;
     box-sizing: border-box;
   }
+
   #lf-live-stage .lf-now-info {
     min-width: 0;
     flex: 1 1 100%;
   }
+
   #lf-live-stage .lf-epg-card {
     display: none;
   }
+
   #lf-live-cat-pane {
     order: 2;
     flex: none;
     border-right: 0;
     border-bottom: 0.0625rem solid var(--lf-border);
   }
+
   #lf-live-ch-pane {
     order: 3;
     flex: 1 1 auto;
@@ -2680,9 +2788,11 @@ html.jellylive-active .toastContainer {
   .lf-cats-pane .lf-scroll {
     display: none !important;
   }
+
   .lf-cats-pane {
-    padding: 0.375rem 0.625rem;
+    padding: 0.1rem 0.625rem;
   }
+
   .lf-cat-mobile-select {
     display: block;
     width: 100%;
@@ -2704,16 +2814,19 @@ html.jellylive-active .toastContainer {
     padding: 0.375rem 0.5rem 1rem;
     -webkit-overflow-scrolling: touch;
   }
+
   .lf-ch-item {
     padding: 0.5625rem 0.625rem;
     min-height: 3.375rem;
     border-radius: 0.75rem;
     margin-bottom: 0.375rem;
   }
+
   #lf-channels.lf-ch-grid {
     grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr)) !important;
     gap: 0.375rem !important;
   }
+
   .lf-live-view-btn {
     width: 1.75rem;
     height: 1.625rem;
@@ -2726,6 +2839,7 @@ html.jellylive-active .toastContainer {
     min-height: 0;
     overflow: hidden;
   }
+
   #lf-vod-stage {
     order: 1;
     display: flex;
@@ -2733,14 +2847,16 @@ html.jellylive-active .toastContainer {
     flex: none;
     min-width: 0;
     max-width: 100%;
-    padding: 0.375rem 0.5rem 0.25rem;
-    gap: 0.375rem;
+    padding: 0.25rem 0.25rem;
+    gap: 0.1rem;
     border-bottom: 0.0625rem solid var(--lf-border);
   }
+
   #lf-vod-stage .lf-stage-top {
     padding: 0;
     flex: none;
   }
+
   #lf-vod-stage .lf-player-box {
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -2748,13 +2864,15 @@ html.jellylive-active .toastContainer {
     height: auto;
     border-radius: 0.75rem;
   }
+
   #lf-vod-stage .lf-stage-bottom {
     max-height: 22dvh;
     overflow-y: auto;
-    padding: 0;
-    gap: 0.375rem;
+    padding: 0.125rem 0 0;
+    gap: 0.125rem;
     -webkit-overflow-scrolling: touch;
   }
+
   #lf-vod-pane {
     order: 2;
     flex: 1 1 auto;
@@ -2762,18 +2880,22 @@ html.jellylive-active .toastContainer {
     border-right: 0;
     border-bottom: 0;
   }
+
   #lf-vod-pane .lf-scroll {
     padding: 0.5rem 0.625rem 1rem;
     -webkit-overflow-scrolling: touch;
   }
+
   .lf-vod-grid {
     grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)) !important;
     gap: 0.625rem !important;
   }
+
   .lf-vod-compact {
     grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)) !important;
     gap: 0.375rem !important;
   }
+
   .lf-vod-view-btn {
     width: 1.75rem;
     height: 1.625rem;
@@ -2786,6 +2908,7 @@ html.jellylive-active .toastContainer {
     min-height: 0;
     overflow: hidden;
   }
+
   #lf-epg-cat-pane,
   .lf-epg-grid-shell .lf-cats-pane {
     flex: 0 0 auto;
@@ -2798,31 +2921,38 @@ html.jellylive-active .toastContainer {
     border-bottom: 0.0625rem solid var(--lf-border);
     z-index: 2;
   }
+
   #lf-epg-stage {
     --lf-epg-ch-w: 7.75rem !important;
     flex: 1 1 auto;
     min-height: 0;
   }
+
   .lf-epg-corner {
     padding: 0.4375rem 0.5rem;
     font-size: 0.66rem;
   }
+
   .lf-epg-slot-head {
     padding: 0.4375rem 0.5rem;
     font-size: 0.68rem;
   }
+
   .lf-epg-ch-row {
     height: 2.75rem;
   }
+
   .lf-epg-ch-cell {
     padding: 0.25rem 0.4375rem;
     gap: 0.3125rem;
   }
+
   .lf-epg-ch-cell .lf-ch-logo {
     width: 1.625rem;
     height: 1.125rem;
     flex: none;
   }
+
   .lf-epg-ch-cell .lf-ch-name {
     font-size: 0.72rem;
     line-height: 1.15;
@@ -2832,18 +2962,22 @@ html.jellylive-active .toastContainer {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+
   .lf-epg-block {
     top: 0.25rem;
     bottom: 0.25rem;
     padding: 0.1875rem 0.375rem;
     border-radius: 0.375rem;
   }
+
   .lf-epg-block-title {
     font-size: 0.72rem;
   }
+
   .lf-epg-block-time {
     font-size: 0.64rem;
   }
+
   .lf-pane {
     min-width: 0;
     max-width: 100%;
@@ -2854,16 +2988,20 @@ html.jellylive-active .toastContainer {
   .lf-vctl {
     padding: 1rem 0.5rem 0.5rem;
   }
+
   .lf-vctl-row {
     gap: 0.25rem;
   }
+
   .lf-vctl-btn {
     min-width: 2rem;
     height: 2rem;
   }
+
   .lf-vctl-vol {
     width: 3rem;
   }
+
   .lf-controls-bar {
     min-width: 0;
     max-width: 100%;
@@ -2907,6 +3045,190 @@ html.jellylive-active .toastContainer {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.lf-vctl-settings {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  width: min(21rem, 100%);
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: clamp(0.25rem, 1.5%, 0.625rem);
+  padding: clamp(0.375rem, 3.5%, 1rem) clamp(0.625rem, 4%, 1.125rem);
+  background: rgba(15, 20, 30, 0.94);
+  backdrop-filter: blur(0.875rem);
+  -webkit-backdrop-filter: blur(0.875rem);
+  border-top: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  border-left: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem 0 0 0;
+  color: #f3f4f6;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.lf-vctl-settings[hidden] {
+  display: none !important;
+}
+
+.lf-vctl-st-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  font-size: clamp(0.82rem, 1vw + 0.55rem, 1rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+
+.lf-vctl-st-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(243, 244, 246, 0.85);
+  width: 1.625rem;
+  height: 1.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.lf-vctl-st-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.lf-vctl-st-label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: none;
+  font-size: clamp(0.58rem, 0.5vw + 0.48rem, 0.7rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: rgba(203, 213, 225, 0.78);
+}
+
+.lf-vctl-st-dot {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 999rem;
+  background: var(--lf-accent, #a78bfa);
+  flex: none;
+}
+
+.lf-vctl-st-list {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  gap: 0.1875rem;
+}
+
+.lf-vctl-st-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(243, 244, 246, 0.92);
+  width: 100%;
+  flex: 0 1 2.25rem;
+  min-height: 1.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: clamp(0.72rem, 0.8vw + 0.52rem, 0.9rem);
+  font-weight: 500;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.lf-vctl-st-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.lf-vctl-st-item.active {
+  background: rgba(255, 255, 255, 0.14);
+  font-weight: 600;
+}
+
+.lf-vctl-st-check {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  color: #fff;
+}
+
+.lf-vctl-st-item.active .lf-vctl-st-check {
+  opacity: 1;
+}
+
+.lf-vctl-st-speeds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex: none;
+  gap: 0.1875rem;
+  padding: 0.1875rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lf-vctl-st-speed {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.85);
+  padding: clamp(0.25rem, 1.2%, 0.45rem) 0.125rem;
+  border-radius: 0.375rem;
+  font-size: clamp(0.68rem, 0.6vw + 0.48rem, 0.78rem);
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.lf-vctl-st-speed:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.lf-vctl-st-speed.active {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.lf-player-box:fullscreen .lf-vctl-settings,
+.lf-player-box:-webkit-full-screen .lf-vctl-settings,
+.lf-player-box.lf-fake-fullscreen .lf-vctl-settings {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+}
+
+.lf-player-box:fullscreen .lf-vctl-st-list,
+.lf-player-box:-webkit-full-screen .lf-vctl-st-list,
+.lf-player-box.lf-fake-fullscreen .lf-vctl-st-list {
+  flex: none;
+  gap: 0.25rem;
+}
+
+.lf-player-box:fullscreen .lf-vctl-st-item,
+.lf-player-box:-webkit-full-screen .lf-vctl-st-item,
+.lf-player-box.lf-fake-fullscreen .lf-vctl-st-item {
+  flex: none;
+  height: 2.5rem;
+  padding: 0 0.875rem;
 }
 
 .lf-vctl-btn {

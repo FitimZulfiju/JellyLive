@@ -109,6 +109,7 @@
     chevUp: svgIcon('<polyline points="18 15 12 9 6 15"/>'),
     chevDown: svgIcon('<polyline points="6 9 12 15 18 9"/>'),
     maximize: svgIcon('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
+    minimize: svgIcon('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'),
     play: svgIcon('<polygon points="6 4 20 12 6 20 6 4"/>'),
     pause: svgIcon('<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'),
     volOn: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
@@ -125,6 +126,7 @@
     plus: svgIcon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
     stop: svgIcon('<rect x="6" y="6" width="12" height="12" rx="1.5"/>'),
     refresh: svgIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
+    sliders: svgIcon('<line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/>'),
     settings: svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
     viewGrid: svgIcon('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
     viewList: svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>'),
@@ -4895,40 +4897,55 @@
 
     rootEl.querySelector("#lf-vod-more").addEventListener("click", () => void loadVodItems(false));
     rootEl.querySelector("#lf-vod-all").addEventListener("click", () => void loadAllVodItems());
+      function getFullscreenElement() {
+        return (
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement ||
+          null
+        );
+      }
+
       function toggleFullscreen(video) {
-    const box = video.closest(".lf-player-box") || video.parentElement;
-    if (box && box.classList.contains("lf-fake-fullscreen")) {
-      box.classList.remove("lf-fake-fullscreen");
-      return;
-    }
-    if (document.fullscreenElement) {
-      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
-      if (exit) {
-        const p = exit.call(document);
-        if (p && p.catch) p.catch(() => {});
-      }
-      return;
-    }
-    const tryEl = (el) => {
-      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
-      if (!req) return Promise.reject(new Error("no fullscreen"));
-      try {
-        const r = req.call(el);
-        return r && r.catch ? r.catch(() => Promise.reject(new Error("rejected"))) : Promise.resolve();
-      } catch (e) {
-        return Promise.reject(e);
-      }
-    };
-    const attempt = (box ? tryEl(box) : Promise.reject(new Error("no box")))
-      .catch(() => tryEl(video))
-      .catch(() => {
-        if (video.webkitEnterFullscreen) {
-          try { video.webkitEnterFullscreen(); return; } catch (e) {}
+        const box = video.closest(".lf-player-box") || video.parentElement;
+        if (box && box.classList.contains("lf-fake-fullscreen")) {
+          box.classList.remove("lf-fake-fullscreen");
+          document.body.classList.remove("lf-fs-lock");
+          return;
         }
-        if (box) box.classList.add("lf-fake-fullscreen");
-      });
-    void attempt;
-  }
+        if (getFullscreenElement()) {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+          if (exit) {
+            const p = exit.call(document);
+            if (p && p.catch) p.catch(() => {});
+          }
+          document.body.classList.remove("lf-fs-lock");
+          return;
+        }
+        const tryEl = (el) => {
+          const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+          if (!req) return Promise.reject(new Error("no fullscreen"));
+          try {
+            const r = req.call(el);
+            return r && r.catch ? r.catch(() => Promise.reject(new Error("rejected"))) : Promise.resolve();
+          } catch (e) {
+            return Promise.reject(e);
+          }
+        };
+        const attempt = (box ? tryEl(box) : Promise.reject(new Error("no box")))
+          .catch(() => tryEl(video))
+          .catch(() => {
+            if (video.webkitEnterFullscreen) {
+              try { video.webkitEnterFullscreen(); return; } catch (e) {}
+            }
+            if (box) {
+              box.classList.add("lf-fake-fullscreen");
+              document.body.classList.add("lf-fs-lock");
+            }
+          });
+        void attempt;
+      }
 
   rootEl.querySelector("#lf-vod-btn-stop").addEventListener("click", () => {
       void stopVodStream().then(() => {
@@ -5310,36 +5327,216 @@
         row.append(castBtn);
       }
 
-      if (document.pictureInPictureEnabled) {
+      const supportsStdPip = Boolean(document.pictureInPictureEnabled && typeof video.requestPictureInPicture === "function");
+      const supportsWebkitPip = Boolean(
+        typeof video.webkitSupportsPresentationMode === "function" &&
+        video.webkitSupportsPresentationMode("picture-in-picture") &&
+        typeof video.webkitSetPresentationMode === "function"
+      );
+      if (supportsStdPip || supportsWebkitPip) {
         const pipBtn = document.createElement("button");
         pipBtn.type = "button";
         pipBtn.className = "lf-vctl-btn";
         pipBtn.title = "Picture in Picture";
         pipBtn.setAttribute("aria-label", "Picture in Picture");
         pipBtn.innerHTML = ICONS.pip;
-        pipBtn.addEventListener("click", (ev) => {
+        const syncPipBtn = () => {
+          const active =
+            document.pictureInPictureElement === video ||
+            video.webkitPresentationMode === "picture-in-picture";
+          pipBtn.classList.toggle("active", active);
+          pipBtn.title = active ? "Exit Picture in Picture" : "Picture in Picture";
+          pipBtn.setAttribute("aria-label", active ? "Exit Picture in Picture" : "Picture in Picture");
+        };
+        pipBtn.addEventListener("click", async (ev) => {
           ev.stopPropagation();
           try {
-            if (document.pictureInPictureElement === video) {
-              void document.exitPictureInPicture();
-            } else if (video.requestPictureInPicture) {
-              void video.requestPictureInPicture();
+            if (supportsStdPip) {
+              if (document.pictureInPictureElement === video) {
+                await document.exitPictureInPicture();
+              } else {
+                if (video.readyState < 1) {
+                  showToast("Start playing a stream first to use Picture in Picture.", "info");
+                  return;
+                }
+                await video.requestPictureInPicture();
+              }
+            } else if (supportsWebkitPip) {
+              const nextMode = video.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture";
+              video.webkitSetPresentationMode(nextMode);
             }
-          } catch { /* noop */ }
+          } catch (err) {
+            const msg = err && err.message ? err.message : "Picture in Picture isn't available in this browser.";
+            showToast(`Picture in Picture failed: ${msg}`, "error");
+          }
+          syncPipBtn();
         });
+        video.addEventListener("enterpictureinpicture", syncPipBtn);
+        video.addEventListener("leavepictureinpicture", syncPipBtn);
+        video.addEventListener("webkitpresentationmodechanged", syncPipBtn);
         row.append(pipBtn);
       }
+
+      const aspectModes = [
+        { key: "fit", label: "Fit", cls: "lf-aspect-fit" },
+        { key: "fill", label: "Fill (crop)", cls: "lf-aspect-fill" },
+        { key: "stretch", label: "Stretch", cls: "lf-aspect-stretch" },
+      ];
+      const speedModes = [0.5, 0.75, 1, 1.25, 1.5, 2];
+      let aspectIdx = 0;
+
+      const settingsBtn = document.createElement("button");
+      settingsBtn.type = "button";
+      settingsBtn.className = "lf-vctl-btn";
+      settingsBtn.title = "Player settings";
+      settingsBtn.setAttribute("aria-label", "Player settings");
+      settingsBtn.setAttribute("aria-expanded", "false");
+      settingsBtn.innerHTML = ICONS.sliders;
+
+      const settingsPanel = document.createElement("div");
+      settingsPanel.className = "lf-vctl-settings";
+      settingsPanel.hidden = true;
+      settingsPanel.setAttribute("role", "dialog");
+      settingsPanel.setAttribute("aria-label", "Player settings");
+      settingsPanel.addEventListener("click", (ev) => ev.stopPropagation());
+
+      const stHead = document.createElement("div");
+      stHead.className = "lf-vctl-st-head";
+      const stTitle = document.createElement("span");
+      stTitle.textContent = "Settings";
+      const stClose = document.createElement("button");
+      stClose.type = "button";
+      stClose.className = "lf-vctl-st-close";
+      stClose.title = "Close settings";
+      stClose.setAttribute("aria-label", "Close settings");
+      stClose.innerHTML = ICONS.close;
+      stHead.append(stTitle, stClose);
+
+      const imgLabel = document.createElement("div");
+      imgLabel.className = "lf-vctl-st-label";
+      imgLabel.innerHTML = '<span class="lf-vctl-st-dot"></span>IMAGE';
+
+      const imgList = document.createElement("div");
+      imgList.className = "lf-vctl-st-list";
+      const imgBtns = aspectModes.map((mode, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "lf-vctl-st-item";
+        const lbl = document.createElement("span");
+        lbl.textContent = mode.label;
+        const chk = document.createElement("span");
+        chk.className = "lf-vctl-st-check";
+        chk.innerHTML = ICONS.check;
+        btn.append(lbl, chk);
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          aspectIdx = idx;
+          applyAspect();
+        });
+        imgList.append(btn);
+        return btn;
+      });
+
+      const applyAspect = () => {
+        const mode = aspectModes[aspectIdx];
+        aspectModes.forEach((m) => video.classList.remove(m.cls));
+        video.classList.add(mode.cls);
+        imgBtns.forEach((btn, idx) => {
+          const active = idx === aspectIdx;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-checked", active ? "true" : "false");
+        });
+      };
+
+      const spdLabel = document.createElement("div");
+      spdLabel.className = "lf-vctl-st-label";
+      spdLabel.innerHTML = '<span class="lf-vctl-st-dot"></span>PLAYBACK SPEED';
+
+      const spdRow = document.createElement("div");
+      spdRow.className = "lf-vctl-st-speeds";
+      const spdBtns = speedModes.map((rate) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "lf-vctl-st-speed";
+        btn.textContent = `${rate}×`;
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          video.playbackRate = rate;
+          syncSpeed();
+        });
+        spdRow.append(btn);
+        return { rate, btn };
+      });
+
+      const syncSpeed = () => {
+        const cur = Number(video.playbackRate) || 1;
+        spdBtns.forEach(({ rate, btn }) => {
+          btn.classList.toggle("active", Math.abs(cur - rate) < 0.01);
+        });
+      };
+
+      video.addEventListener("ratechange", syncSpeed);
+      applyAspect();
+      syncSpeed();
+
+      settingsPanel.append(stHead, imgLabel, imgList, spdLabel, spdRow);
+      box.append(settingsPanel);
+
+      const closeSettings = () => {
+        if (settingsPanel.hidden) return;
+        settingsPanel.hidden = true;
+        settingsBtn.setAttribute("aria-expanded", "false");
+      };
+      const toggleSettings = (ev) => {
+        ev.stopPropagation();
+        const open = settingsPanel.hidden;
+        settingsPanel.hidden = !open;
+        settingsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) {
+          syncSpeed();
+          box.classList.add("lf-vctl-active");
+          box.classList.remove("lf-vctl-idle");
+        }
+      };
+
+      settingsBtn.addEventListener("click", toggleSettings);
+      stClose.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        closeSettings();
+      });
+      document.addEventListener("click", (ev) => {
+        if (!settingsPanel.hidden && !settingsPanel.contains(ev.target) && ev.target !== settingsBtn && !settingsBtn.contains(ev.target)) {
+          closeSettings();
+        }
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && !settingsPanel.hidden) closeSettings();
+      });
+
+      row.append(settingsBtn);
 
       const fsBtn = document.createElement("button");
       fsBtn.type = "button";
       fsBtn.className = "lf-vctl-btn";
-      fsBtn.title = "Fullscreen";
-      fsBtn.setAttribute("aria-label", "Fullscreen");
-      fsBtn.innerHTML = ICONS.maximize;
+      const syncFsBtn = () => {
+        const inFs = getFullscreenElement() === box || getFullscreenElement() === video || box.classList.contains("lf-fake-fullscreen");
+        fsBtn.title = inFs ? "Exit Fullscreen" : "Fullscreen";
+        fsBtn.setAttribute("aria-label", inFs ? "Exit Fullscreen" : "Fullscreen");
+        fsBtn.innerHTML = inFs ? ICONS.minimize : ICONS.maximize;
+      };
+      syncFsBtn();
       fsBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         toggleFullscreen(video);
+        syncFsBtn();
       });
+      document.addEventListener("fullscreenchange", () => {
+        if (!getFullscreenElement() && !document.querySelector(".lf-fake-fullscreen")) {
+          document.body.classList.remove("lf-fs-lock");
+        }
+        syncFsBtn();
+      });
+      document.addEventListener("webkitfullscreenchange", syncFsBtn);
       row.append(fsBtn);
 
       bar.append(row);
@@ -5518,6 +5715,7 @@
       const fake = document.querySelector(".lf-fake-fullscreen");
       if (fake) {
         fake.classList.remove("lf-fake-fullscreen");
+        document.body.classList.remove("lf-fs-lock");
         return;
       }
     }
