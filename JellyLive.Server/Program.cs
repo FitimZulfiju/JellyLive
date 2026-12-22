@@ -254,7 +254,11 @@ app.MapGet("/api/sources/{sourceId}/vod/items", async (
         IptvSourceType.Stalker => await st.GetVodItemsAsync(src, "vod", null, ct).ConfigureAwait(false),
         _ => []
     };
-    var safe = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+    var disCats = new HashSet<string>(src.DisabledCategoryIds ?? [], StringComparer.OrdinalIgnoreCase);
+    var disItems = new HashSet<string>(src.DisabledItemIds ?? [], StringComparer.OrdinalIgnoreCase);
+    var safe = items
+        .Where(i => !disCats.Contains($"vod:{i.CategoryId}") && !disCats.Contains(i.CategoryId) && !disItems.Contains($"vod:{i.Id}") && !disItems.Contains(i.Id))
+        .Select(i => i with { StreamUrl = string.Empty }).ToList();
     return Results.Ok(new { count = safe.Count, items = safe });
 });
 
@@ -273,8 +277,88 @@ app.MapGet("/api/sources/{sourceId}/series/items", async (
         IptvSourceType.Stalker => await st.GetVodItemsAsync(src, "series", null, ct).ConfigureAwait(false),
         _ => []
     };
-    var safe = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
+    var disCats = new HashSet<string>(src.DisabledCategoryIds ?? [], StringComparer.OrdinalIgnoreCase);
+    var disItems = new HashSet<string>(src.DisabledItemIds ?? [], StringComparer.OrdinalIgnoreCase);
+    var safe = items
+        .Where(i => !disCats.Contains($"series:{i.CategoryId}") && !disCats.Contains(i.CategoryId) && !disItems.Contains($"series:{i.Id}") && !disItems.Contains(i.Id))
+        .Select(i => i with { StreamUrl = string.Empty }).ToList();
     return Results.Ok(new { count = safe.Count, items = safe });
+});
+
+app.MapGet("/api/sources/{sourceId}/raw-categories", async (
+    string sourceId,
+    string? kind,
+    ServerConfigStore store,
+    M3uSourceClient m3u,
+    XtreamClient xt,
+    StalkerClient st,
+    CancellationToken ct) =>
+{
+    var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+    if (src is null) return Results.NotFound();
+    var normKind = (kind ?? "live").Trim().ToLowerInvariant();
+    IReadOnlyList<SourceCategoryDto> cats = src.Type switch
+    {
+        IptvSourceType.M3u => normKind == "live" ? (await m3u.FetchCatalogAsync(src, ct).ConfigureAwait(false)).Categories : [],
+        IptvSourceType.Xtream => await xt.GetCategoriesAsync(src, normKind, ct).ConfigureAwait(false),
+        IptvSourceType.Stalker => await st.GetCategoriesAsync(src, normKind, ct).ConfigureAwait(false),
+        _ => []
+    };
+    return Results.Ok(new
+    {
+        kind = normKind,
+        categories = cats,
+        disabledCategoryIds = src.DisabledCategoryIds ?? [],
+        disabledItemIds = src.DisabledItemIds ?? []
+    });
+});
+
+app.MapGet("/api/sources/{sourceId}/raw-items", async (
+    string sourceId,
+    string? kind,
+    string? categoryId,
+    ServerConfigStore store,
+    M3uSourceClient m3u,
+    XtreamClient xt,
+    StalkerClient st,
+    CancellationToken ct) =>
+{
+    var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+    if (src is null) return Results.NotFound();
+    var normKind = (kind ?? "live").Trim().ToLowerInvariant();
+    if (normKind == "live")
+    {
+        var chs = await FetchChannelsAsync(src, m3u, xt, st, ct).ConfigureAwait(false);
+        var items = chs
+            .Where(c => string.IsNullOrWhiteSpace(categoryId) || string.Equals(c.CategoryId, categoryId, StringComparison.OrdinalIgnoreCase))
+            .Select(c => new { id = c.Id, name = c.Name, number = c.Number, categoryId = c.CategoryId })
+            .ToList();
+        return Results.Ok(new { count = items.Count, items });
+    }
+    IReadOnlyList<SourceVodItemDto> vlist = normKind == "series"
+        ? (src.Type == IptvSourceType.Xtream ? await xt.GetSeriesAsync(src, categoryId, ct).ConfigureAwait(false) : [])
+        : (src.Type == IptvSourceType.Xtream ? await xt.GetVodStreamsAsync(src, categoryId, ct).ConfigureAwait(false) : []);
+    var vitems = vlist.Select(i => new { id = i.Id, name = i.Name, categoryId = i.CategoryId }).ToList();
+    return Results.Ok(new { count = vitems.Count, items = vitems });
+});
+
+app.MapPut("/api/sources/{sourceId}/filters", (
+    HttpRequest req,
+    string sourceId,
+    FilterUpdateRequest body,
+    ServerConfigStore store) =>
+{
+    if (!IsAuthorizedAdmin(req)) return Results.Unauthorized();
+    var found = false;
+    store.Save(cfg =>
+    {
+        var src = cfg.Sources.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+        if (src is null) return;
+        found = true;
+        src.DisabledCategoryIds = (body.DisabledCategoryIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        src.DisabledItemIds = (body.DisabledItemIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    });
+    return found ? Results.Ok(new { ok = true }) : Results.NotFound();
 });
 
 app.MapGet("/api/sources/{sourceId}/series/{seriesId}", async (
@@ -363,3 +447,4 @@ app.MapMethods("/JellyLive/stream/seg/{token}", ["GET", "HEAD"], async (HttpCont
 app.Run();
 
 sealed record DetectRequest(string? Raw);
+sealed record FilterUpdateRequest(List<string>? DisabledCategoryIds, List<string>? DisabledItemIds);

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -7,36 +8,248 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#00a4dc" />
   <style>
-    :root { color-scheme: dark; --bg:#0b1120; --surface:#111827; --surface2:#0f172a; --border:#1f2937; --accent:#00a4dc; --text:#f1f5f9; --muted:#94a3b8; --ok:#22c55e; --err:#ef4444; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 20px; background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:20; }
-    h1 { margin:0; font-size:1.05rem; display:flex; align-items:center; gap:8px; }
-    .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); }
-    main { max-width:1180px; margin:0 auto; padding:16px 18px 44px; display:grid; gap:14px; }
-    .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:15px 17px; }
-    .card h2 { margin:0 0 10px; font-size:0.94rem; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
-    .urlbox { display:flex; align-items:center; gap:6px; margin-top:4px; }
-    code { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--surface2); border:1px solid var(--border); padding:5px 8px; border-radius:6px; font-size:0.8rem; color:#7dd3fc; }
-    input, select, textarea, button { font: inherit; border-radius:8px; border:1px solid var(--border); padding:8px 10px; background:var(--surface2); color:var(--text); }
-    textarea { width:100%; min-height:76px; resize:vertical; font-size:0.85rem; }
-    button { background:var(--accent); color:#fff; border:0; font-weight:600; cursor:pointer; padding:8px 13px; white-space:nowrap; }
-    button.sec { background:#1e293b; border:1px solid var(--border); }
-    button.sm { padding:5px 9px; font-size:0.78rem; }
-    button.active { background:rgba(0,164,220,0.22); border:1px solid var(--accent); color:#7dd3fc; }
-    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:0.7rem; font-weight:700; background:rgba(0,164,220,0.18); color:#7dd3fc; letter-spacing:0.04em; }
-    .list { display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:380px; overflow:auto; }
-    .item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; border-radius:8px; background:var(--surface2); border:1px solid var(--border); }
-    .muted { color:var(--muted); font-size:0.82rem; }
-    .ok { color:var(--ok); }
-    .err { color:var(--err); }
-    video { width:100%; max-height:420px; border-radius:10px; background:#000; }
-    .tabs { display:flex; gap:6px; margin-top:8px; }
-    .field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin-top:10px; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface2: #0f172a;
+      --border: #1f2937;
+      --accent: #00a4dc;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px 18px 44px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 17px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 0.94rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+
+    .urlbox {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    code {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      color: #7dd3fc;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 116px;
+      line-height: 1.45;
+      resize: vertical;
+      font-size: 0.85rem;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 8px 13px;
+      white-space: nowrap;
+    }
+
+    .ico {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .ico-sm {
+      width: 13px;
+      height: 13px;
+    }
+
+    button.sec {
+      background: #1e293b;
+      border: 1px solid var(--border);
+    }
+
+    button.sm {
+      padding: 5px 9px;
+      font-size: 0.78rem;
+    }
+
+    button.active {
+      background: rgba(0, 164, 220, 0.22);
+      border: 1px solid var(--accent);
+      color: #7dd3fc;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(0, 164, 220, 0.18);
+      color: #7dd3fc;
+      letter-spacing: 0.04em;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+      max-height: 380px;
+      overflow: auto;
+    }
+
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .ok {
+      color: var(--ok);
+    }
+
+    .err {
+      color: var(--err);
+    }
+
+    video {
+      width: 100%;
+      max-height: 420px;
+      border-radius: 10px;
+      background: #000;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
   </style>
 </head>
+
 <body>
   <header>
     <h1><span class="dot"></span> JellyLive Server <span class="badge">SMART AUTO-DETECT</span></h1>
@@ -44,48 +257,93 @@
   </header>
   <main>
     <div class="card">
-      <h2>Plex / Emby / M3U Integration URLs</h2>
+      <h2><span style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Plex / Emby / M3U Integration URLs</span></h2>
       <div class="grid">
-        <div><div class="muted">HDHomeRun Tuner URL (Plex / Emby)</div><div class="urlbox"><code id="url-hdhr"></code><button class="sec sm" onclick="copyTxt('url-hdhr', this)">Copy</button></div></div>
-        <div><div class="muted">Lineup JSON</div><div class="urlbox"><code id="url-lineup"></code><button class="sec sm" onclick="copyTxt('url-lineup', this)">Copy</button></div></div>
-        <div><div class="muted">Standard M3U Playlist</div><div class="urlbox"><code id="url-m3u"></code><button class="sec sm" onclick="copyTxt('url-m3u', this)">Copy</button></div></div>
+        <div>
+          <div class="muted">HDHomeRun Tuner URL (Plex / Emby)</div>
+          <div class="urlbox"><code id="url-hdhr"></code><button class="sec sm"
+              onclick="copyTxt('url-hdhr', this)"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button></div>
+        </div>
+        <div>
+          <div class="muted">Lineup JSON</div>
+          <div class="urlbox"><code id="url-lineup"></code><button class="sec sm"
+              onclick="copyTxt('url-lineup', this)"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button></div>
+        </div>
+        <div>
+          <div class="muted">Standard M3U Playlist</div>
+          <div class="urlbox"><code id="url-m3u"></code><button class="sec sm"
+              onclick="copyTxt('url-m3u', this)"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button></div>
+        </div>
       </div>
     </div>
 
     <div class="card">
       <h2>
-        <span>Add IPTV Source</span>
+        <span style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add IPTV Source</span>
         <span id="detect-badge" class="badge" hidden></span>
       </h2>
-      <div class="muted" style="margin-bottom:6px;">Paste an M3U link, Xtream <code>get.php</code> URL, multi-line Xtream credentials, or Stalker Portal URL + MAC address - fields auto-fill automatically.</div>
-      <textarea id="s-raw" placeholder="Examples:&#10;https://iptv-org.github.io/iptv/categories/sports.m3u&#10;http://host:8080/get.php?username=USER&amp;password=PASS&#10;Portal: http://portal.example/c/&#10;MAC: 00:1A:79:XX:XX:XX" oninput="debouncedDetect()"></textarea>
-      <div class="field-grid">
-        <input id="s-name" placeholder="Source Name (auto-suggested)" />
-        <select id="s-type" onchange="syncTypeFields()">
-          <option value="0">M3U Playlist</option>
-          <option value="1">Xtream Codes</option>
-          <option value="2">Stalker Portal (MAC)</option>
-        </select>
-        <input id="s-url" placeholder="Server URL / M3U URL" />
-        <input id="s-user" class="xt-only" placeholder="Username" />
-        <input id="s-pass" class="xt-only" type="password" placeholder="Password" />
-        <input id="s-mac" class="st-only" placeholder="MAC (00:1A:79:XX:XX:XX)" />
+      <div class="field-grid" style="margin-top:0;margin-bottom:8px;">
+        <div>
+          <label class="muted" for="s-type" style="display:block;margin-bottom:3px;">Source Type</label>
+          <select id="s-type" style="width:100%;" onchange="syncTypeFields()">
+            <option value="auto" selected>Auto-detect (Recommended)</option>
+            <option value="0">M3U Playlist</option>
+            <option value="1">Xtream Codes</option>
+            <option value="2">Stalker Portal (MAC)</option>
+          </select>
+        </div>
+        <div>
+          <label class="muted" for="s-name" style="display:block;margin-bottom:3px;">Source Name</label>
+          <input id="s-name" style="width:100%;" placeholder="Auto-suggested from URL" />
+        </div>
       </div>
+
+      <div id="auto-box">
+        <div class="muted" style="margin-bottom:6px;">Paste an M3U link, Xtream <code>get.php</code> URL, multi-line
+          Xtream credentials, or Stalker Portal URL + MAC address - everything fills automatically.</div>
+        <textarea id="s-raw" rows="5"
+          placeholder="Examples:&#10;https://iptv-org.github.io/iptv/categories/sports.m3u&#10;http://host:8080/get.php?username=USER&amp;password=PASS&#10;Portal: http://portal.example/c/&#10;MAC: 00:1A:79:XX:XX:XX"
+          oninput="debouncedDetect()"></textarea>
+      </div>
+
+      <div id="manual-fields" hidden>
+        <div class="field-grid">
+          <input id="s-url" placeholder="Server URL / M3U URL" style="grid-column:1 / -1;" />
+          <input id="s-user" class="xt-only" placeholder="Username" />
+          <input id="s-pass" class="xt-only" type="password" placeholder="Password" />
+          <input id="s-mac" class="st-only" placeholder="MAC (00:1A:79:XX:XX:XX)" />
+        </div>
+        <details id="st-extra" class="st-only"
+          style="margin-top:10px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.02);">
+          <summary class="muted" style="cursor:pointer;font-weight:600;">Additional Portal Settings (optional)</summary>
+          <div class="field-grid">
+            <input id="s-sn" placeholder="Serial Number (sn)" />
+            <input id="s-dev1" placeholder="Device ID 1" />
+            <input id="s-dev2" placeholder="Device ID 2" />
+            <input id="s-sig1" placeholder="Signature 1" />
+            <input id="s-sig2" placeholder="Signature 2" />
+            <input id="s-ua" placeholder="Custom User-Agent" />
+            <input id="s-tz" placeholder="Timezone (e.g. UTC)" value="UTC" />
+            <input id="s-lang" placeholder="Language (e.g. en)" value="en" />
+          </div>
+        </details>
+      </div>
+
       <div class="row" style="margin-top:10px;">
-        <button class="sec" onclick="testSrc()">Test Connection</button>
-        <button onclick="saveSrc()">Save Source</button>
-        <button class="sec" onclick="clearForm()">Clear</button>
+        <button class="sec" onclick="testSrc()"><svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Test Connection</span></button>
+        <button onclick="saveSrc()"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Source</span></button>
+        <button class="sec" onclick="clearForm()"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Clear</span></button>
         <span id="s-msg" class="muted"></span>
       </div>
     </div>
 
     <div class="card">
-      <h2>Configured Sources <span id="src-count" class="badge">0</span></h2>
+      <h2><span style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>Configured Sources</span> <span id="src-count" class="badge">0</span></h2>
       <div id="sources" class="list"></div>
     </div>
 
     <div class="card" id="player-card" hidden>
-      <h2><span id="now-playing">Now Playing</span><button class="sec sm" onclick="stopPlayer()">Stop</button></h2>
+      <h2><span id="now-playing">Now Playing</span><button class="sec sm" onclick="stopPlayer()"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg><span>Stop</span></button></h2>
       <video id="video" controls playsinline></video>
       <div id="player-status" class="muted" style="margin-top:6px;"></div>
     </div>
@@ -93,12 +351,13 @@
     <div class="card" id="browse-card" hidden>
       <h2>
         <span id="browse-title">Browse</span>
-        <input id="browse-search" placeholder="Filter..." oninput="renderItems()" style="padding:5px 9px;font-size:0.82rem;max-width:220px;" />
+        <input id="browse-search" placeholder="Filter..." oninput="renderItems()"
+          style="padding:5px 9px;font-size:0.82rem;max-width:220px;" />
       </h2>
       <div class="tabs">
-        <button class="sec sm active" data-kind="live" onclick="switchKind('live')">Live TV</button>
-        <button class="sec sm" data-kind="vod" onclick="switchKind('vod')">Movies</button>
-        <button class="sec sm" data-kind="series" onclick="switchKind('series')">Series</button>
+        <button class="sec sm active" data-kind="live" onclick="switchKind('live')"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg><span>Live TV</span></button>
+        <button class="sec sm" data-kind="vod" onclick="switchKind('vod')"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Movies</span></button>
+        <button class="sec sm" data-kind="series" onclick="switchKind('series')"><svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Series</span></button>
       </div>
       <div id="items" class="list"></div>
       <div id="episodes-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
@@ -110,6 +369,55 @@
       </div>
     </div>
   </main>
+  <div id="filter-modal" hidden
+    style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,0.72);display:none;align-items:center;justify-content:center;padding:12px;">
+    <div
+      style="width:85vw;max-width:1400px;height:85vh;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+      <div class="row" style="justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);">
+        <strong id="fm-title" style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Category &amp; Channel Filters</span></strong>
+        <button class="sec sm" onclick="closeFilterModal()"><svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Close</span></button>
+      </div>
+      <div class="row" style="padding:10px 16px;border-bottom:1px solid var(--border);">
+        <button class="sec sm active" data-fm-kind="live" onclick="loadFmKind('live')"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg><span>Live TV</span></button>
+        <button class="sec sm" data-fm-kind="vod" onclick="loadFmKind('vod')"><svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>VOD</span></button>
+        <button class="sec sm" data-fm-kind="series" onclick="loadFmKind('series')"><svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Series</span></button>
+        <input id="fm-cat-q" placeholder="Search categories..." oninput="renderFmCats()"
+          style="flex:1 1 180px;padding:5px 9px;font-size:0.82rem;" />
+        <span id="fm-count" class="muted"></span>
+      </div>
+      <div id="fm-split"
+        style="flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--fm-left, 38%) 8px minmax(0,1fr);overflow:hidden;">
+        <div style="display:flex;flex-direction:column;min-height:0;overflow:hidden;">
+          <div class="row" style="padding:6px 12px;border-bottom:1px solid var(--border);font-size:0.78rem;">
+            <strong class="muted" style="margin-right:auto;">CATEGORIES</strong>
+            <button class="sec sm" onclick="fmBulkCats(true)">Enable</button>
+            <button class="sec sm" onclick="fmBulkCats(false)">Disable</button>
+          </div>
+          <div id="fm-cats"
+            style="flex:1 1 auto;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
+        <div id="fm-splitter" title="Drag to resize (double-click to reset)"
+          style="cursor:col-resize;background:rgba(148,163,184,0.16);touch-action:none;"></div>
+        <div style="display:flex;flex-direction:column;min-height:0;overflow:hidden;">
+          <div class="row" style="padding:6px 12px;border-bottom:1px solid var(--border);">
+            <strong id="fm-item-title" class="muted" style="margin-right:auto;">ITEMS</strong>
+            <input id="fm-item-q" placeholder="Search items..." oninput="renderFmItems()"
+              style="padding:4px 8px;font-size:0.78rem;width:150px;" />
+            <button class="sec sm" onclick="fmBulkItems(true)">Enable</button>
+            <button class="sec sm" onclick="fmBulkItems(false)">Disable</button>
+          </div>
+          <div id="fm-items"
+            style="flex:1 1 auto;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:5px;align-content:start;">
+          </div>
+        </div>
+      </div>
+      <div class="row" style="justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--border);">
+        <span id="fm-msg" class="muted" style="margin-right:auto;"></span>
+        <button class="sec sm" onclick="closeFilterModal()"><svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Cancel</span></button>
+        <button class="sm" onclick="saveFilterModal()"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Filters</span></button>
+      </div>
+    </div>
+  </div>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
   <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
   <script>
@@ -127,6 +435,9 @@
 
     function syncTypeFields() {
       const t = document.getElementById("s-type").value;
+      const isAuto = t === "auto";
+      document.getElementById("auto-box").hidden = !isAuto;
+      document.getElementById("manual-fields").hidden = isAuto;
       document.querySelectorAll(".xt-only").forEach(el => el.style.display = t === "1" ? "" : "none");
       document.querySelectorAll(".st-only").forEach(el => el.style.display = t === "2" ? "" : "none");
     }
@@ -159,22 +470,36 @@
     }
 
     function payload() {
+      const rawType = document.getElementById("s-type").value;
+      const typeNum = rawType === "auto" ? 0 : Number(rawType);
       const url = document.getElementById("s-url").value.trim();
       return {
         name: document.getElementById("s-name").value.trim() || suggestName(url) || "IPTV Source",
-        type: Number(document.getElementById("s-type").value),
+        type: typeNum,
         enabled: true,
         url,
         username: document.getElementById("s-user").value.trim(),
         password: document.getElementById("s-pass").value,
-        macAddress: document.getElementById("s-mac").value.trim()
+        macAddress: document.getElementById("s-mac").value.trim(),
+        serialNumber: document.getElementById("s-sn").value.trim(),
+        deviceId: document.getElementById("s-dev1").value.trim(),
+        deviceId2: document.getElementById("s-dev2").value.trim(),
+        signature: document.getElementById("s-sig1").value.trim(),
+        signature2: document.getElementById("s-sig2").value.trim(),
+        userAgent: document.getElementById("s-ua").value.trim(),
+        timezone: document.getElementById("s-tz").value.trim() || "UTC",
+        language: document.getElementById("s-lang").value.trim() || "en"
       };
     }
 
     function clearForm() {
-      ["s-raw","s-name","s-url","s-user","s-pass","s-mac"].forEach(id => document.getElementById(id).value = "");
+      ["s-raw", "s-name", "s-url", "s-user", "s-pass", "s-mac", "s-sn", "s-dev1", "s-dev2", "s-sig1", "s-sig2", "s-ua"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("s-tz").value = "UTC";
+      document.getElementById("s-lang").value = "en";
+      document.getElementById("s-type").value = "auto";
       document.getElementById("detect-badge").hidden = true;
       document.getElementById("s-msg").textContent = "";
+      syncTypeFields();
     }
 
     async function testSrc() {
@@ -219,7 +544,7 @@
       mts.attachMediaElement(video);
       mts.load();
       mts.on(mpegts.Events.ERROR, (t, d) => setPlayerStatus("Playback error: " + (d || t), true));
-      video.play().then(() => setPlayerStatus("")).catch(() => {});
+      video.play().then(() => setPlayerStatus("")).catch(() => { });
     }
 
     function playStream(url, title) {
@@ -229,7 +554,7 @@
       document.getElementById("now-playing").textContent = title;
       setPlayerStatus("Loading stream...");
       if (hls) { hls.destroy(); hls = null; }
-      if (mts) { try { mts.destroy(); } catch {} mts = null; }
+      if (mts) { try { mts.destroy(); } catch { } mts = null; }
       if (activeKind === "live" && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
         // Use ?ext=ts directly for Live TV so session-bound HLS segment tokens never 401
         playMpegTs(url, video);
@@ -237,7 +562,7 @@
         hls = new Hls(); hls.loadSource(url); hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setPlayerStatus("");
-          video.play().catch(() => {});
+          video.play().catch(() => { });
         });
         hls.on(Hls.Events.ERROR, (_ev, data) => {
           if (data && data.fatal) {
@@ -247,7 +572,7 @@
         });
       } else {
         video.src = url;
-        video.play().then(() => setPlayerStatus("")).catch(() => {});
+        video.play().then(() => setPlayerStatus("")).catch(() => { });
       }
       card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -255,7 +580,7 @@
     function stopPlayer() {
       const video = document.getElementById("video");
       if (hls) { hls.destroy(); hls = null; }
-      if (mts) { try { mts.destroy(); } catch {} mts = null; }
+      if (mts) { try { mts.destroy(); } catch { } mts = null; }
       video.pause(); video.removeAttribute("src"); video.load();
       setPlayerStatus("");
       document.getElementById("player-card").hidden = true;
@@ -306,7 +631,7 @@
             label.textContent = "S" + String(ep.seasonNumber).padStart(2, "0") + "E" + String(ep.episodeNumber).padStart(2, "0") + " · " + (ep.title || ("Episode " + ep.episodeNumber));
             const ext = ep.containerExtension ? ("?ext=" + encodeURIComponent(ep.containerExtension)) : "";
             const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/episode/" + encodeURIComponent(ep.id) + ext;
-            const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "Play";
+            const btn = document.createElement("button"); btn.className = "sm"; btn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span>';
             btn.onclick = () => playStream(streamUrl, (info.name || seriesName) + " - " + label.textContent);
             row.append(label, btn);
             list.appendChild(row);
@@ -332,11 +657,11 @@
         if (activeKind !== "series") {
           const ext = it.containerExtension ? ("?ext=" + encodeURIComponent(it.containerExtension)) : "";
           const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/" + activeKind + "/" + encodeURIComponent(it.id) + ext;
-          const playBtn = document.createElement("button"); playBtn.className = "sm"; playBtn.textContent = "Play";
+          const playBtn = document.createElement("button"); playBtn.className = "sm"; playBtn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span>';
           playBtn.onclick = () => playStream(streamUrl, it.name || "Stream");
           act.append(playBtn);
         } else {
-          const epBtn = document.createElement("button"); epBtn.className = "sec sm"; epBtn.textContent = "Episodes";
+          const epBtn = document.createElement("button"); epBtn.className = "sec sm"; epBtn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><span>Episodes</span>';
           epBtn.onclick = () => openSeriesEpisodes(it.id, it.name || "Series");
           act.append(epBtn);
         }
@@ -358,14 +683,116 @@
         info.querySelector("strong").textContent = s.name;
         info.querySelector(".badge").textContent = s.type.toUpperCase();
         const act = document.createElement("div"); act.className = "row";
-        const b1 = document.createElement("button"); b1.className = "sm"; b1.textContent = "Open"; b1.onclick = () => openSource(s);
-        const b2 = document.createElement("button"); b2.className = "sec sm"; b2.textContent = "Remove"; b2.onclick = () => delSrc(s.id);
-        act.append(b1, b2); div.append(info, act); wrap.appendChild(div);
+        const bOpen = document.createElement("button"); bOpen.className = "sm"; bOpen.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Open</span>'; bOpen.onclick = () => openSource(s);
+        const bFilt = document.createElement("button"); bFilt.className = "sec sm"; bFilt.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Filter</span>'; bFilt.onclick = () => openFilterModal(s);
+        const bDel = document.createElement("button"); bDel.className = "sec sm"; bDel.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Remove</span>'; bDel.onclick = () => delSrc(s.id);
+        act.append(bOpen, bFilt, bDel); div.append(info, act); wrap.appendChild(div);
       });
     }
+
+    let fm = { srcId: "", kind: "live", cats: [], selCat: "", items: [], disCats: new Set(), disItems: new Set(), loaded: false };
+    function openFilterModal(s) {
+      fm = { srcId: s.id, kind: "live", cats: [], selCat: "", items: [], disCats: new Set(), disItems: new Set(), loaded: false };
+      document.getElementById("fm-title").textContent = "Filters - " + s.name;
+      document.getElementById("fm-msg").textContent = "";
+      document.getElementById("filter-modal").style.display = "flex";
+      document.getElementById("filter-modal").hidden = false;
+      loadFmKind("live");
+    }
+    function closeFilterModal() {
+      document.getElementById("filter-modal").style.display = "none";
+      document.getElementById("filter-modal").hidden = true;
+    }
+    function updateFmCount() {
+      const enabled = fm.cats.filter(c => !fm.disCats.has(fm.kind + ":" + c.id) && !fm.disCats.has(c.id)).length;
+      document.getElementById("fm-count").textContent = enabled + "/" + fm.cats.length + " cats" + (fm.disItems.size ? " · " + fm.disItems.size + " items hidden" : "");
+    }
+    async function loadFmKind(kind) {
+      fm.kind = kind; fm.selCat = ""; fm.items = [];
+      document.querySelectorAll("[data-fm-kind]").forEach(b => b.classList.toggle("active", b.dataset.fmKind === kind));
+      document.getElementById("fm-cats").innerHTML = "<div class='muted'>Loading...</div>";
+      renderFmItems();
+      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-categories?kind=" + encodeURIComponent(kind));
+      const d = await r.json();
+      fm.cats = d.categories || [];
+      if (!fm.loaded) {
+        fm.loaded = true;
+        (d.disabledCategoryIds || []).forEach(x => fm.disCats.add(x));
+        (d.disabledItemIds || []).forEach(x => fm.disItems.add(x));
+      }
+      renderFmCats();
+    }
+    function renderFmCats() {
+      const q = document.getElementById("fm-cat-q").value.trim().toLowerCase();
+      const wrap = document.getElementById("fm-cats"); wrap.innerHTML = "";
+      fm.cats.filter(c => !q || (c.name || "").toLowerCase().includes(q)).forEach(c => {
+        const key = fm.kind + ":" + c.id;
+        const row = document.createElement("div"); row.className = "item";
+        row.style.cssText = "padding:6px 9px;cursor:pointer;" + (fm.selCat === c.id ? "border-color:var(--accent);background:rgba(0,164,220,0.16);" : "");
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !fm.disCats.has(key) && !fm.disCats.has(c.id);
+        cb.onclick = e => e.stopPropagation();
+        cb.onchange = () => { fm.disCats.delete(c.id); cb.checked ? fm.disCats.delete(key) : fm.disCats.add(key); updateFmCount(); };
+        const sp = document.createElement("span"); sp.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;"; sp.textContent = c.name;
+        row.onclick = () => loadFmItems(c.id, c.name);
+        row.append(cb, sp); wrap.appendChild(row);
+      });
+      updateFmCount();
+    }
+    async function loadFmItems(catId, catName) {
+      fm.selCat = catId; renderFmCats();
+      document.getElementById("fm-item-title").textContent = catName;
+      document.getElementById("fm-items").innerHTML = "<div class='muted'>Loading items...</div>";
+      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-items?kind=" + encodeURIComponent(fm.kind) + "&categoryId=" + encodeURIComponent(catId));
+      const d = await r.json(); fm.items = d.items || []; renderFmItems();
+    }
+    function renderFmItems() {
+      const q = document.getElementById("fm-item-q").value.trim().toLowerCase();
+      const wrap = document.getElementById("fm-items"); wrap.innerHTML = "";
+      if (!fm.selCat) { wrap.innerHTML = "<div class='muted'>Select a category on the left to toggle individual channels/items.</div>"; return; }
+      fm.items.filter(i => !q || (i.name || "").toLowerCase().includes(q)).forEach(i => {
+        const key = fm.kind + ":" + i.id;
+        const lbl = document.createElement("label"); lbl.className = "item"; lbl.style.cssText = "padding:5px 8px;cursor:pointer;justify-content:flex-start;";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !fm.disItems.has(key) && !fm.disItems.has(i.id);
+        cb.onchange = () => { fm.disItems.delete(i.id); cb.checked ? fm.disItems.delete(key) : fm.disItems.add(key); updateFmCount(); };
+        const sp = document.createElement("span"); sp.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.78rem;"; sp.textContent = (i.number ? i.number + " · " : "") + i.name;
+        lbl.append(cb, sp); wrap.appendChild(lbl);
+      });
+    }
+    function fmBulkCats(enable) {
+      const q = document.getElementById("fm-cat-q").value.trim().toLowerCase();
+      fm.cats.filter(c => !q || (c.name || "").toLowerCase().includes(q)).forEach(c => {
+        const key = fm.kind + ":" + c.id; fm.disCats.delete(c.id); enable ? fm.disCats.delete(key) : fm.disCats.add(key);
+      });
+      renderFmCats();
+    }
+    function fmBulkItems(enable) {
+      const q = document.getElementById("fm-item-q").value.trim().toLowerCase();
+      fm.items.filter(i => !q || (i.name || "").toLowerCase().includes(q)).forEach(i => {
+        const key = fm.kind + ":" + i.id; fm.disItems.delete(i.id); enable ? fm.disItems.delete(key) : fm.disItems.add(key);
+      });
+      renderFmItems(); updateFmCount();
+    }
+    async function saveFilterModal() {
+      const msg = document.getElementById("fm-msg"); msg.textContent = "Saving...";
+      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/filters", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disabledCategoryIds: [...fm.disCats], disabledItemIds: [...fm.disItems] })
+      });
+      if (r.ok) { msg.textContent = "Saved!"; setTimeout(closeFilterModal, 400); }
+      else msg.textContent = "Save failed";
+    }
+    (function () {
+      const split = document.getElementById("fm-split"), bar = document.getElementById("fm-splitter");
+      let drag = false;
+      bar.onpointerdown = e => { drag = true; bar.setPointerCapture(e.pointerId); };
+      bar.onpointermove = e => { if (!drag) return; const rc = split.getBoundingClientRect(); const p = Math.max(18, Math.min(72, ((e.clientX - rc.left) / rc.width) * 100)); split.style.setProperty("--fm-left", p.toFixed(1) + "%"); };
+      bar.onpointerup = bar.onpointercancel = () => drag = false;
+      bar.ondblclick = () => split.style.setProperty("--fm-left", "38%");
+    })();
 
     syncTypeFields();
     loadSources();
   </script>
 </body>
+
 </html>
