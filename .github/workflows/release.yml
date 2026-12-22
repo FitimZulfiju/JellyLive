@@ -110,6 +110,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
           name: JellyLive ${{ steps.ver.outputs.tag }}
           files: dist/${{ steps.pkg.outputs.zip_name }}
           body_path: dist/release-notes.md
