@@ -1,0 +1,374 @@
+/* JellyLive - Theme-adaptive Live TV, VOD & EPG Guide UI for Jellyfin */
+:root {
+  --lf-bg: #101010;
+  --lf-surface: color-mix(in srgb, var(--lf-bg) 88%, var(--lf-text) 12%);
+  --lf-surface-2: color-mix(in srgb, var(--lf-bg) 80%, var(--lf-text) 20%);
+  --lf-surface-hover: color-mix(in srgb, var(--lf-bg) 72%, var(--lf-text) 28%);
+  --lf-stage-bg: color-mix(in srgb, var(--lf-bg) 95%, #000 5%);
+  --lf-border: color-mix(in srgb, var(--lf-text) 14%, transparent);
+  --lf-text: #f1f5f9;
+  --lf-muted: color-mix(in srgb, var(--lf-text) 62%, transparent);
+  --lf-accent: var(--sleekfin-accent, var(--jf-palette-primary-main, #00a4dc));
+  --lf-accent-soft: color-mix(in srgb, var(--lf-accent) 20%, transparent);
+  --lf-accent-border: color-mix(in srgb, var(--lf-accent) 55%, transparent);
+  --lf-live: #ef4444;
+  --lf-fav: #f59e0b;
+  --lf-radius: 0.625rem;
+  --lf-top-offset: 4rem;
+  --lf-font: inherit;
+}
+
+#jellylive-root {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  flex-direction: column;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font, inherit);
+  overflow: hidden;
+}
+
+#jellylive-root *,
+.lf-modal-backdrop * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar,
+.lf-modal-backdrop *::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+
+#jellylive-root *::-webkit-scrollbar-track,
+.lf-modal-backdrop *::-webkit-scrollbar-track {
+  background: var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar-thumb,
+.lf-modal-backdrop *::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--lf-muted) 42%, transparent);
+  border-radius: 62.4375rem;
+  border: 0.125rem solid var(--lf-surface);
+}
+
+#jellylive-root *::-webkit-scrollbar-thumb:hover,
+.lf-modal-backdrop *::-webkit-scrollbar-thumb:hover {
+  background: var(--lf-accent-border);
+}
+
+#jellylive-root *::-webkit-scrollbar-corner,
+.lf-modal-backdrop *::-webkit-scrollbar-corner {
+  background: var(--lf-surface);
+}
+
+#jellylive-root[hidden] {
+  display: none !important;
+}
+
+.lf-global-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  background: color-mix(in srgb, var(--lf-bg) 88%, transparent);
+  backdrop-filter: blur(0.5rem);
+  color: var(--lf-text);
+  transition: opacity 180ms ease;
+}
+
+.lf-global-loader[hidden] {
+  display: none !important;
+}
+
+.lf-loader-ring {
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: 50%;
+  border: 0.1875rem solid var(--lf-border);
+  border-top-color: var(--lf-accent);
+  animation: lf-spin 0.8s linear infinite;
+}
+
+.lf-loader-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--lf-muted);
+  letter-spacing: 0.01em;
+}
+
+@keyframes lf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html.jellylive-active,
+html.jellylive-active body {
+  overflow: hidden !important;
+}
+
+/* Top bar */
+.lf-topbar {
+  min-height: 2.5rem;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.375rem 0.5rem;
+  padding: 0 0.75rem;
+  background: var(--lf-surface);
+  position: relative;
+  z-index: 30;
+  overflow: hidden;
+  overflow: visible;
+  border-bottom: 0.0625rem solid var(--lf-border);
+}
+
+.lf-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 0.98rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.lf-brand-logo {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 0.375rem;
+  object-fit: cover;
+  flex: 0 0 auto;
+  box-shadow: 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.35);
+}
+
+.lf-live-dot {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.45);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+
+.lf-ico {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.lf-btn,
+.lf-tab,
+.lf-pill,
+.lf-pane-title,
+.lf-epg-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lf-live-dot.is-live {
+  background: var(--lf-live);
+  box-shadow: 0 0 0.625rem rgba(239, 68, 68, 0.85);
+  animation: lf-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.lf-live-dot.is-vod {
+  background: #22c55e;
+  box-shadow: 0 0 0.625rem rgba(34, 197, 94, 0.8);
+}
+
+@keyframes lf-dot-pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+}
+
+.lf-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  padding: 0.125rem;
+  border-radius: 0.5rem;
+  background: var(--lf-bg);
+  border: 0.0625rem solid var(--lf-border);
+}
+
+.lf-tab {
+  height: 1.625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--lf-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.lf-tab:hover {
+  color: var(--lf-text);
+}
+
+.lf-tab.active {
+  background: var(--lf-accent-soft);
+  color: var(--lf-text);
+}
+
+.lf-search-wrap {
+  flex: 1 1 10rem;
+  max-width: 26.25rem;
+  min-width: 3.75rem;
+  position: relative;
+  z-index: 2;
+}
+
+.lf-search {
+  width: 100%;
+  box-sizing: border-box;
+  height: 1.875rem;
+  padding: 0 1.875rem 0 1.875rem;
+  border-radius: 0.4375rem;
+  border: 0.0625rem solid var(--lf-border);
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-size: 0.82rem;
+  outline: none;
+  transition: border-color 140ms ease;
+  position: relative;
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+
+.lf-search-clear {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lf-accent);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.lf-search-clear[hidden] {
+  display: none !important;
+}
+
+.lf-search:focus {
+  border-color: var(--lf-accent);
+}
+
+.lf-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background-color: var(--lf-accent);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 3l10 10M13 3L3 13' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.75rem 0.75rem;
+  cursor: pointer;
+}
+
+#jellylive-root .lf-search-wrap,
+#jellylive-root .lf-search {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
+}
+
+.lf-search-icon {
+  position: absolute;
+  left: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lf-muted);
+  cursor: pointer;
+}
+
+.lf-topbar-actions {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.lf-btn {
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border-radius: 0.4375rem;
+  border: 0.0625rem solid var(--lf-border);
+  background: var(--lf-surface-2);
+  color: var(--lf-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.lf-btn:hover {
+  background: var(--lf-surface-hover);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.lf-btn-primary {
+  background: var(--lf-accent-soft);
+  border-color: var(--lf-accent-border);
+  color: var(--lf-text);
+}
+

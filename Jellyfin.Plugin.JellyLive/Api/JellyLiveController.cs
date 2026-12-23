@@ -18,10 +18,37 @@ public sealed class JellyLiveController : ControllerBase
     [Produces("application/javascript")]
     public IActionResult GetScript() => ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.app.js", "application/javascript; charset=utf-8");
 
+    private static readonly Lazy<byte[]> CombinedCss = new(LoadCombinedCss);
+
     [HttpGet("app.css")]
     [AllowAnonymous]
     [Produces("text/css")]
-    public IActionResult GetStyles() => ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.app.css", "text/css; charset=utf-8");
+    public IActionResult GetStyles()
+    {
+        Response.Headers.CacheControl = "no-cache, must-revalidate";
+        return File(new MemoryStream(CombinedCss.Value, writable: false), "text/css; charset=utf-8");
+    }
+
+    private static byte[] LoadCombinedCss()
+    {
+        const string Prefix = "Jellyfin.Plugin.JellyLive.Web.styles.";
+        var asm = typeof(Plugin).Assembly;
+        var names = asm.GetManifestResourceNames()
+            .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal) && n.EndsWith(".css", StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        using var ms = new MemoryStream();
+        foreach (var name in names)
+        {
+            using var s = asm.GetManifestResourceStream(name);
+            if (s is null) continue;
+            s.CopyTo(ms);
+            ms.WriteByte((byte)'\n');
+        }
+
+        return ms.ToArray();
+    }
 
     [HttpGet("logo.png")]
     [AllowAnonymous]

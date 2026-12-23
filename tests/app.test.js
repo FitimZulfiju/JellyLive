@@ -6,7 +6,12 @@ import vm from "node:vm";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const APP_JS = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "app.js"), "utf8");
-const APP_CSS = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "app.css"), "utf8");
+const STYLES_DIR = path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "styles");
+const APP_CSS = fs.readdirSync(STYLES_DIR)
+  .filter((f) => f.endsWith(".css"))
+  .sort()
+  .map((f) => fs.readFileSync(path.join(STYLES_DIR, f), "utf8"))
+  .join("\n");
 const CONFIG_HTML = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Configuration", "configPage.html"), "utf8");
 const CSPROJ = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Jellyfin.Plugin.JellyLive.csproj"), "utf8");
 const BUILD_YAML = fs.readFileSync(path.join(ROOT, "build.yaml"), "utf8");

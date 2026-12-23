@@ -5555,13 +5555,21 @@
       });
       row.append(favPlayerBtn);
 
+      const volWrap = document.createElement("div");
+      volWrap.className = "lf-vctl-vol-wrap";
+
       const muteBtn = document.createElement("button");
       muteBtn.type = "button";
       muteBtn.className = "lf-vctl-btn";
-      muteBtn.title = "Mute / Unmute";
-      muteBtn.setAttribute("aria-label", "Mute / Unmute");
+      muteBtn.title = "Volume / Mute";
+      muteBtn.setAttribute("aria-label", "Volume / Mute");
       muteBtn.innerHTML = ICONS.volOn;
-      row.append(muteBtn);
+
+      const volPop = document.createElement("div");
+      volPop.className = "lf-vctl-vol-pop";
+      const volPct = document.createElement("span");
+      volPct.className = "lf-vctl-vol-pct";
+      volPct.textContent = `${Math.round((video.muted ? 0 : video.volume) * 100)}%`;
 
       const volEl = document.createElement("input");
       volEl.type = "range";
@@ -5571,7 +5579,11 @@
       volEl.step = "0.05";
       volEl.value = String(video.muted ? 0 : video.volume);
       volEl.setAttribute("aria-label", "Volume");
-      row.append(volEl);
+      volEl.setAttribute("orient", "vertical");
+
+      volPop.append(volPct, volEl);
+      volWrap.append(muteBtn, volPop);
+      row.append(volWrap);
 
       const bookmarkBtn = document.createElement("button");
       bookmarkBtn.type = "button";
@@ -6136,8 +6148,10 @@
       };
       const syncVol = () => {
         const muted = video.muted || video.volume === 0;
+        const val = muted ? 0 : video.volume;
         muteBtn.innerHTML = muted ? ICONS.volOff : ICONS.volOn;
-        volEl.value = String(muted ? 0 : video.volume);
+        volEl.value = String(val);
+        volPct.textContent = `${Math.round(val * 100)}%`;
       };
       const getEffectiveDuration = () => {
         const known = Number(video.dataset.lfKnownDuration);
@@ -6256,12 +6270,26 @@
         else video.pause();
         poke();
       });
+      const closeVolPop = () => volWrap.classList.remove("open");
       muteBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
+        const isCoarse = window.matchMedia?.("(pointer: coarse)").matches;
+        if (isCoarse && !volWrap.classList.contains("open")) {
+          volWrap.classList.add("open");
+          poke();
+          return;
+        }
         video.muted = !video.muted;
         if (!video.muted && video.volume === 0) video.volume = 0.7;
         syncVol();
         poke();
+      });
+      volPop.addEventListener("click", (ev) => ev.stopPropagation());
+      document.addEventListener("click", (ev) => {
+        if (!volWrap.contains(ev.target)) closeVolPop();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") closeVolPop();
       });
       volEl.addEventListener("input", () => {
         const v = Number(volEl.value);

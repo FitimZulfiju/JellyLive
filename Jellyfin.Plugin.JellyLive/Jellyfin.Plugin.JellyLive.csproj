@@ -29,7 +29,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Configuration\configPage.html" />
     <EmbeddedResource Include="Web\app.js" />
-    <EmbeddedResource Include="Web\app.css" />
+    <EmbeddedResource Include="Web\styles\*.css" />
     <EmbeddedResource Include="Web\logo.png" />
   </ItemGroup>
 
