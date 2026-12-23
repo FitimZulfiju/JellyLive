@@ -4912,6 +4912,7 @@
         if (box && box.classList.contains("lf-fake-fullscreen")) {
           box.classList.remove("lf-fake-fullscreen");
           document.body.classList.remove("lf-fs-lock");
+          try { screen.orientation?.unlock?.(); } catch {}
           return;
         }
         if (getFullscreenElement()) {
@@ -4921,8 +4922,15 @@
             if (p && p.catch) p.catch(() => {});
           }
           document.body.classList.remove("lf-fs-lock");
+          try { screen.orientation?.unlock?.(); } catch {}
           return;
         }
+        const enterFake = () => {
+          if (box) {
+            box.classList.add("lf-fake-fullscreen");
+            document.body.classList.add("lf-fs-lock");
+          }
+        };
         const tryEl = (el) => {
           const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
           if (!req) return Promise.reject(new Error("no fullscreen"));
@@ -4934,15 +4942,14 @@
           }
         };
         const attempt = (box ? tryEl(box) : Promise.reject(new Error("no box")))
-          .catch(() => tryEl(video))
+          .then(() => {
+            try {
+              const p = screen.orientation?.lock?.("landscape");
+              if (p && p.catch) p.catch(() => {});
+            } catch {}
+          })
           .catch(() => {
-            if (video.webkitEnterFullscreen) {
-              try { video.webkitEnterFullscreen(); return; } catch (e) {}
-            }
-            if (box) {
-              box.classList.add("lf-fake-fullscreen");
-              document.body.classList.add("lf-fs-lock");
-            }
+            enterFake();
           });
         void attempt;
       }
@@ -5378,9 +5385,9 @@
       }
 
       const aspectModes = [
-        { key: "fit", label: "Fit", cls: "lf-aspect-fit" },
-        { key: "fill", label: "Fill (crop)", cls: "lf-aspect-fill" },
-        { key: "stretch", label: "Stretch", cls: "lf-aspect-stretch" },
+        { key: "fit", label: "Fit", cls: "lf-aspect-fit", fit: "contain" },
+        { key: "fill", label: "Fill (crop)", cls: "lf-aspect-fill", fit: "cover" },
+        { key: "stretch", label: "Stretch", cls: "lf-aspect-stretch", fit: "fill" },
       ];
       const speedModes = [0.5, 0.75, 1, 1.25, 1.5, 2];
       let aspectIdx = 0;
@@ -5441,6 +5448,7 @@
         const mode = aspectModes[aspectIdx];
         aspectModes.forEach((m) => video.classList.remove(m.cls));
         video.classList.add(mode.cls);
+        video.style.setProperty("object-fit", mode.fit, "important");
         imgBtns.forEach((btn, idx) => {
           const active = idx === aspectIdx;
           btn.classList.toggle("active", active);

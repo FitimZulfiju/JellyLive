@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.3.1.0"
+version: "2.3.2.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.3.1.0: Fix mobile fullscreen landscape cropping (override mobile max-height/aspect-ratio on :fullscreen, :-webkit-full-screen, and fake fullscreen with body scroll lock and exit icon sync); add compact bottom-right Player Settings popup (sliders icon) with Fit / Fill (crop) / Stretch aspect modes and 0.5x-2x playback speed; improve Picture-in-Picture with WebKit support, state sync, and error toasts; align mobile spacing with desktop rem values. Closes #17."
+changelog: "v2.3.2.0: Fix real-phone landscape fullscreen cutoff & aspect ratio controls (pin .lf-video with position:absolute inset:0, lock fullscreen to fixed 100%x100% with safe-area padding, remove native video/webkitEnterFullscreen fallback so Player Settings stays accessible, enforce inline object-fit !important, add best-effort landscape orientation lock/unlock)."
