@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.3.2.0"
+version: "2.4.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.3.2.0: Fix real-phone landscape fullscreen cutoff & aspect ratio controls (pin .lf-video with position:absolute inset:0, lock fullscreen to fixed 100%x100% with safe-area padding, remove native video/webkitEnterFullscreen fallback so Player Settings stays accessible, enforce inline object-fit !important, add best-effort landscape orientation lock/unlock)."
+changelog: "v2.4.0.0: Player selector (HTML5/Jellyfin default, JellyLive OSD, VLC/mpv/IINA/.m3u/custom URL template with server-synced prefs), Jellyfin-style OSD controls (Favorites heart, Bookmark, Quality selector, Playback Info, live time-shifting & clickable LIVE pill, elapsed/remaining & Ends at, rating chip, theme-synced accent, YouTube-style double-tap seek with flash pill), full-height Live TV/Movies/Series players with slide-over Guide/Episodes drawers (right drawer desktop, bottom sheet mobile), mobile vertical volume slider popup & icon-only toolbar buttons, automatic M3U x-tvg-url/url-tvg EPG support, server-synced theme/UI prefs, and modular Web/js + Web/styles split."
