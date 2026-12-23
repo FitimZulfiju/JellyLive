@@ -23,7 +23,14 @@ jobs:
           node-version: "22"
 
       - name: Check Web JS syntax
-        run: node --check Jellyfin.Plugin.JellyLive/Web/app.js
+        run: |
+          tmp=$(mktemp --suffix=.js)
+          for f in $(ls Jellyfin.Plugin.JellyLive/Web/js/*.js | LC_ALL=C sort); do
+            cat "$f" >> "$tmp"
+            printf '\n' >> "$tmp"
+          done
+          node --check "$tmp"
+          rm -f "$tmp"
 
       - name: Run JS unit & contract tests
         run: node --test tests/app.test.js
