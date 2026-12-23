@@ -5,7 +5,12 @@ import path from "node:path";
 import vm from "node:vm";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const APP_JS = fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "app.js"), "utf8");
+const JS_DIR = path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "js");
+const APP_JS = fs.readdirSync(JS_DIR)
+  .filter((f) => f.endsWith(".js"))
+  .sort()
+  .map((f) => fs.readFileSync(path.join(JS_DIR, f), "utf8"))
+  .join("\n");
 const STYLES_DIR = path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "styles");
 const APP_CSS = fs.readdirSync(STYLES_DIR)
   .filter((f) => f.endsWith(".css"))

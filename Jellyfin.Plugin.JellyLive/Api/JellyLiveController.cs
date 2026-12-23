@@ -13,12 +13,17 @@ public sealed class JellyLiveController : ControllerBase
         _epgService = epgService;
     }
 
+    private static readonly Lazy<byte[]> CombinedJs = new(() => LoadCombinedAssets("Jellyfin.Plugin.JellyLive.Web.js.", ".js"));
+    private static readonly Lazy<byte[]> CombinedCss = new(() => LoadCombinedAssets("Jellyfin.Plugin.JellyLive.Web.styles.", ".css"));
+
     [HttpGet("app.js")]
     [AllowAnonymous]
     [Produces("application/javascript")]
-    public IActionResult GetScript() => ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.app.js", "application/javascript; charset=utf-8");
-
-    private static readonly Lazy<byte[]> CombinedCss = new(LoadCombinedCss);
+    public IActionResult GetScript()
+    {
+        Response.Headers.CacheControl = "no-cache, must-revalidate";
+        return File(new MemoryStream(CombinedJs.Value, writable: false), "application/javascript; charset=utf-8");
+    }
 
     [HttpGet("app.css")]
     [AllowAnonymous]
@@ -29,12 +34,11 @@ public sealed class JellyLiveController : ControllerBase
         return File(new MemoryStream(CombinedCss.Value, writable: false), "text/css; charset=utf-8");
     }
 
-    private static byte[] LoadCombinedCss()
+    private static byte[] LoadCombinedAssets(string prefix, string extension)
     {
-        const string Prefix = "Jellyfin.Plugin.JellyLive.Web.styles.";
         var asm = typeof(Plugin).Assembly;
         var names = asm.GetManifestResourceNames()
-            .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal) && n.EndsWith(".css", StringComparison.Ordinal))
+            .Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(extension, StringComparison.Ordinal))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
 

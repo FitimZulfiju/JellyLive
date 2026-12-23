@@ -1,0 +1,587 @@
+  function formatTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function programProgress(prog) {
+    if (!prog?.StartDate || !prog?.EndDate) return 0;
+    const start = Date.parse(prog.StartDate);
+    const end = Date.parse(prog.EndDate);
+    const now = Date.now();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+    return Math.max(0, Math.min(100, Math.round(((now - start) / (end - start)) * 100)));
+  }
+
+  function resolveCategory(ch) {
+    const num = String(ch.ChannelNumber || ch.Number || "").trim();
+    if (num && state.byNumber[num]) return state.byNumber[num];
+    const norm = normalizeName(ch.Name);
+    if (norm && state.byName[norm]) return state.byName[norm];
+    if (Array.isArray(ch.Tags) && ch.Tags.length > 0) return ch.Tags[0];
+    return "Uncategorized";
+  }
+
+  function beginGlobalRequest() {
+    state.inflightCount = (state.inflightCount || 0) + 1;
+    if (state.inflightTimer) return;
+    state.inflightTimer = window.setTimeout(() => {
+      state.inflightTimer = null;
+      if (state.inflightCount > 0) {
+        const label = state.inflightCount > 1 ? `Loading (${state.inflightCount})…` : "Loading…";
+        setActivity("net", label, `${state.inflightCount} request(s) in progress…`);
+      }
+    }, 120);
+  }
+
+  function endGlobalRequest() {
+    state.inflightCount = Math.max(0, (state.inflightCount || 0) - 1);
+    if (state.inflightCount > 0) {
+      if (state.activities.has("net")) {
+        const label = state.inflightCount > 1 ? `Loading (${state.inflightCount})…` : "Loading…";
+        setActivity("net", label, `${state.inflightCount} request(s) in progress…`);
+      }
+      return;
+    }
+    if (state.inflightTimer) {
+      window.clearTimeout(state.inflightTimer);
+      state.inflightTimer = null;
+    }
+    if (state.activities.has("net")) {
+      clearActivity("net");
+    }
+  }
+
+  async function apiJson(path, opts = {}) {
+    const api = getApi();
+    if (!api) throw new Error("Jellyfin ApiClient not ready");
+    const { silent, ...fetchOpts } = opts;
+    const url = api.getUrl(path);
+    const token = api.accessToken?.() || "";
+    const headers = {
+      ...(fetchOpts.headers || {}),
+      Authorization: `MediaBrowser Token="${token}"`,
+    };
+    if (!silent) beginGlobalRequest();
+    try {
+      const res = await fetch(url, { ...fetchOpts, headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (res.status === 204) return null;
+      return res.json();
+    } finally {
+      if (!silent) endGlobalRequest();
+    }
+  }
+
+  let mpegtsScriptPromise = null;
+  async function ensureMpegtsJs() {
+    if (window.mpegts) return window.mpegts;
+    if (!mpegtsScriptPromise) {
+      mpegtsScriptPromise = new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js";
+        s.onload = () => resolve(window.mpegts || null);
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+    }
+    return mpegtsScriptPromise;
+  }
+
+  async function ensureHlsJs() {
+    if (window.Hls) return window.Hls;
+    if (!hlsScriptPromise) {
+      hlsScriptPromise = new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js";
+        s.onload = () => resolve(window.Hls || null);
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+    }
+    return hlsScriptPromise;
+  }
+
+  function updateLiveDot() {
+    const dot = rootEl?.querySelector(".lf-live-dot");
+    if (!dot) return;
+    const liveVid = rootEl?.querySelector("#lf-video");
+    const vodVid = rootEl?.querySelector("#lf-vod-video");
+    const livePlaying = !!(liveVid && !liveVid.paused && !liveVid.ended && liveVid.readyState >= 2);
+    const vodPlaying = !!(vodVid && !vodVid.paused && !vodVid.ended && vodVid.readyState >= 2);
+    dot.classList.toggle("is-live", livePlaying);
+    dot.classList.toggle("is-vod", !livePlaying && vodPlaying);
+    dot.title = livePlaying
+      ? `Live: ${state.selectedChannel?.Name || "Playing"}`
+      : vodPlaying
+        ? `VOD: ${state.selectedVodItem?.Name || "Playing"}`
+        : "Idle";
+  }
+
+  function getStopBtn(hlsKey) {
+    return rootEl?.querySelector(hlsKey === "vodHls" ? "#lf-vod-btn-stop" : "#lf-btn-stop");
+  }
+
+  function clearStreamControl(hlsKey) {
+    const prev = state.streamCtrl[hlsKey];
+    if (prev) {
+      if (prev.timer) window.clearTimeout(prev.timer);
+      try { prev.abort?.abort(); } catch { /* noop */ }
+      prev.aborted = true;
+    }
+    const nextSeq = (prev?.seq || 0) + 1;
+    state.streamCtrl[hlsKey] = { seq: nextSeq, abort: null, timer: null, aborted: false };
+    const stopBtn = getStopBtn(hlsKey);
+    if (stopBtn) stopBtn.hidden = true;
+    return state.streamCtrl[hlsKey];
+  }
+
+  async function teardownSession(hlsKey, sessionKey, videoEl) {
+    clearStreamControl(hlsKey);
+    const mtKey = hlsKey === "vodHls" ? "vodMpegts" : "mpegts";
+    if (state[mtKey]) {
+      try {
+        state[mtKey].pause?.();
+        state[mtKey].unload?.();
+        state[mtKey].detachMediaElement?.();
+        state[mtKey].destroy?.();
+      } catch { /* noop */ }
+      state[mtKey] = null;
+    }
+    if (state[hlsKey]) {
+      try { state[hlsKey].destroy(); } catch { /* noop */ }
+      state[hlsKey] = null;
+    }
+    if (videoEl) {
+      try {
+        videoEl.pause();
+        videoEl.removeAttribute("src");
+        videoEl.load();
+      } catch { /* noop */ }
+    }
+    const sess = state[sessionKey];
+    state[sessionKey] = null;
+    updateLiveDot();
+    if (!sess) return;
+    try {
+      if (sess.playSessionId) {
+        await apiJson(
+          `Videos/ActiveEncodings?deviceId=${encodeURIComponent(sess.deviceId)}&playSessionId=${encodeURIComponent(sess.playSessionId)}`,
+          { method: "DELETE" }
+        );
+      }
+      if (sess.liveStreamId) {
+        await apiJson(`LiveStreams/Close?liveStreamId=${encodeURIComponent(sess.liveStreamId)}`, {
+          method: "POST",
+        });
+      }
+    } catch {
+      /* best-effort cleanup */
+    }
+  }
+
+  async function stopActiveStream() {
+    await teardownSession("hls", "activeSession", rootEl?.querySelector("#lf-video"));
+  }
+
+  async function stopVodStream() {
+    const vodVideo = rootEl?.querySelector("#lf-vod-video");
+    if (vodVideo) {
+      delete vodVideo.dataset.lfKnownDuration;
+      delete vodVideo.dataset.lfSeekOffset;
+      delete vodVideo.dataset.lfAacBaseUrl;
+    }
+    await teardownSession("vodHls", "vodSession", vodVideo);
+  }
+
+  async function startJellyfinHls({ itemId, videoEl, hlsKey, sessionKey, onStatus, autoOpenLive }) {
+    const api = getApi();
+    const userId = api?.getCurrentUserId?.();
+    const deviceId = api?.deviceId?.() || `jellylive-${Date.now()}`;
+    if (!api || !userId) {
+      onStatus("Sign in to Jellyfin to watch.");
+      return;
+    }
+
+    const ctrl = clearStreamControl(hlsKey);
+    const seq = ctrl.seq;
+    const abort = new AbortController();
+    ctrl.abort = abort;
+    const isStale = () => state.streamCtrl[hlsKey]?.seq !== seq || abort.signal.aborted;
+
+    const stopBtn = getStopBtn(hlsKey);
+    if (stopBtn) stopBtn.hidden = false;
+
+    const clearWatchdog = () => {
+      if (ctrl.timer) {
+        window.clearTimeout(ctrl.timer);
+        ctrl.timer = null;
+      }
+    };
+
+    // 18-second startup watchdog so dead/hung streams never spin forever
+    ctrl.timer = window.setTimeout(() => {
+      if (isStale()) return;
+      void teardownSession(hlsKey, sessionKey, videoEl).then(() => {
+        onStatus("Stream timed out (channel offline or unavailable). Pick another title or try again.");
+      });
+    }, 18000);
+
+    const onMediaReady = () => {
+      clearWatchdog();
+      if (!isStale()) onStatus("");
+    };
+    videoEl.addEventListener("playing", onMediaReady, { once: true });
+    videoEl.addEventListener("loadeddata", onMediaReady, { once: true });
+
+    let playbackInfo;
+    try {
+      playbackInfo = await apiJson(`Items/${itemId}/PlaybackInfo?UserId=${encodeURIComponent(userId)}`, {
+        method: "POST",
+        signal: abort.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          UserId: userId,
+          AutoOpenLiveStream: !!autoOpenLive,
+          DeviceProfile: {
+            Name: "JellyLive Web",
+            MaxStreamingBitrate: 30000000,
+            TranscodingProfiles: [
+              {
+                Container: "ts",
+                Type: "Video",
+                VideoCodec: "h264",
+                AudioCodec: "aac",
+                Protocol: "hls",
+                Context: "Streaming",
+                MaxAudioChannels: "2",
+                MinSegments: 1,
+                BreakOnNonKeyFrames: true,
+              },
+            ],
+            DirectPlayProfiles: [],
+          },
+        }),
+      });
+    } catch (err) {
+      clearWatchdog();
+      if (isStale() || err?.name === "AbortError") return;
+      if (stopBtn) stopBtn.hidden = true;
+      onStatus(`Could not start stream (${err?.message || "request failed"}).`);
+      return;
+    }
+
+    if (isStale()) return;
+
+    const source = playbackInfo?.MediaSources?.[0];
+    if (!source) {
+      clearWatchdog();
+      if (stopBtn) stopBtn.hidden = true;
+      onStatus("No playable stream returned by Jellyfin.");
+      return;
+    }
+
+    const playSessionId = playbackInfo.PlaySessionId || "";
+    state[sessionKey] = {
+      liveStreamId: source.LiveStreamId || null,
+      playSessionId,
+      deviceId,
+    };
+
+    const token = api.accessToken?.() || "";
+    const streamUrl = source.TranscodingUrl
+      ? api.getUrl(source.TranscodingUrl.replace(/^\//, ""))
+      : api.getUrl(
+          `Videos/${itemId}/master.m3u8?MediaSourceId=${encodeURIComponent(source.Id)}&PlaySessionId=${encodeURIComponent(playSessionId)}&DeviceId=${encodeURIComponent(deviceId)}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&SegmentContainer=ts&BreakOnNonKeyFrames=true&api_key=${encodeURIComponent(token)}`
+        );
+
+    const HlsCtor = await ensureHlsJs();
+    if (isStale()) return;
+
+    if (HlsCtor && HlsCtor.isSupported()) {
+      const hls = new HlsCtor({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        manifestLoadingTimeOut: 12000,
+        manifestLoadingMaxRetry: 1,
+        levelLoadingTimeOut: 12000,
+        levelLoadingMaxRetry: 1,
+      });
+      state[hlsKey] = hls;
+      let networkRetries = 0;
+      let mediaRetries = 0;
+
+      hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+        if (isStale()) return;
+        onStatus("");
+        videoEl.play().catch(() => {});
+      });
+      hls.on(HlsCtor.Events.ERROR, (_ev, data) => {
+        if (isStale() || !data?.fatal) return;
+        const httpCode = data?.response?.code || 0;
+        const hardFail = httpCode === 403 || httpCode === 404 || httpCode >= 500;
+        if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !hardFail && networkRetries < 2) {
+          networkRetries++;
+          hls.startLoad();
+        } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          mediaRetries++;
+          hls.recoverMediaError();
+        } else {
+          const detail = httpCode ? `HTTP ${httpCode}` : (data.details || "stream unavailable");
+          void teardownSession(hlsKey, sessionKey, videoEl).then(() => {
+            onStatus(`Stream failed (${detail}). Pick another title or click to retry.`);
+          });
+        }
+      });
+      hls.loadSource(streamUrl);
+      hls.attachMedia(videoEl);
+    } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+      videoEl.src = streamUrl;
+      videoEl.addEventListener("loadedmetadata", () => {
+        if (isStale()) return;
+        onStatus("");
+        videoEl.play().catch(() => {});
+      }, { once: true });
+    } else {
+      clearWatchdog();
+      if (stopBtn) stopBtn.hidden = true;
+      onStatus("Browser does not support HLS playback.");
+    }
+  }
+
+  function setPlayerStatus(text) {
+    const el = rootEl?.querySelector("#lf-player-status");
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+  }
+
+  function syncVideoPlayerMode() {
+    if (!rootEl) return;
+    const isNative = state.playerMode !== "custom";
+    for (const id of ["#lf-video", "#lf-vod-video"]) {
+      const video = rootEl.querySelector(id);
+      if (!video) continue;
+      const box = video.closest(".lf-player-box");
+      if (box) box.classList.toggle("lf-native-player", isNative);
+      if (isNative) {
+        video.setAttribute("controls", "");
+        const st = box?.querySelector(".lf-vctl-settings");
+        if (st) st.hidden = true;
+        const info = box?.querySelector(".lf-vctl-info");
+        if (info) info.hidden = true;
+      } else {
+        video.removeAttribute("controls");
+      }
+    }
+  }
+
+  function getJellyfinPlaybackManager() {
+    const pm = window.playbackManager || window.Emby?.PlaybackManager || null;
+    return pm && typeof pm.play === "function" ? pm : null;
+  }
+
+  async function tryPlayNativeJellyfin({ itemId, label, onStatus }) {
+    if (state.playerMode !== "native" || !itemId) return false;
+    const pm = getJellyfinPlaybackManager();
+    if (pm) {
+      try {
+        await pm.play({ ids: [itemId] });
+        if (typeof onStatus === "function") onStatus("");
+        return true;
+      } catch {
+        // Fall through to Jellyfin route or native video element
+      }
+    }
+    if (typeof window.Dashboard?.navigate === "function") {
+      try {
+        window.Dashboard.navigate(`details?id=${encodeURIComponent(itemId)}`);
+        if (typeof onStatus === "function") onStatus("");
+        return true;
+      } catch {
+        // Fall through to native <video controls>
+      }
+    }
+    if (typeof onStatus === "function") {
+      onStatus(`Using native browser player for ${label || "item"}…`);
+    }
+    return false;
+  }
+
+  async function playChannel(channel) {
+    if (!channel) return;
+    state.selectedChannelId = channel.Id;
+    pushRecent(channel.Id);
+    updateActiveChannelHighlight(channel.Id);
+    renderNowBar(channel);
+    void loadChannelEpg(channel);
+
+    await stopActiveStream();
+    setPlayerStatus(`Tuning ${channel.Name}…`);
+    try {
+      if (channel.__sourceId) {
+        const api = getApi();
+        const videoEl = rootEl.querySelector("#lf-video");
+        const token = api?.accessToken?.() || "";
+        const streamUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
+          { ApiKey: token }
+        );
+        if (isExternalPlayerMode()) {
+          const absUrl = new URL(streamUrl, window.location.href).href;
+          launchExternalPlayer(state.playerMode, absUrl, channel.Name);
+        }
+        const tsUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
+          { ApiKey: token, ext: "ts" }
+        );
+        const playWithMpegts = async () => {
+          const mpegts = await ensureMpegtsJs();
+          if (!mpegts?.isSupported?.()) {
+            setPlayerStatus(`Stream failed (HLS & MPEG-TS unavailable). Pick another channel.`);
+            return;
+          }
+          if (state.hls) { try { state.hls.destroy(); } catch {} state.hls = null; }
+          const player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: tsUrl });
+          state.mpegts = player;
+          player.attachMediaElement(videoEl);
+          player.load();
+          player.on(mpegts.Events.ERROR, () => {
+            setPlayerStatus(`Stream failed (MPEG-TS error). Pick another channel or retry.`);
+          });
+          videoEl.play().catch(() => {});
+          setPlayerStatus("");
+        };
+        const HlsCtor = await ensureHlsJs();
+        if (HlsCtor && HlsCtor.isSupported()) {
+          const hls = new HlsCtor({ enableWorker: true, lowLatencyMode: true });
+          state.hls = hls;
+          hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            setPlayerStatus("");
+            videoEl.play().catch(() => {});
+          });
+          let triedFallback = false;
+          hls.on(HlsCtor.Events.ERROR, (_, data) => {
+            if (data?.fatal) {
+              if (!triedFallback) {
+                triedFallback = true;
+                setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
+                void playWithMpegts();
+              } else {
+                setPlayerStatus(`Stream failed (${data.details || "unavailable"}). Pick another channel or retry.`);
+              }
+            }
+          });
+          hls.loadSource(streamUrl);
+          hls.attachMedia(videoEl);
+        } else {
+          await playWithMpegts();
+        }
+        return;
+      }
+
+      if (await tryPlayNativeJellyfin({ itemId: channel.Id, label: channel.Name, onStatus: setPlayerStatus })) {
+        return;
+      }
+
+      await startJellyfinHls({
+        itemId: channel.Id,
+        videoEl: rootEl.querySelector("#lf-video"),
+        hlsKey: "hls",
+        sessionKey: "activeSession",
+        onStatus: setPlayerStatus,
+        autoOpenLive: true,
+      });
+    } catch (err) {
+      setPlayerStatus(`Could not start ${channel.Name}: ${err?.message || "Playback error"}`);
+    }
+  }
+
+  async function loadChannelEpg(channel) {
+    const reqId = ++state.epgRequestId;
+    const listEl = rootEl?.querySelector("#lf-epg-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<div class="lf-epg-row"><span class="lf-epg-time">Loading…</span><span>Fetching guide…</span></div>`;
+
+    try {
+      const api = getApi();
+      const userId = api?.getCurrentUserId?.();
+      let items = [];
+      if (channel.__sourceId) {
+        const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === channel.__sourceId);
+        const allowAuto = (srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) !== false;
+        if (allowAuto) {
+          const srcEpg = await apiJson(
+            `JellyLive/sources/${encodeURIComponent(channel.__sourceId)}/epg/${encodeURIComponent(channel.Id)}?limit=12`
+          ).catch(() => null);
+          if (reqId !== state.epgRequestId) return;
+          items = filterRealEpgPrograms(
+            channel,
+            (srcEpg?.entries || []).map((p) => ({
+              Name: p.Title ?? p.title,
+              Overview: p.Description ?? p.description,
+              StartDate: p.StartDate ?? p.startDate,
+              EndDate: p.EndDate ?? p.endDate,
+            }))
+          );
+        }
+      } else {
+        const nowIso = new Date().toISOString();
+        const data = await apiJson(
+          `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(nowIso)}&Limit=6&SortBy=StartDate`
+        );
+        if (reqId !== state.epgRequestId) return;
+        items = filterRealEpgPrograms(channel, data?.Items || []);
+      }
+      if (!items.length && state.hasFallbackEpg && channel.Name) {
+        const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(channel.Name)}`).catch(() => null);
+        const fbList = fb?.programsByKey?.[channel.Name] || [];
+        items = filterRealEpgPrograms(
+          channel,
+          fbList.map((p) => ({
+            Name: p.Title ?? p.title,
+            Overview: p.Overview ?? p.overview,
+            StartDate: p.StartDate ?? p.startDate,
+            EndDate: p.EndDate ?? p.endDate,
+          }))
+        );
+      }
+      if (!items.length) {
+        listEl.innerHTML = `<div class="lf-epg-row"><span class="lf-epg-time">EPG</span><span>No upcoming program guide available for this channel.</span></div>`;
+        return;
+      }
+      listEl.replaceChildren();
+      items.forEach((p, idx) => {
+        const row = document.createElement("div");
+        row.className = `lf-epg-row${idx === 0 ? " now" : ""}`;
+        const time = document.createElement("div");
+        time.className = "lf-epg-time";
+        time.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
+        const info = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = p.Name || "Live Broadcast";
+        info.append(title);
+        if (p.Overview) {
+          const ov = document.createElement("div");
+          ov.style.color = "var(--lf-muted)";
+          ov.style.fontSize = "0.75rem";
+          ov.style.marginTop = "2px";
+          ov.textContent = p.Overview.slice(0, 160);
+          info.append(ov);
+        }
+        row.append(time, info);
+        listEl.append(row);
+      });
+    } catch {
+      if (reqId === state.epgRequestId) {
+        listEl.innerHTML = `<div class="lf-epg-row"><span class="lf-epg-time">EPG</span><span>Guide unavailable.</span></div>`;
+      }
+    }
+  }
+

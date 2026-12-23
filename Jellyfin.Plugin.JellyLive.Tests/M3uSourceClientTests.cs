@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class M3uSourceClientTests
 {
@@ -25,6 +25,23 @@ public sealed class M3uSourceClientTests
         Assert.Equal("http://stream.invalid/1.m3u8", first.Channels[0].StreamUrl);
         Assert.Equal(first.Channels[0].Id, second.Channels[0].Id);
         Assert.Equal("Uncategorized", first.Categories.First(c => c.Id == first.Channels[1].CategoryId).Name);
+    }
+
+    [Fact]
+    public void Parse_ExtractsEmbeddedTvgEpgUrls()
+    {
+        const string m3u = """
+            #EXTM3U x-tvg-url="https://epg.example/us.xml.gz,https://epg.example/uk.xml.gz" url-tvg="https://epg.example/extra.xml"
+            #EXTINF:-1 tvg-id="ch1.us",Test Channel
+            http://stream.invalid/1.m3u8
+            """;
+
+        var parsed = M3uSourceClient.Parse("src1", m3u);
+
+        Assert.NotNull(parsed.EpgUrls);
+        Assert.Equal(
+            ["https://epg.example/us.xml.gz", "https://epg.example/uk.xml.gz", "https://epg.example/extra.xml"],
+            parsed.EpgUrls);
     }
 
     [Fact]

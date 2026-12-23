@@ -20,11 +20,78 @@ public sealed class XmltvEpgService
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     private EpgSnapshot? _cache;
+    private readonly ConcurrentDictionary<string, EpgSnapshot> _urlSetCache = new(StringComparer.OrdinalIgnoreCase);
 
     public XmltvEpgService(IHttpClientFactory httpClientFactory, ILogger<XmltvEpgService> logger)
     {
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+    }
+
+    public async Task<EpgSnapshot> GetEpgFromUrlsAsync(
+        IReadOnlyList<string> rawUrls,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        var urls = (rawUrls ?? [])
+            .Select(u => (u ?? string.Empty).Trim())
+            .Where(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(u => u, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var byName = new Dictionary<string, List<EpgProgramDto>>(StringComparer.OrdinalIgnoreCase);
+        if (urls.Count == 0)
+        {
+            return new EpgSnapshot(DateTimeOffset.UtcNow, 0, 0, 0, byName);
+        }
+
+        var cacheKey = string.Join('|', urls);
+        var cacheMinutes = Math.Clamp(Plugin.Instance?.Configuration.EpgCacheMinutes ?? 120, 5, 1440);
+        if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out var cached)
+            && (DateTimeOffset.UtcNow - cached.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+        {
+            return cached;
+        }
+
+        await _refreshLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out cached)
+                && (DateTimeOffset.UtcNow - cached.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+            {
+                return cached;
+            }
+
+            var windowStart = DateTimeOffset.UtcNow.AddHours(-2);
+            var windowEnd = DateTimeOffset.UtcNow.AddHours(12);
+            var totalPrograms = 0;
+
+            foreach (var url in urls)
+            {
+                try
+                {
+                    totalPrograms += await ParseFeedAsync(url, windowStart, windowEnd, byName, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "JellyLive: failed to fetch/parse source XMLTV feed {Url}", url);
+                }
+            }
+
+            foreach (var list in byName.Values)
+            {
+                list.Sort((a, b) => a.StartDate.CompareTo(b.StartDate));
+            }
+
+            var snapshot = new EpgSnapshot(DateTimeOffset.UtcNow, urls.Count, byName.Count, totalPrograms, byName);
+            _urlSetCache[cacheKey] = snapshot;
+            return snapshot;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
     }
 
     public async Task<EpgSnapshot> GetEpgAsync(bool forceRefresh = false, CancellationToken cancellationToken = default)

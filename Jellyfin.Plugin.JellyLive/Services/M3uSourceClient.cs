@@ -3,7 +3,8 @@ namespace Jellyfin.Plugin.JellyLive.Services;
 public sealed record M3uSourceCatalog(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<SourceCategoryDto> Categories,
-    IReadOnlyList<SourceChannelDto> Channels);
+    IReadOnlyList<SourceChannelDto> Channels,
+    IReadOnlyList<string>? EpgUrls = null);
 
 public sealed partial class M3uSourceClient
 {
@@ -84,6 +85,7 @@ public sealed partial class M3uSourceClient
     {
         var categories = new Dictionary<string, SourceCategoryDto>(StringComparer.OrdinalIgnoreCase);
         var channels = new List<SourceChannelDto>();
+        var epgUrls = new List<string>();
 
         using var reader = new StringReader(content ?? string.Empty);
         string? line;
@@ -93,6 +95,24 @@ public sealed partial class M3uSourceClient
         {
             var trimmed = line.Trim();
             if (string.IsNullOrEmpty(trimmed)) continue;
+
+            if (trimmed.StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (Match m in TvgUrlRegex().Matches(trimmed))
+                {
+                    var rawAttr = m.Groups[1].Value;
+                    foreach (var part in rawAttr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        if (Uri.TryCreate(part, UriKind.Absolute, out var u)
+                            && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+                            && !epgUrls.Contains(part, StringComparer.OrdinalIgnoreCase))
+                        {
+                            epgUrls.Add(part);
+                        }
+                    }
+                }
+                continue;
+            }
 
             if (trimmed.StartsWith("#EXTINF:", StringComparison.OrdinalIgnoreCase))
             {
@@ -148,7 +168,7 @@ public sealed partial class M3uSourceClient
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new M3uSourceCatalog(DateTimeOffset.UtcNow, orderedCategories, channels);
+        return new M3uSourceCatalog(DateTimeOffset.UtcNow, orderedCategories, channels, epgUrls);
     }
 
     private static string MakeStableId(string input)
@@ -168,4 +188,7 @@ public sealed partial class M3uSourceClient
 
     [GeneratedRegex(@"tvg-chno=""([^""]*)""", RegexOptions.IgnoreCase)]
     private static partial Regex TvgChnoRegex();
+
+    [GeneratedRegex(@"(?:x-tvg-url|url-tvg)=""([^""]*)""", RegexOptions.IgnoreCase)]
+    private static partial Regex TvgUrlRegex();
 }

@@ -5,11 +5,23 @@ public sealed class SourceCatalogService
     private readonly M3uSourceClient _m3uClient;
     private readonly XtreamClient _xtreamClient;
     private readonly StalkerClient? _stalkerClient;
+    private readonly XmltvEpgService? _xmltvEpg;
     private readonly Func<IReadOnlyList<IptvSourceConfig>> _sourceProvider;
     private readonly Func<IReadOnlyList<SourceViewConfig>> _viewProvider;
     private readonly ConcurrentDictionary<string, CacheEntry<object>> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SourceSyncStatusDto> _syncStatus = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _syncTokens = new(StringComparer.OrdinalIgnoreCase);
+
+    public SourceCatalogService(M3uSourceClient m3uClient, XtreamClient xtreamClient, StalkerClient stalkerClient, XmltvEpgService xmltvEpg)
+        : this(
+            m3uClient,
+            xtreamClient,
+            stalkerClient,
+            () => Plugin.Instance?.Configuration.Sources ?? [],
+            () => Plugin.Instance?.Configuration.SourceViews ?? [],
+            xmltvEpg)
+    {
+    }
 
     public SourceCatalogService(M3uSourceClient m3uClient, XtreamClient xtreamClient, StalkerClient stalkerClient)
         : this(
@@ -17,7 +29,8 @@ public sealed class SourceCatalogService
             xtreamClient,
             stalkerClient,
             () => Plugin.Instance?.Configuration.Sources ?? [],
-            () => Plugin.Instance?.Configuration.SourceViews ?? [])
+            () => Plugin.Instance?.Configuration.SourceViews ?? [],
+            null)
     {
     }
 
@@ -43,11 +56,13 @@ public sealed class SourceCatalogService
         XtreamClient xtreamClient,
         StalkerClient? stalkerClient,
         Func<IReadOnlyList<IptvSourceConfig>> sourceProvider,
-        Func<IReadOnlyList<SourceViewConfig>> viewProvider)
+        Func<IReadOnlyList<SourceViewConfig>> viewProvider,
+        XmltvEpgService? xmltvEpg = null)
     {
         _m3uClient = m3uClient;
         _xtreamClient = xtreamClient;
         _stalkerClient = stalkerClient;
+        _xmltvEpg = xmltvEpg;
         _sourceProvider = sourceProvider;
         _viewProvider = viewProvider;
     }
@@ -664,7 +679,7 @@ public sealed class SourceCatalogService
         string? userId = null)
     {
         var (source, _) = ResolveAccess(sourceId, userId);
-        if (!source.AutoEpg || source.Type != IptvSourceType.Xtream)
+        if (!source.AutoEpg)
         {
             return [];
         }
@@ -674,7 +689,67 @@ public sealed class SourceCatalogService
             return [];
         }
 
-        return await _xtreamClient.GetShortEpgAsync(source, streamId, limit, cancellationToken).ConfigureAwait(false);
+        if (source.Type == IptvSourceType.Xtream)
+        {
+            return await _xtreamClient.GetShortEpgAsync(source, streamId, limit, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (source.Type == IptvSourceType.M3u && _xmltvEpg is not null)
+        {
+            var m3u = await GetM3uCatalogCachedAsync(source, cancellationToken).ConfigureAwait(false);
+            var epgUrls = new List<string>();
+            if (!string.IsNullOrWhiteSpace(source.EpgUrl))
+            {
+                epgUrls.Add(source.EpgUrl.Trim());
+            }
+            if (m3u.EpgUrls is not null)
+            {
+                epgUrls.AddRange(m3u.EpgUrls);
+            }
+            if (epgUrls.Count == 0)
+            {
+                return [];
+            }
+
+            var channel = m3u.Channels.FirstOrDefault(c => string.Equals(c.Id, streamId, StringComparison.OrdinalIgnoreCase));
+            if (channel is null)
+            {
+                return [];
+            }
+
+            var snapshot = await _xmltvEpg.GetEpgFromUrlsAsync(epgUrls, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+            var now = DateTimeOffset.UtcNow;
+            List<EpgProgramDto>? found = null;
+            if (!string.IsNullOrWhiteSpace(channel.TvgId))
+            {
+                var tvgKey = XmltvEpgService.NormalizeChannelKey(channel.TvgId);
+                if (snapshot.ByNormalizedName.TryGetValue(tvgKey, out var byTvg) && byTvg.Count > 0)
+                {
+                    found = byTvg;
+                }
+            }
+            if (found is null && !string.IsNullOrWhiteSpace(channel.Name))
+            {
+                var nameKey = XmltvEpgService.NormalizeChannelKey(channel.Name);
+                if (snapshot.ByNormalizedName.TryGetValue(nameKey, out var byName) && byName.Count > 0)
+                {
+                    found = byName;
+                }
+            }
+
+            if (found is null || found.Count == 0)
+            {
+                return [];
+            }
+
+            return found
+                .Where(p => p.EndDate > now)
+                .Take(Math.Clamp(limit, 1, 50))
+                .Select(p => new SourceEpgEntryDto(p.Title, p.Overview, p.StartDate, p.EndDate))
+                .ToList();
+        }
+
+        return [];
     }
 
     public Task<SourceTestResultDto> TestSourceAsync(IptvSourceConfig config, CancellationToken cancellationToken = default)
