@@ -6,7 +6,9 @@ public sealed record UserUiPrefsDto(
     string? DefaultTab = null,
     bool? ShowVodTab = null,
     bool? ShowEpgTab = null,
-    string? ActiveSourceId = null);
+    string? ActiveSourceId = null,
+    string? PlayerMode = null,
+    string? CustomExternalPlayerUrl = null);
 
 public sealed class UserSourceFilterConfig
 {

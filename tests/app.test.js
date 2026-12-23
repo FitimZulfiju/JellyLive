@@ -336,4 +336,37 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /availableIds\.length === 0/);
     assert.match(APP_JS, /AbortController/);
   });
+
+  it("defaults playerMode to native and wires Jellyfin native player handoff with custom toggle", () => {
+    assert.match(APP_JS, /playerMode:\s*"native"/);
+    assert.match(APP_JS, /id="lf-set-player-mode"/);
+    assert.match(APP_JS, /<option value="native">HTML5 Browser \/ Jellyfin Player \(Default\)<\/option>/);
+    assert.match(APP_JS, /<option value="custom">JellyLive OSD \(Jellyfin-style\)<\/option>/);
+    assert.match(APP_JS, /<option value="vlc">External: VLC \(vlc:\/\/\)<\/option>/);
+    assert.match(APP_JS, /<option value="mpv">External: mpv \(mpv:\/\/\)<\/option>/);
+    assert.match(APP_JS, /<option value="iina">External: IINA \(iina:\/\/\)<\/option>/);
+    assert.match(APP_JS, /<option value="m3u">External: Download \.m3u \/ Copy URL<\/option>/);
+    assert.match(APP_JS, /<option value="custom-url">External: Custom URL Template<\/option>/);
+    assert.match(APP_JS, /id="lf-set-external-url"/);
+    assert.match(APP_JS, /id="lf-set-player-hint"/);
+    assert.match(APP_JS, /function launchExternalPlayer\(/);
+    assert.match(APP_JS, /function getJellyfinPlaybackManager\(\)/);
+    assert.match(APP_JS, /async function tryPlayNativeJellyfin\(/);
+    assert.match(APP_JS, /function syncVideoPlayerMode\(\)/);
+    assert.match(APP_CSS, /\.lf-player-box\.lf-native-player \.lf-vctl/);
+    assert.match(APP_JS, /playerMode:\s*prefs\.playerMode/);
+    assert.match(APP_JS, /sp\.playerMode \?\? sp\.PlayerMode/);
+  });
+
+  it("includes Issue #20 player controls: favorites, bookmark, quality, playback info, and live time-shift", () => {
+    assert.match(APP_JS, /lf-vctl-fav/);
+    assert.match(APP_JS, /lf-vctl-bookmark/);
+    assert.match(APP_JS, /jellylive:bookmarks:/);
+    assert.match(APP_JS, /syncQualityMenu/);
+    assert.match(APP_JS, /renderPlaybackInfo/);
+    assert.match(APP_JS, /lf-vctl-info/);
+    assert.match(APP_JS, /LIVE -\$\{formatVideoTime/);
+    assert.match(APP_CSS, /\.lf-vctl-live\.behind/);
+    assert.match(APP_CSS, /\.lf-vctl-info/);
+  });
 });

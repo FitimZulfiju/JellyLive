@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Tests;
+namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class UserStateServiceTests : IDisposable
 {
@@ -36,7 +36,7 @@ public sealed class UserStateServiceTests : IDisposable
         {
             Favorites = ["a", "a", "b"],
             Recents = ["x", "x"],
-            UiPrefs = new UserUiPrefsDto(Theme: "oled", EpgHours: 24, DefaultTab: "epg")
+            UiPrefs = new UserUiPrefsDto(Theme: "oled", EpgHours: 24, DefaultTab: "epg", PlayerMode: "custom-url", CustomExternalPlayerUrl: "potplayer://{url}")
         });
 
         var loaded = svc.GetState("user-2");
@@ -44,6 +44,8 @@ public sealed class UserStateServiceTests : IDisposable
         Assert.Equal(["x"], loaded.Recents);
         Assert.Equal("oled", loaded.UiPrefs?.Theme);
         Assert.Equal(24, loaded.UiPrefs?.EpgHours);
+        Assert.Equal("custom-url", loaded.UiPrefs?.PlayerMode);
+        Assert.Equal("potplayer://{url}", loaded.UiPrefs?.CustomExternalPlayerUrl);
     }
 
     [Fact]
