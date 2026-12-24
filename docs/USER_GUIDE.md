@@ -26,15 +26,8 @@ Open **Settings (gear icon) → Player** to pick how streams play. Your choice i
 
 | Option | Best For | Behavior |
 | --- | --- | --- |
-| **HTML5 Browser / Jellyfin Player** *(default)* | Mobile native fullscreen & Jellyfin items | Hands Jellyfin-backed items to Jellyfin's native client player (ExoPlayer on Android/TV, AVPlayer on iOS, mpv on Desktop, OSD in web). Direct IPTV sources fall back to browser `<video controls>`. |
-| **JellyLive OSD (Jellyfin-style)** | Consistent experience across Live TV & VOD | Inline player bar styled like Jellyfin Web's OSD with Favorites, Bookmark, Quality, Playback Info, live time-shifting, and double-tap seek. |
-| **External: VLC (`vlc://`)** | Mobile / registered desktop | Launches the stream URL via `vlc://` (keeps native `<video controls>` as inline fallback). |
-| **External: mpv (`mpv://`)** | Registered desktop / mobile | Launches via `mpv://`. |
-| **External: IINA (`iina://`)** | macOS with IINA | Launches via `iina://weblink?url=...`. |
-| **External: Download `.m3u` / Copy URL** | Desktop zero-setup (recommended) | Downloads a single-item `.m3u` playlist (opens in VLC, mpv, PotPlayer, Kodi, etc.) and copies the stream URL to your clipboard. |
-| **External: Custom URL Template** | Power users | Any URL scheme using `{url}` or `{encoded_url}` (e.g. `potplayer://{url}`). |
-
-> **Why browsers can't run `vlc.exe` directly:** Web security blocks launching local executable paths from a browser page. On Windows desktop, VLC does not register `vlc://` by default — use **Download `.m3u` / Copy URL** for instant playback.
+| **JellyLive OSD (Jellyfin-style)** *(default)* | Consistent experience across Live TV & VOD | Inline player bar styled like Jellyfin Web's OSD with Favorites, Bookmark, Quality, Playback Info, live time-shifting, and double-tap seek. |
+| **HTML5 Browser / Jellyfin Player** | Native Jellyfin items & minimal browser controls | Hands Jellyfin-backed items to Jellyfin's native client player when available (otherwise opens the item's details page). Direct IPTV sources play inline via `<video controls>`. |
 
 ---
 
@@ -50,7 +43,7 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
 - **Volume:** Horizontal inline slider on desktop (`> 768px`); vertical popup slider with live percentage readout above the speaker icon on mobile (`<= 768px`).
 - **Player Settings gear menu:**
   - **Image / Aspect Ratio:** Fit, Fill (crop), Stretch (enforced inline even in mobile fullscreen).
-  - **Playback Speed:** `0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `2×`.
+  - **Playback Speed** *(VOD only)*: `0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `2×`. Hidden on Live TV.
   - **Quality:** Switch between HLS variants (`Auto` + heights/bitrates), or `Auto (Direct)` for single-stream playback.
   - **Playback Info:** Live-refreshing overlay showing Mode (`HLS`/`MPEG-TS`/`Direct`), Resolution, Bitrate, Buffer, Speed, Aspect, Behind Live / Time, and Bookmark.
 - **Double-tap / double-click seek (everywhere):**
@@ -69,7 +62,7 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 | Setting | Default | Description |
 | --- | --- | --- |
 | **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, or `Daylight`. |
-| **Player** | `HTML5 Browser / Jellyfin Player` | Selects playback mode (see above). Saves immediately on change. |
+| **Player** | `JellyLive OSD (Jellyfin-style)` | Selects playback mode (see above). Saves immediately on change. |
 | **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG Guide`). |
 | **Show VOD Tab** | `true` | Show or hide the VOD browser tab. |
 | **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate unless you choose **All** or **Custom library names**. |

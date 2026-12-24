@@ -85,7 +85,7 @@ Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 All suites run locally and in GitHub Actions CI on every push and PR:
 
 ```bash
-# C# xUnit backend tests (113 tests)
+# C# xUnit backend tests (122 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
 # Node.js frontend utility, CSS invariant & metadata tests (25 tests)

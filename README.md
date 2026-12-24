@@ -25,7 +25,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 ## Highlights
 
 - **Direct IPTV Sources:** Standalone **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources with auto-detect, editing, per-user **Source Views**, and server-enforced category/channel filtering — no native tuner or `.strm` bloat required.
-- **Multiple Player Modes:** Switch per user between **HTML5 Browser / Jellyfin Player** *(default)*, **JellyLive OSD (Jellyfin-style)**, and external players (**VLC**, **mpv**, **IINA**, **`.m3u` / Copy URL**, **Custom URL Template**).
+- **Player Modes:** Switch per user between **JellyLive OSD (Jellyfin-style)** *(default)* and **HTML5 Browser / Jellyfin Player**.
 - **Jellyfin-Style OSD Controls:** Favorites (heart), Bookmark timestamp, Quality selector, live Playback Info overlay, live time-shifting & clickable `LIVE` pill, elapsed/remaining & `Ends at`, Rating chip, theme-synced accent, YouTube-style double-tap seek, and mobile vertical volume slider.
 - **Full-Height Players & Drawers:** Live TV (`Guide`), Movies (`Details`), and Series (`Episodes`) give maximum space to video with slide-over drawers on desktop and bottom sheets on mobile.
 - **Automatic & Optional Manual EPG:** Pulls Xtream short EPG and `#EXTM3U x-tvg-url` / `url-tvg` XMLTV feeds automatically (gzip or plain XML), plus optional manual/fallback XMLTV URLs and a 6/12/24h horizontal timeline grid.
@@ -36,7 +36,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 - **[User Guide](docs/USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, keyboard shortcuts, and screenshots.
 - **[Admin Guide](docs/ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, native Live TV migration, troubleshooting, and admin screenshots.
-- **[Development Guide](docs/DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and test suites (`113` .NET + `25` Node + E2E smoke).
+- **[Development Guide](docs/DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and test suites (`122` .NET + `26` Node + E2E smoke).
 
 ## Requirements
 
