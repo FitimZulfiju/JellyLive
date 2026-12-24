@@ -406,6 +406,10 @@
     display: none !important;
   }
 
+  .lf-live-ch-header .lf-vod-header-search-wrap {
+    display: inline-flex;
+  }
+
   #lf-live-ch-pane {
     order: 3;
     flex: 1 1 auto;

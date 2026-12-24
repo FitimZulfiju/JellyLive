@@ -171,6 +171,10 @@
   min-width: 0;
 }
 
+.lf-live-ch-header .lf-vod-header-search-wrap {
+  display: none;
+}
+
 .lf-vod-pane-header.search-open .lf-vod-header-search-wrap {
   flex: 1 1 auto;
 }
