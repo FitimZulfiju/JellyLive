@@ -131,7 +131,10 @@
           const eb = rootEl?.querySelector("#lf-ep-sheet-backdrop");
           if (eb) eb.hidden = true;
           const et = rootEl?.querySelector("#lf-ep-mobile-trigger");
-          if (et) et.hidden = true;
+          if (et) {
+            et.hidden = true;
+            et.classList.remove("lf-needs-attention");
+          }
           void stopVodStream();
         }
         const scroller = rootEl?.querySelector("#lf-view-vod .lf-scroll");
@@ -862,6 +865,7 @@
     };
     const openEpSheet = () => {
       if (!detailsCard?.classList.contains("lf-ep-sheet-mode")) return;
+      epTrigger?.classList.remove("lf-needs-attention");
       detailsCard.classList.add("lf-ep-sheet-open");
       if (epBackdrop) epBackdrop.hidden = false;
     };
@@ -878,7 +882,10 @@
     detailsCard.classList.toggle("lf-ep-sheet-mode", isSeriesItem);
     rootEl?.querySelector("#lf-vod-stage")?.classList.add("lf-series-mode");
     closeEpSheet();
-    if (epTrigger) epTrigger.hidden = !isSeriesItem;
+    if (epTrigger) {
+      epTrigger.hidden = !isSeriesItem;
+      epTrigger.classList.toggle("lf-needs-attention", isSeriesItem);
+    }
     if (epTriggerLabel) epTriggerLabel.textContent = "Episodes";
     const openJfBtn = rootEl.querySelector("#lf-vod-btn-jf");
 

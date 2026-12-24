@@ -86,6 +86,13 @@
         );
       }
 
+      const syncFsLock = () => {
+        const active = Boolean(getFullscreenElement() || document.querySelector(".lf-fake-fullscreen"));
+        document.body.classList.toggle("lf-fs-lock", active);
+      };
+      document.addEventListener("fullscreenchange", syncFsLock);
+      document.addEventListener("webkitfullscreenchange", syncFsLock);
+
       function toggleFullscreen(video) {
         const box = video.closest(".lf-player-box") || video.parentElement;
         if (box && box.classList.contains("lf-fake-fullscreen")) {

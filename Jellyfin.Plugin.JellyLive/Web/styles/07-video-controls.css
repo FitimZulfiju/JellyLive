@@ -56,12 +56,16 @@
   border-left: 0.0625rem solid rgba(255, 255, 255, 0.08);
   border-radius: 0.75rem 0 0 0;
   color: #f3f4f6;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
   touch-action: manipulation;
 }
 
-.lf-vctl-settings[hidden] {
+.lf-vctl-settings[hidden],
+.lf-vctl-st-label[hidden],
+.lf-vctl-st-speeds[hidden] {
   display: none !important;
 }
 
@@ -487,6 +491,37 @@
 
 .lf-ep-mobile-trigger:not([hidden]) {
   display: inline-flex;
+}
+
+@property --lf-ep-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes lf-ep-snake {
+  to {
+    --lf-ep-angle: 360deg;
+  }
+}
+
+.lf-ep-mobile-trigger.lf-needs-attention {
+  position: relative;
+  border-color: transparent !important;
+  background:
+    linear-gradient(var(--lf-surface-2), var(--lf-surface-2)) padding-box,
+    conic-gradient(from var(--lf-ep-angle), transparent 0deg, transparent 220deg, var(--lf-accent) 320deg, #fff 360deg) border-box;
+  border: 0.1875rem solid transparent !important;
+  box-shadow: 0 0 0.75rem color-mix(in srgb, var(--lf-accent) 45%, transparent);
+  animation: lf-ep-snake 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lf-ep-mobile-trigger.lf-needs-attention {
+    animation: none;
+    background: var(--lf-surface-2);
+    border-color: var(--lf-accent) !important;
+  }
 }
 
 #lf-vod-details-card.lf-ep-sheet-mode:not(.lf-ep-sheet-open),

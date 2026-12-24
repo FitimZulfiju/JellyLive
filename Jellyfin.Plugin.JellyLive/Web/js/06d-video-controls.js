@@ -778,6 +778,10 @@
       applyAspect();
       syncSpeed();
 
+      if (isLive) {
+        spdLabel.hidden = true;
+        spdRow.hidden = true;
+      }
       settingsPanel.append(stHead, imgLabel, imgList, spdLabel, spdRow, qualLabel, qualList, infoToggleBtn);
       box.append(settingsPanel);
 
