@@ -298,65 +298,10 @@
     return `jellylive:ui-settings:${uid}`;
   }
 
-  const PLAYER_MODES = new Set(["native", "custom", "vlc", "mpv", "iina", "m3u", "custom-url"]);
+  const PLAYER_MODES = new Set(["native", "custom"]);
   function normalizePlayerMode(val) {
-    const s = String(val || "native").toLowerCase();
-    return PLAYER_MODES.has(s) ? s : "native";
-  }
-
-  function isExternalPlayerMode(mode = state.playerMode) {
-    return mode === "vlc" || mode === "mpv" || mode === "iina" || mode === "m3u" || mode === "custom-url";
-  }
-
-  function launchExternalPlayer(mode, url, title = "Stream") {
-    if (!url) return false;
-    if (mode === "custom-url") {
-      const tpl = String(state.customExternalPlayerUrl || "").trim();
-      if (!tpl) {
-        try { showToast("Set a Custom URL template in Settings first (e.g. vlc://{url}).", "info"); } catch { /* noop */ }
-        return false;
-      }
-      const target = tpl
-        .replace(/\{encoded_url\}/gi, encodeURIComponent(url))
-        .replace(/\{url\}/gi, url);
-      try { window.location.href = target; } catch { /* noop */ }
-      try { showToast(`Opening "${title}" in external player…`, "info"); } catch { /* noop */ }
-      return true;
-    }
-    if (mode === "vlc") {
-      try { window.location.href = `vlc://${url}`; } catch { /* noop */ }
-      try { showToast(`Opening "${title}" in VLC…`, "info"); } catch { /* noop */ }
-      return true;
-    }
-    if (mode === "mpv") {
-      try { window.location.href = `mpv://${url}`; } catch { /* noop */ }
-      try { showToast(`Opening "${title}" in mpv…`, "info"); } catch { /* noop */ }
-      return true;
-    }
-    if (mode === "iina") {
-      try { window.location.href = `iina://weblink?url=${encodeURIComponent(url)}`; } catch { /* noop */ }
-      try { showToast(`Opening "${title}" in IINA…`, "info"); } catch { /* noop */ }
-      return true;
-    }
-    if (mode === "m3u") {
-      const m3uText = `#EXTM3U\n#EXTINF:-1,${String(title).replace(/[\r\n]+/g, " ")}\n${url}\n`;
-      try {
-        const blob = new Blob([m3uText], { type: "audio/x-mpegurl" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${String(title).replace(/[^a-z0-9_-]+/gi, "_").slice(0, 48) || "stream"}.m3u`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        window.setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      } catch { /* noop */ }
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(url).catch(() => {});
-      }
-      try { showToast(`Saved .m3u & copied URL for "${title}".`, "info"); } catch { /* noop */ }
-      return true;
-    }
-    return false;
+    const s = String(val || "custom").toLowerCase();
+    return PLAYER_MODES.has(s) ? s : "custom";
   }
 
   function loadStoredUiSettings(fallback) {
@@ -368,8 +313,8 @@
       const parsedHours = Number(parsed.epgHours);
       const validEpgHours = [6, 12, 24].includes(parsedHours) ? parsedHours : (fallback.epgHours || 12);
       const parsedTheme = String(parsed.theme || fallback.theme || "inherit").toLowerCase();
-      const rawPlayer = String(parsed.playerMode || fallback.playerMode || "native").toLowerCase();
-      const parsedPlayer = ["native", "custom", "vlc", "mpv", "iina", "m3u", "custom-url"].includes(rawPlayer) ? rawPlayer : "native";
+      const rawPlayer = String(parsed.playerMode || fallback.playerMode || "custom").toLowerCase();
+      const parsedPlayer = rawPlayer === "native" ? "native" : "custom";
       return {
         defaultTab: String(parsed.defaultTab || fallback.defaultTab || TAB_LIVE).toLowerCase(),
         showVodTab: typeof parsed.showVodTab === "boolean" ? parsed.showVodTab : fallback.showVodTab,
@@ -475,22 +420,12 @@
     }
 
     const modeSelect = settingsModalEl.querySelector("#lf-set-player-mode");
-    const extWrap = settingsModalEl.querySelector("#lf-set-external-url-wrap");
     const hintEl = settingsModalEl.querySelector("#lf-set-player-hint");
-    if (modeSelect && extWrap) {
+    if (modeSelect && hintEl) {
       const m = normalizePlayerMode(modeSelect.value);
-      extWrap.hidden = m !== "custom-url";
-      if (hintEl) {
-        if (m === "native") {
-          hintEl.textContent = "Uses Jellyfin's player for Jellyfin items, or browser native controls for direct IPTV sources.";
-        } else if (m === "custom") {
-          hintEl.textContent = "Plays inline with Favorites, Bookmark, Quality, Playback Info, live time-shift, and double-tap seek.";
-        } else if (m === "m3u") {
-          hintEl.textContent = "Best desktop fallback: downloads a .m3u playlist (opens in VLC, mpv, PotPlayer, Kodi) and copies the stream URL.";
-        } else {
-          hintEl.textContent = "Mobile: vlc:// and iina:// open natively if installed. Desktop: requires a registered OS URL protocol handler — if nothing opens, use Download .m3u / Copy URL.";
-        }
-      }
+      hintEl.textContent = m === "custom"
+        ? "Plays inline with Favorites, Bookmark, Quality, Playback Info, live time-shift, and double-tap seek."
+        : "Uses Jellyfin's player for Jellyfin items, or browser native controls for direct IPTV sources.";
     }
   }
 
@@ -607,8 +542,6 @@
     settingsModalEl.querySelector("#lf-set-show-epg").checked = state.showEpgTab !== false;
     settingsModalEl.querySelector("#lf-set-epg-hours").value = String(state.epgHours || 12);
     settingsModalEl.querySelector("#lf-set-player-mode").value = normalizePlayerMode(state.playerMode);
-    const extUrlInput = settingsModalEl.querySelector("#lf-set-external-url");
-    if (extUrlInput) extUrlInput.value = state.customExternalPlayerUrl || "";
     if (!state.epgRefresh.running && !state.activityFlash.text) {
       state.epgRefresh.statusText = "";
       state.epgRefresh.tone = "";

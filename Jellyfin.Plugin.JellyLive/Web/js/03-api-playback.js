@@ -303,11 +303,19 @@
       const hls = new HlsCtor({
         enableWorker: true,
         lowLatencyMode: false,
-        backBufferLength: 30,
+        backBufferLength: 20,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 10,
+        startFragPrefetch: true,
         manifestLoadingTimeOut: 12000,
-        manifestLoadingMaxRetry: 1,
+        manifestLoadingMaxRetry: 3,
         levelLoadingTimeOut: 12000,
-        levelLoadingMaxRetry: 1,
+        levelLoadingMaxRetry: 3,
+        fragLoadingTimeOut: 15000,
+        fragLoadingMaxRetry: 4,
+        fragLoadingRetryDelay: 1000,
       });
       state[hlsKey] = hls;
       let networkRetries = 0;
@@ -322,10 +330,12 @@
         if (isStale() || !data?.fatal) return;
         const httpCode = data?.response?.code || 0;
         const hardFail = httpCode === 403 || httpCode === 404 || httpCode >= 500;
-        if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !hardFail && networkRetries < 2) {
+        if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !hardFail && networkRetries < 4) {
           networkRetries++;
-          hls.startLoad();
-        } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          window.setTimeout(() => {
+            if (!isStale()) hls.startLoad();
+          }, 500 * networkRetries);
+        } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && mediaRetries < 3) {
           mediaRetries++;
           hls.recoverMediaError();
         } else {
@@ -335,6 +345,17 @@
           });
         }
       });
+      // Resume live edge cleanly after pause if the browser fell past evicted segments
+      const onLiveResume = () => {
+        if (isStale() || !autoOpenLive) return;
+        try {
+          if (Number.isFinite(hls.liveSyncPosition) && hls.liveSyncPosition - videoEl.currentTime > 20) {
+            videoEl.currentTime = hls.liveSyncPosition;
+          }
+          hls.startLoad();
+        } catch { /* noop */ }
+      };
+      videoEl.addEventListener("play", onLiveResume, { signal: abort.signal });
       hls.loadSource(streamUrl);
       hls.attachMedia(videoEl);
     } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
@@ -428,56 +449,123 @@
       if (channel.__sourceId) {
         const api = getApi();
         const videoEl = rootEl.querySelector("#lf-video");
+        const ctrl = clearStreamControl("hls");
+        const seq = ctrl.seq;
+        const abort = new AbortController();
+        ctrl.abort = abort;
+        const isStale = () => state.streamCtrl.hls?.seq !== seq || abort.signal.aborted;
+        const stopBtn = getStopBtn("hls");
+        if (stopBtn) stopBtn.hidden = false;
+
         const token = api?.accessToken?.() || "";
         const streamUrl = api.getUrl(
           `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
           { ApiKey: token }
         );
-        if (isExternalPlayerMode()) {
-          const absUrl = new URL(streamUrl, window.location.href).href;
-          launchExternalPlayer(state.playerMode, absUrl, channel.Name);
-        }
         const tsUrl = api.getUrl(
           `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
           { ApiKey: token, ext: "ts" }
         );
         const playWithMpegts = async () => {
+          if (isStale()) return;
           const mpegts = await ensureMpegtsJs();
+          if (isStale()) return;
           if (!mpegts?.isSupported?.()) {
             setPlayerStatus(`Stream failed (HLS & MPEG-TS unavailable). Pick another channel.`);
             return;
           }
           if (state.hls) { try { state.hls.destroy(); } catch {} state.hls = null; }
-          const player = mpegts.createPlayer({ type: "mpegts", isLive: true, url: tsUrl });
+          if (state.mpegts) {
+            try {
+              state.mpegts.pause?.();
+              state.mpegts.unload?.();
+              state.mpegts.detachMediaElement?.();
+              state.mpegts.destroy?.();
+            } catch {}
+            state.mpegts = null;
+          }
+          const player = mpegts.createPlayer(
+            { type: "mpegts", isLive: true, url: tsUrl },
+            {
+              enableWorker: false,
+              lazyLoad: false,
+              autoCleanupSourceBuffer: true,
+              autoCleanupMaxBackwardDuration: 15,
+              autoCleanupMinBackwardDuration: 8,
+              fixAudioTimestampGap: true,
+            }
+          );
           state.mpegts = player;
           player.attachMediaElement(videoEl);
           player.load();
           player.on(mpegts.Events.ERROR, () => {
+            if (isStale()) return;
             setPlayerStatus(`Stream failed (MPEG-TS error). Pick another channel or retry.`);
           });
           videoEl.play().catch(() => {});
           setPlayerStatus("");
         };
         const HlsCtor = await ensureHlsJs();
+        if (isStale()) return;
         if (HlsCtor && HlsCtor.isSupported()) {
-          const hls = new HlsCtor({ enableWorker: true, lowLatencyMode: true });
+          const hls = new HlsCtor({
+            enableWorker: true,
+            lowLatencyMode: false,
+            backBufferLength: 20,
+            maxBufferLength: 30,
+            maxMaxBufferLength: 60,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 10,
+            startFragPrefetch: true,
+            manifestLoadingTimeOut: 12000,
+            manifestLoadingMaxRetry: 3,
+            levelLoadingTimeOut: 12000,
+            levelLoadingMaxRetry: 3,
+            fragLoadingTimeOut: 15000,
+            fragLoadingMaxRetry: 4,
+            fragLoadingRetryDelay: 1000,
+          });
           state.hls = hls;
           hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            if (isStale()) return;
             setPlayerStatus("");
             videoEl.play().catch(() => {});
           });
+          let networkRetries = 0;
+          let mediaRetries = 0;
           let triedFallback = false;
           hls.on(HlsCtor.Events.ERROR, (_, data) => {
-            if (data?.fatal) {
-              if (!triedFallback) {
-                triedFallback = true;
-                setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
-                void playWithMpegts();
-              } else {
-                setPlayerStatus(`Stream failed (${data.details || "unavailable"}). Pick another channel or retry.`);
-              }
+            if (isStale() || !data?.fatal) return;
+            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+              networkRetries++;
+              window.setTimeout(() => {
+                if (!isStale()) hls.startLoad();
+              }, 500 * networkRetries);
+              return;
+            }
+            if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+              mediaRetries++;
+              hls.recoverMediaError();
+              return;
+            }
+            if (!triedFallback) {
+              triedFallback = true;
+              setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
+              void playWithMpegts();
+            } else {
+              setPlayerStatus(`Stream failed (${data.details || "unavailable"}). Pick another channel or retry.`);
             }
           });
+          const onDirectResume = () => {
+            if (isStale()) return;
+            try {
+              if (Number.isFinite(hls.liveSyncPosition) && hls.liveSyncPosition - videoEl.currentTime > 20) {
+                videoEl.currentTime = hls.liveSyncPosition;
+              }
+              hls.startLoad();
+            } catch { /* noop */ }
+          };
+          videoEl.addEventListener("play", onDirectResume, { signal: abort.signal });
           hls.loadSource(streamUrl);
           hls.attachMedia(videoEl);
         } else {

@@ -967,10 +967,6 @@
           `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
           { ApiKey: token, ext: item.__ext || "mp4" }
         );
-        if (isExternalPlayerMode()) {
-          const absUrl = new URL(url, window.location.href).href;
-          launchExternalPlayer(state.playerMode, absUrl, item.Name);
-        }
         const clearAacMeta = () => {
           delete videoEl.dataset.lfKnownDuration;
           delete videoEl.dataset.lfSeekOffset;
@@ -1055,10 +1051,6 @@
               `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
               { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
             );
-            if (isExternalPlayerMode()) {
-              const absUrl = new URL(epUrl, window.location.href).href;
-              launchExternalPlayer(state.playerMode, absUrl, `${item.Name} ${code}`);
-            }
             delete videoEl.dataset.lfKnownDuration;
             delete videoEl.dataset.lfSeekOffset;
             delete videoEl.dataset.lfAacBaseUrl;

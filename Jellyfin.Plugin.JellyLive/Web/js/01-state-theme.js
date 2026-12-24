@@ -155,7 +155,7 @@
     showEpgTab: true,
     epgHours: 12,
     theme: "inherit",
-    playerMode: "native",
+    playerMode: "custom",
     customExternalPlayerUrl: "",
     hasFallbackEpg: false,
     liveSort: "default",

@@ -242,20 +242,10 @@
           <div class="lf-settings-field">
             <label class="lf-settings-label" for="lf-set-player-mode">Player</label>
             <select id="lf-set-player-mode" class="lf-settings-select">
-              <option value="native">HTML5 Browser / Jellyfin Player (Default)</option>
-              <option value="custom">JellyLive OSD (Jellyfin-style)</option>
-              <option value="vlc">External: VLC (vlc://)</option>
-              <option value="mpv">External: mpv (mpv://)</option>
-              <option value="iina">External: IINA (iina://)</option>
-              <option value="m3u">External: Download .m3u / Copy URL</option>
-              <option value="custom-url">External: Custom URL Template</option>
+              <option value="custom">JellyLive OSD (Default)</option>
+              <option value="native">HTML5 Browser / Jellyfin Player</option>
             </select>
-            <div id="lf-set-player-hint" class="lf-settings-desc">Uses Jellyfin's player for Jellyfin items, or browser native controls for direct IPTV sources.</div>
-          </div>
-          <div class="lf-settings-field" id="lf-set-external-url-wrap" hidden>
-            <label class="lf-settings-label" for="lf-set-external-url">Custom External Player URL Template</label>
-            <input id="lf-set-external-url" class="lf-settings-input" type="text" placeholder="e.g. vlc://{url} or iina://weblink?url={encoded_url}" autocomplete="off" />
-            <div class="lf-settings-desc">Browsers cannot launch local .exe paths directly. Use <code>{url}</code> or <code>{encoded_url}</code> with a registered URL scheme (e.g. <code>potplayer://{url}</code>).</div>
+            <div id="lf-set-player-hint" class="lf-settings-desc">Plays inline with Favorites, Bookmark, Quality, Playback Info, live time-shift, and double-tap seek.</div>
           </div>
           <div class="lf-settings-field">
             <label class="lf-settings-label" for="lf-set-default-tab">Default Tab</label>

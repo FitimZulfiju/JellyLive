@@ -67,7 +67,7 @@
           customVodLibraries: boot.customVodLibraries || "",
           showEpgTab: boot.showEpgTab !== false,
           epgHours: 12,
-          playerMode: "native",
+          playerMode: "custom",
         });
         applyUiSettings(uiPrefs, { applyDefaultTab: true });
       }
@@ -130,7 +130,7 @@
             showEpgTab: state.showEpgTab !== false,
             epgHours: state.epgHours || 12,
             theme: state.theme || "inherit",
-            playerMode: state.playerMode || "native",
+            playerMode: state.playerMode || "custom",
             customExternalPlayerUrl: state.customExternalPlayerUrl || "",
           });
           const mergedPrefs = {
@@ -268,7 +268,7 @@
         showVodTab: state.showVodTab,
         showEpgTab: state.showEpgTab,
         activeSourceId: sourceId,
-        playerMode: state.playerMode || "native",
+        playerMode: state.playerMode || "custom",
         customExternalPlayerUrl: state.customExternalPlayerUrl || null,
       },
     });

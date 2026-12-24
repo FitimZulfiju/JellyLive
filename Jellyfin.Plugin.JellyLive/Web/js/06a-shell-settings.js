@@ -37,9 +37,7 @@
     }
     settingsModalEl.querySelector("#lf-set-player-mode").addEventListener("change", (ev) => {
       const nextMode = normalizePlayerMode(ev.target.value);
-      const nextTpl = settingsModalEl.querySelector("#lf-set-external-url")?.value || state.customExternalPlayerUrl || "";
       state.playerMode = nextMode;
-      state.customExternalPlayerUrl = nextTpl;
       syncVideoPlayerMode();
       syncSettingsModalControls();
       const current = loadStoredUiSettings({
@@ -51,9 +49,8 @@
         epgHours: state.epgHours || 12,
         theme: state.theme || "inherit",
         playerMode: nextMode,
-        customExternalPlayerUrl: nextTpl,
       });
-      const updated = { ...current, playerMode: nextMode, customExternalPlayerUrl: nextTpl };
+      const updated = { ...current, playerMode: nextMode };
       saveStoredUiSettings(updated);
       syncUserState("JellyLive/user-state", "PUT", {
         recents: getRecents(),
@@ -65,7 +62,6 @@
           showEpgTab: updated.showEpgTab,
           activeSourceId: state.activeSourceId || null,
           playerMode: nextMode,
-          customExternalPlayerUrl: nextTpl || null,
         },
       });
     });
@@ -80,7 +76,6 @@
         epgHours: Number(settingsModalEl.querySelector("#lf-set-epg-hours").value) || 12,
         theme: settingsModalEl.dataset.selectedTheme || state.theme || "inherit",
         playerMode: normalizePlayerMode(settingsModalEl.querySelector("#lf-set-player-mode").value),
-        customExternalPlayerUrl: (settingsModalEl.querySelector("#lf-set-external-url")?.value || "").trim(),
       };
       saveStoredUiSettings(prefs);
       applyUiSettings(prefs, { applyDefaultTab: false });
@@ -94,7 +89,6 @@
           showEpgTab: prefs.showEpgTab,
           activeSourceId: state.activeSourceId || null,
           playerMode: prefs.playerMode,
-          customExternalPlayerUrl: prefs.customExternalPlayerUrl || null,
         },
       });
       closeSettingsModal();

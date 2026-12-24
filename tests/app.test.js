@@ -347,19 +347,18 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /AbortController/);
   });
 
-  it("defaults playerMode to native and wires Jellyfin native player handoff with custom toggle", () => {
-    assert.match(APP_JS, /playerMode:\s*"native"/);
+  it("defaults playerMode to custom (JellyLive OSD) and keeps native player toggle", () => {
+    assert.match(APP_JS, /playerMode:\s*"custom"/);
     assert.match(APP_JS, /id="lf-set-player-mode"/);
-    assert.match(APP_JS, /<option value="native">HTML5 Browser \/ Jellyfin Player \(Default\)<\/option>/);
-    assert.match(APP_JS, /<option value="custom">JellyLive OSD \(Jellyfin-style\)<\/option>/);
-    assert.match(APP_JS, /<option value="vlc">External: VLC \(vlc:\/\/\)<\/option>/);
-    assert.match(APP_JS, /<option value="mpv">External: mpv \(mpv:\/\/\)<\/option>/);
-    assert.match(APP_JS, /<option value="iina">External: IINA \(iina:\/\/\)<\/option>/);
-    assert.match(APP_JS, /<option value="m3u">External: Download \.m3u \/ Copy URL<\/option>/);
-    assert.match(APP_JS, /<option value="custom-url">External: Custom URL Template<\/option>/);
-    assert.match(APP_JS, /id="lf-set-external-url"/);
+    assert.match(APP_JS, /<option value="custom">JellyLive OSD \(Default\)<\/option>/);
+    assert.match(APP_JS, /<option value="native">HTML5 Browser \/ Jellyfin Player<\/option>/);
+    assert.doesNotMatch(APP_JS, /<option value="vlc">/);
+    assert.doesNotMatch(APP_JS, /<option value="mpv">/);
+    assert.doesNotMatch(APP_JS, /<option value="iina">/);
+    assert.doesNotMatch(APP_JS, /<option value="m3u">/);
+    assert.doesNotMatch(APP_JS, /<option value="custom-url">/);
+    assert.doesNotMatch(APP_JS, /id="lf-set-external-url"/);
     assert.match(APP_JS, /id="lf-set-player-hint"/);
-    assert.match(APP_JS, /function launchExternalPlayer\(/);
     assert.match(APP_JS, /function getJellyfinPlaybackManager\(\)/);
     assert.match(APP_JS, /async function tryPlayNativeJellyfin\(/);
     assert.match(APP_JS, /function syncVideoPlayerMode\(\)/);
