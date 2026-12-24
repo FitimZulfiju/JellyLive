@@ -719,9 +719,9 @@
             liveMaxLatencyDurationCount: 10,
             startFragPrefetch: true,
             manifestLoadingTimeOut: 12000,
-            manifestLoadingMaxRetry: 3,
+            manifestLoadingMaxRetry: 1,
             levelLoadingTimeOut: 12000,
-            levelLoadingMaxRetry: 3,
+            levelLoadingMaxRetry: 1,
             fragLoadingTimeOut: 15000,
             fragLoadingMaxRetry: 4,
             fragLoadingRetryDelay: 1000,
@@ -739,7 +739,8 @@
             if (isStale() || !data?.fatal) return;
             const httpCode = data?.response?.code || 0;
             const hlsDetail = httpCode ? `HTTP ${httpCode}` : (data.details || "HLS error");
-            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && httpCode !== 403 && httpCode !== 404 && httpCode < 500 && networkRetries < 3) {
+            const noRetry = httpCode === 401 || httpCode === 403 || httpCode === 404 || httpCode === 409 || httpCode === 415 || httpCode === 429 || httpCode === 451 || httpCode === 460 || httpCode === 461 || httpCode >= 500;
+            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !noRetry && networkRetries < 3) {
               networkRetries++;
               window.setTimeout(() => {
                 if (!isStale()) hls.startLoad();
@@ -751,7 +752,8 @@
               hls.recoverMediaError();
               return;
             }
-            if (!triedFallback) {
+            const isHardBlock = httpCode === 401 || httpCode === 403 || httpCode === 409 || httpCode === 429 || httpCode === 451 || httpCode === 460 || httpCode === 461 || httpCode === 511;
+            if (!triedFallback && !isHardBlock) {
               triedFallback = true;
               setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
               void playWithMpegts(hlsDetail);

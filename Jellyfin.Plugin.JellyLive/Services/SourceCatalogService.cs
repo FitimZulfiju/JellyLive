@@ -767,7 +767,8 @@ public sealed class SourceCatalogService
         string sourceId,
         string kind,
         string cmd,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? fallbackStreamId = null)
     {
         var source = GetSourceById(sourceId);
         if (source is null || source.Type != IptvSourceType.Stalker || _stalkerClient is null)
@@ -775,7 +776,7 @@ public sealed class SourceCatalogService
             return null;
         }
 
-        return await _stalkerClient.CreateLinkAsync(source, kind, cmd, cancellationToken).ConfigureAwait(false);
+        return await _stalkerClient.CreateLinkAsync(source, kind, cmd, cancellationToken, fallbackStreamId).ConfigureAwait(false);
     }
 
     public SourceSyncStatusDto GetSyncStatus(string sourceId)

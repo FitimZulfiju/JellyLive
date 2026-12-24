@@ -35,10 +35,16 @@ public sealed partial class StreamProxyService
         string ErrorKind,
         string FriendlyMessage);
 
+    public static string EffectiveUserAgent(string? userAgent)
+        => string.IsNullOrWhiteSpace(userAgent) ? ProxyUserAgent : userAgent.Trim();
+
     public async Task<StreamDiagnosticResult> DiagnoseStreamAsync(
         string targetUrl,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? userAgent = null,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
+        var ua = EffectiveUserAgent(userAgent);
         var host = RedactedHost(targetUrl);
         if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -73,7 +79,8 @@ public sealed partial class StreamProxyService
                 }
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, stepUri);
-                req.Headers.TryAddWithoutValidation("User-Agent", ProxyUserAgent);
+                req.Headers.TryAddWithoutValidation("User-Agent", ua);
+                ApplyExtraHeaders(req, extraHeaders);
                 req.Headers.Range = new RangeHeaderValue(0, 1024);
                 response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
                 var code = (int)response.StatusCode;
@@ -213,8 +220,10 @@ public sealed partial class StreamProxyService
 
     public async Task<(string? Codec, double? Duration, bool NeedsTranscode, bool FfmpegAvailable)> ProbeAudioCodecAsync(
         string targetUrl,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? userAgent = null)
     {
+        var ua = EffectiveUserAgent(userAgent);
         var ffmpegPath = FindToolPath("ffmpeg");
         var ffprobePath = FindToolPath("ffprobe");
         if (string.IsNullOrEmpty(ffprobePath) || string.IsNullOrEmpty(ffmpegPath))
@@ -252,7 +261,7 @@ public sealed partial class StreamProxyService
             psi.ArgumentList.Add("-rw_timeout");
             psi.ArgumentList.Add("6000000");
             psi.ArgumentList.Add("-user_agent");
-            psi.ArgumentList.Add("VLC/3.0.20 LibVLC/3.0.20");
+            psi.ArgumentList.Add(ua);
             psi.ArgumentList.Add("-i");
             psi.ArgumentList.Add(targetUrl);
 
@@ -291,12 +300,14 @@ public sealed partial class StreamProxyService
         HttpContext httpContext,
         string targetUrl,
         double startSeconds = 0,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? userAgent = null)
     {
+        var ua = EffectiveUserAgent(userAgent);
         var ffmpegPath = FindToolPath("ffmpeg");
         if (string.IsNullOrEmpty(ffmpegPath))
         {
-            await ProxyAsync(httpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+            await ProxyAsync(httpContext, targetUrl, cancellationToken, ua).ConfigureAwait(false);
             return;
         }
 
@@ -320,7 +331,7 @@ public sealed partial class StreamProxyService
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("error");
         psi.ArgumentList.Add("-user_agent");
-        psi.ArgumentList.Add("VLC/3.0.20 LibVLC/3.0.20");
+        psi.ArgumentList.Add(ua);
         psi.ArgumentList.Add("-reconnect");
         psi.ArgumentList.Add("1");
         psi.ArgumentList.Add("-reconnect_streamed");
@@ -384,22 +395,32 @@ public sealed partial class StreamProxyService
 
     private sealed record ProbeCacheEntry(string? Codec, double? Duration, DateTimeOffset ExpiresAt);
 
-    public string RegisterSegmentToken(string absoluteUrl)
+    public string RegisterSegmentToken(string absoluteUrl, string? userAgent = null, IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
         PruneExpiredTokens();
         var hash = HMACSHA256.HashData(_hmacKey, Encoding.UTF8.GetBytes(absoluteUrl));
         var token = Convert.ToHexString(hash)[..24].ToLowerInvariant();
-        _tokens[token] = new TokenEntry(absoluteUrl, DateTimeOffset.UtcNow.Add(TokenTtl));
+        _tokens[token] = new TokenEntry(absoluteUrl, string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim(), extraHeaders, DateTimeOffset.UtcNow.Add(TokenTtl));
         return token;
     }
 
     public bool TryResolveToken(string token, out string url)
+        => TryResolveToken(token, out url, out _, out _);
+
+    public bool TryResolveToken(string token, out string url, out string? userAgent)
+        => TryResolveToken(token, out url, out userAgent, out _);
+
+    public bool TryResolveToken(string token, out string url, out string? userAgent, out IReadOnlyDictionary<string, string>? extraHeaders)
     {
         url = string.Empty;
+        userAgent = null;
+        extraHeaders = null;
         if (string.IsNullOrWhiteSpace(token)) return false;
         if (_tokens.TryGetValue(token, out var entry) && entry.ExpiresAt > DateTimeOffset.UtcNow)
         {
             url = entry.Url;
+            userAgent = entry.UserAgent;
+            extraHeaders = entry.ExtraHeaders;
             return true;
         }
 
@@ -410,8 +431,11 @@ public sealed partial class StreamProxyService
     public async Task ProxyAsync(
         HttpContext httpContext,
         string targetUrl,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? userAgent = null,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
+        var ua = EffectiveUserAgent(userAgent);
         var currentUrl = targetUrl;
         HttpResponseMessage? response = null;
 
@@ -429,7 +453,8 @@ public sealed partial class StreamProxyService
 
                 var method = HttpMethods.IsHead(httpContext.Request.Method) ? HttpMethod.Head : HttpMethod.Get;
                 using var req = new HttpRequestMessage(method, uri);
-                req.Headers.TryAddWithoutValidation("User-Agent", "VLC/3.0.20 LibVLC/3.0.20");
+                req.Headers.TryAddWithoutValidation("User-Agent", ua);
+                ApplyExtraHeaders(req, extraHeaders);
                 if (httpContext.Request.Headers.TryGetValue("Range", out var rangeVal)
                     && RangeHeaderValue.TryParse(rangeVal.ToString(), out var parsedRange))
                 {
@@ -466,12 +491,34 @@ public sealed partial class StreamProxyService
             var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? string.Empty;
             if (!response.IsSuccessStatusCode)
             {
+                var finalReqUri = response.RequestMessage?.RequestUri;
+                var loggedHost = finalReqUri is not null ? RedactedHost(finalReqUri.AbsoluteUri) : RedactedHost(currentUrl);
                 _logger?.LogWarning(
                     "JellyLive stream proxy non-2xx from {Host}: HTTP {Status} (Content-Type: {ContentType}, UA: {UserAgent})",
-                    RedactedHost(currentUrl),
+                    loggedHost,
                     (int)response.StatusCode,
                     string.IsNullOrEmpty(contentType) ? "none" : contentType,
-                    ProxyUserAgent);
+                    ua);
+            }
+            else
+            {
+                var reqExt = httpContext.Request.Query["ext"].ToString();
+                var isLiveReq = httpContext.Request.Path.Value?.Contains("/live/", StringComparison.OrdinalIgnoreCase) == true;
+                var isTsReq = string.Equals(reqExt, "ts", StringComparison.OrdinalIgnoreCase);
+                _logger?.LogDebug(
+                    "JellyLive stream proxy {Status} from {Host} (Content-Type: {ContentType}, reqExt: {ReqExt})",
+                    (int)response.StatusCode,
+                    RedactedHost(response.RequestMessage?.RequestUri?.AbsoluteUri ?? currentUrl),
+                    string.IsNullOrEmpty(contentType) ? "none" : contentType,
+                    string.IsNullOrEmpty(reqExt) ? "none" : reqExt);
+                if (isLiveReq && !isTsReq && contentType.Contains("mp2t", StringComparison.Ordinal))
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+                    httpContext.Response.Headers["X-JellyLive-Format"] = "mpegts";
+                    httpContext.Response.Headers.CacheControl = "no-store";
+                    httpContext.Response.Headers["Access-Control-Allow-Origin"] = "*";
+                    return;
+                }
             }
             var pathLower = Uri.TryCreate(currentUrl, UriKind.Absolute, out var finalUri)
                 ? finalUri.AbsolutePath.ToLowerInvariant()
@@ -488,7 +535,7 @@ public sealed partial class StreamProxyService
                 {
                     var rawText = Encoding.UTF8.GetString(rawBytes);
                     var output = rawText.TrimStart().StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase)
-                        ? RewriteHlsPlaylist(rawText, currentUrl, url => $"/JellyLive/stream/seg/{RegisterSegmentToken(url)}")
+                        ? RewriteHlsPlaylist(rawText, currentUrl, url => $"/JellyLive/stream/seg/{RegisterSegmentToken(url, ua, extraHeaders)}")
                         : rawText;
 
                     var outBytes = Encoding.UTF8.GetBytes(output);
@@ -535,7 +582,7 @@ public sealed partial class StreamProxyService
             _logger?.LogWarning(
                 "JellyLive stream proxy failed for {Host} (UA: {UserAgent}): {ErrorType} - {Message}",
                 RedactedHost(currentUrl),
-                ProxyUserAgent,
+                ua,
                 ex.GetType().Name,
                 ex.Message);
             if (!httpContext.Response.HasStarted)
@@ -607,7 +654,19 @@ public sealed partial class StreamProxyService
         }
     }
 
-    private sealed record TokenEntry(string Url, DateTimeOffset ExpiresAt);
+    private static void ApplyExtraHeaders(HttpRequestMessage req, IReadOnlyDictionary<string, string>? extraHeaders)
+    {
+        if (extraHeaders is null) return;
+        foreach (var (k, v) in extraHeaders)
+        {
+            if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v))
+            {
+                req.Headers.TryAddWithoutValidation(k, v);
+            }
+        }
+    }
+
+    private sealed record TokenEntry(string Url, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders, DateTimeOffset ExpiresAt);
 
     [GeneratedRegex(@"URI=""([^""]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex UriAttrRegex();

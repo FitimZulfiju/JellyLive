@@ -5,8 +5,10 @@ public sealed class StalkerClient
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<StalkerClient>? _logger;
     private readonly ConcurrentDictionary<string, CachedToken> _tokens = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, CachedLink> _links = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _resolvedEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(25);
+    private static readonly TimeSpan LinkCacheTtl = TimeSpan.FromSeconds(15);
 
     [ActivatorUtilitiesConstructor]
     public StalkerClient(IHttpClientFactory httpClientFactory, ILogger<StalkerClient> logger)
@@ -29,7 +31,7 @@ public sealed class StalkerClient
 
         try
         {
-            var token = await GetTokenAsync(source, forceRefresh: true, cancellationToken).ConfigureAwait(false);
+            var token = await GetTokenAsync(source, forceRefresh: true, cancellationToken, initializeProfile: false).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(token))
             {
                 var safeEp = SafeEndpoint(_resolvedEndpoints.TryGetValue(source.Id, out var known) ? known : source.Url);
@@ -173,10 +175,10 @@ public sealed class StalkerClient
         IptvSourceConfig source,
         string type,
         string cmd,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? fallbackStreamId = null)
     {
         if (string.IsNullOrWhiteSpace(cmd)) return null;
-        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
         var stalkerType = type.ToLowerInvariant() switch
         {
             "vod" or "movie" => "vod",
@@ -184,10 +186,60 @@ public sealed class StalkerClient
             _ => "itv"
         };
 
-        var query = $"type={stalkerType}&action=create_link&cmd={Uri.EscapeDataString(cmd)}&JsHttpRequest=1-xml";
+        // Reuse the resolved play_token briefly so hls.js -> mpegts.js -> /diagnose
+        // do not hammer create_link 3 times in <300ms and trigger HTTP 429.
+        var cacheKey = $"{source.Id}|{stalkerType}|{cmd}";
+        var now = DateTimeOffset.UtcNow;
+        if (_links.TryGetValue(cacheKey, out var cachedLink) && cachedLink.ExpiresAt > now)
+        {
+            return cachedLink.Url;
+        }
+
+        // Some Stalker/XUI portals return a pre-resolved /play/live.php?... URL in get_all_channels cmd.
+        // Passing that stale URL back to create_link can cause HTTP 460/520; using the canonical
+        // ffrt http://localhost/ch/{id} form produces a fresh working play_token (matching IPTVnator).
+        var effectiveCmd = cmd;
+        if (stalkerType == "itv"
+            && !string.IsNullOrWhiteSpace(fallbackStreamId)
+            && cmd.Contains("/play/live.php", StringComparison.OrdinalIgnoreCase))
+        {
+            effectiveCmd = $"ffrt http://localhost/ch/{fallbackStreamId.Trim()}";
+        }
+
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var mac = NormalizeMac(source.MacAddress);
+        var query = $"type={stalkerType}&action=create_link&cmd={Uri.EscapeDataString(effectiveCmd)}&mac={Uri.EscapeDataString(mac)}&JsHttpRequest=1-xml";
         var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
         var rawLink = json["js"]?["cmd"]?.ToString()?.Trim();
-        return CleanStalkerStreamUrl(rawLink);
+        var cleaned = CleanStalkerStreamUrl(rawLink);
+        if (!string.IsNullOrEmpty(cleaned)
+            && stalkerType == "itv"
+            && cleaned.Contains("/play/live.php", StringComparison.OrdinalIgnoreCase)
+            && (cleaned.Contains("stream=&", StringComparison.OrdinalIgnoreCase)
+                || cleaned.EndsWith("stream=", StringComparison.OrdinalIgnoreCase)))
+        {
+            var sid = !string.IsNullOrWhiteSpace(fallbackStreamId) ? fallbackStreamId.Trim() : null;
+            if (!string.IsNullOrEmpty(sid))
+            {
+                cleaned = System.Text.RegularExpressions.Regex.Replace(
+                    cleaned,
+                    @"([?&])stream=(?=&|$)",
+                    $"$1stream={Uri.EscapeDataString(sid)}",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            }
+        }
+        if (!string.IsNullOrEmpty(cleaned))
+        {
+            if (_links.Count > 200)
+            {
+                foreach (var (k, v) in _links)
+                {
+                    if (v.ExpiresAt <= now) _links.TryRemove(k, out _);
+                }
+            }
+            _links[cacheKey] = new CachedLink(cleaned, now.Add(LinkCacheTtl));
+        }
+        return cleaned;
     }
 
     public async Task<SourceVodPageDto> GetVodPageAsync(
@@ -377,7 +429,7 @@ public sealed class StalkerClient
         return s;
     }
 
-    private async Task<string> GetTokenAsync(IptvSourceConfig source, bool forceRefresh, CancellationToken cancellationToken)
+    private async Task<string> GetTokenAsync(IptvSourceConfig source, bool forceRefresh, CancellationToken cancellationToken, bool initializeProfile = true)
     {
         if (!forceRefresh && _tokens.TryGetValue(source.Id, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
         {
@@ -421,6 +473,22 @@ public sealed class StalkerClient
                 {
                     _resolvedEndpoints[source.Id] = endpoint;
                     _tokens[source.Id] = new CachedToken(token, DateTimeOffset.UtcNow.Add(TokenTtl));
+                    if (initializeProfile)
+                    {
+                        // Many Stalker/Ministra portals require get_profile after handshake to bind the session
+                        // before create_link play_tokens will be accepted by /play/live.php.
+                        try
+                        {
+                            var profileUrl = $"{endpoint}{sep}{BuildProfileQuery(source)}";
+                            using var profileReq = new HttpRequestMessage(HttpMethod.Get, profileUrl);
+                            ApplyStalkerHeaders(profileReq, source, endpoint, token);
+                            using var _ = await client.SendAsync(profileReq, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // Non-fatal: some portals omit or reject get_profile
+                        }
+                    }
                     return token;
                 }
             }
@@ -514,11 +582,46 @@ public sealed class StalkerClient
         return string.Join("&", parts);
     }
 
+    public const string DefaultUserAgent = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3";
+
+    public static string EffectiveUserAgent(IptvSourceConfig source)
+        => string.IsNullOrWhiteSpace(source.UserAgent) ? DefaultUserAgent : source.UserAgent.Trim();
+
+    public static Dictionary<string, string> BuildStreamHeaders(IptvSourceConfig source)
+    {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["X-User-Agent"] = "Model: MAG250; Link: WiFi",
+            ["Accept"] = "*/*"
+        };
+        if (Uri.TryCreate(source.Url, UriKind.Absolute, out var uri))
+        {
+            headers["Referer"] = $"{uri.Scheme}://{uri.Authority}/c/";
+        }
+
+        var mac = NormalizeMac(source.MacAddress);
+        var lang = string.IsNullOrWhiteSpace(source.Language) ? "en" : source.Language.Trim();
+        var tz = string.IsNullOrWhiteSpace(source.Timezone) ? "UTC" : source.Timezone.Trim();
+        var cookies = new List<string>
+        {
+            $"mac={Uri.EscapeDataString(mac)}",
+            $"stb_lang={Uri.EscapeDataString(lang)}",
+            $"timezone={Uri.EscapeDataString(tz)}"
+        };
+        if (!string.IsNullOrWhiteSpace(source.SerialNumber))
+            cookies.Add($"sn={Uri.EscapeDataString(source.SerialNumber.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId))
+            cookies.Add($"device_id={Uri.EscapeDataString(source.DeviceId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source.DeviceId2))
+            cookies.Add($"device_id2={Uri.EscapeDataString(source.DeviceId2.Trim())}");
+        headers["Cookie"] = string.Join("; ", cookies);
+        return headers;
+    }
+
     private static void ApplyStalkerHeaders(HttpRequestMessage req, IptvSourceConfig source, string endpoint, string? token)
     {
-        const string defaultUa = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3";
         var mac = NormalizeMac(source.MacAddress);
-        var ua = string.IsNullOrWhiteSpace(source.UserAgent) ? defaultUa : source.UserAgent.Trim();
+        var ua = EffectiveUserAgent(source);
         var lang = string.IsNullOrWhiteSpace(source.Language) ? "en" : source.Language.Trim();
         var tz = string.IsNullOrWhiteSpace(source.Timezone) ? "UTC" : source.Timezone.Trim();
 
@@ -551,4 +654,5 @@ public sealed class StalkerClient
     }
 
     private sealed record CachedToken(string Token, DateTimeOffset ExpiresAt);
+    private sealed record CachedLink(string Url, DateTimeOffset ExpiresAt);
 }

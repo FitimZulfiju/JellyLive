@@ -22,13 +22,13 @@ public sealed class StreamController : ControllerBase
         [FromQuery] string? ext,
         CancellationToken cancellationToken)
     {
-        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        var (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
             return NotFound();
         }
 
-        var (codec, duration, needsTranscode, ffmpegAvailable) = await _proxy.ProbeAudioCodecAsync(targetUrl, cancellationToken).ConfigureAwait(false);
+        var (codec, duration, needsTranscode, ffmpegAvailable) = await _proxy.ProbeAudioCodecAsync(targetUrl, cancellationToken, userAgent).ConfigureAwait(false);
         return Ok(new { codec, duration, needsTranscode, ffmpegAvailable });
     }
 
@@ -41,7 +41,42 @@ public sealed class StreamController : ControllerBase
         [FromQuery] string? ext,
         CancellationToken cancellationToken)
     {
-        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        string? targetUrl;
+        string? userAgent;
+        IReadOnlyDictionary<string, string>? extraHeaders;
+        try
+        {
+            (targetUrl, userAgent, extraHeaders) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            var code = ex.StatusCode.HasValue ? (int?)ex.StatusCode.Value : null;
+            var errorKind = code switch
+            {
+                401 or 403 or 460 or 461 or 511 => "auth",
+                429 => "rate_limit",
+                404 => "not_found",
+                >= 500 => "server_error",
+                _ => "network"
+            };
+            var msg = code switch
+            {
+                429 => "Too many requests to the provider (HTTP 429). Wait a minute and retry.",
+                460 or 461 => $"The provider rejected this stream session (HTTP {code}). Close other apps or check account/IP status.",
+                511 => "The provider blocked this network/VPN IP (HTTP 511). Try turning VPN off or switching servers.",
+                _ => $"The provider returned an error while resolving this channel{(code.HasValue ? $" (HTTP {code})" : "")}."
+            };
+            return Ok(new
+            {
+                host = "(portal)",
+                reachable = true,
+                httpStatus = code,
+                contentType = string.Empty,
+                detectedFormat = "unknown",
+                errorKind,
+                friendlyMessage = msg
+            });
+        }
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
             return NotFound(new
@@ -52,7 +87,7 @@ public sealed class StreamController : ControllerBase
             });
         }
 
-        var result = await _proxy.DiagnoseStreamAsync(targetUrl, cancellationToken).ConfigureAwait(false);
+        var result = await _proxy.DiagnoseStreamAsync(targetUrl, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
         return Ok(result);
     }
 
@@ -68,7 +103,18 @@ public sealed class StreamController : ControllerBase
         [FromQuery] double? start,
         CancellationToken cancellationToken)
     {
-        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        string? targetUrl;
+        string? userAgent;
+        IReadOnlyDictionary<string, string>? extraHeaders;
+        try
+        {
+            (targetUrl, userAgent, extraHeaders) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            Response.StatusCode = ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : StatusCodes.Status502BadGateway;
+            return;
+        }
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
             Response.StatusCode = 404;
@@ -80,18 +126,18 @@ public sealed class StreamController : ControllerBase
             && normKind is "vod" or "movie" or "series" or "episode"
             && !HttpMethods.IsHead(HttpContext.Request.Method))
         {
-            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, start ?? 0, cancellationToken).ConfigureAwait(false);
+            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, start ?? 0, cancellationToken, userAgent).ConfigureAwait(false);
             return;
         }
 
-        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken).ConfigureAwait(false);
+        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
     }
 
     private string? CurrentUserId()
         => User?.FindFirst("Jellyfin-UserId")?.Value
             ?? User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-    private async Task<string?> ResolveTargetUrlAsync(
+    private async Task<(string? TargetUrl, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders)> ResolveTargetAsync(
         string sourceId,
         string kind,
         string itemId,
@@ -106,13 +152,13 @@ public sealed class StreamController : ControllerBase
         }
         catch (KeyNotFoundException)
         {
-            return null;
+            return (null, null, null);
         }
 
         // Server-side enforcement: block direct URL playback of excluded categories or items
         if (!await _catalog.IsItemAllowedForUserAsync(sourceId, kind, itemId, userId, cancellationToken).ConfigureAwait(false))
         {
-            return null;
+            return (null, null, null);
         }
 
         string? targetUrl = null;
@@ -136,7 +182,7 @@ public sealed class StreamController : ControllerBase
                 var cmd = channels.FirstOrDefault(c => string.Equals(c.Id, itemId, StringComparison.OrdinalIgnoreCase))?.StreamUrl;
                 if (!string.IsNullOrWhiteSpace(cmd))
                 {
-                    targetUrl = await _catalog.ResolveStalkerStreamAsync(source.Id, "live", cmd, cancellationToken).ConfigureAwait(false);
+                    targetUrl = await _catalog.ResolveStalkerStreamAsync(source.Id, "live", cmd, cancellationToken, itemId).ConfigureAwait(false);
                 }
             }
         }
@@ -160,7 +206,13 @@ public sealed class StreamController : ControllerBase
             targetUrl = XtreamClient.BuildEpisodeStreamUrl(source, itemId, safeExt);
         }
 
-        return targetUrl;
+        // Stalker portal API calls (handshake/create_link) use the MAG/STB User-Agent and Cookie,
+        // while the resolved media stream URL (/play/live.php -> edge server) expects a plain player UA
+        // (e.g. VLC/3.0.20) with no portal Cookie/X-User-Agent headers — matching IPTVnator/VLC.
+        var effectiveUa = source.Type == IptvSourceType.Stalker
+            ? null
+            : source.UserAgent;
+        return (targetUrl, effectiveUa, null);
     }
 
     [HttpGet("seg/{token}")]
@@ -168,12 +220,12 @@ public sealed class StreamController : ControllerBase
     [AllowAnonymous]
     public async Task ProxySegment(string token, CancellationToken cancellationToken)
     {
-        if (!_proxy.TryResolveToken(token, out var url))
+        if (!_proxy.TryResolveToken(token, out var url, out var userAgent, out var extraHeaders))
         {
             Response.StatusCode = 404;
             return;
         }
 
-        await _proxy.ProxyAsync(HttpContext, url, cancellationToken).ConfigureAwait(false);
+        await _proxy.ProxyAsync(HttpContext, url, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
     }
 }
