@@ -658,7 +658,7 @@ public sealed class SourceCatalogService
         string? userId = null)
     {
         var (source, _) = ResolveAccess(sourceId, userId);
-        if (source.Type != IptvSourceType.Xtream)
+        if (source.Type != IptvSourceType.Xtream && source.Type != IptvSourceType.Stalker)
         {
             return null;
         }
@@ -666,6 +666,11 @@ public sealed class SourceCatalogService
         if (!await IsItemAllowedForUserAsync(sourceId, "series", seriesId, userId, cancellationToken).ConfigureAwait(false))
         {
             return null;
+        }
+
+        if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
+        {
+            return await _stalkerClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false);
         }
 
         return await _xtreamClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false);
@@ -761,6 +766,20 @@ public sealed class SourceCatalogService
             IptvSourceType.Stalker when _stalkerClient is not null => _stalkerClient.TestAccountAsync(config, cancellationToken),
             _ => Task.FromResult(new SourceTestResultDto(false, $"Source type '{config.Type}' is not supported."))
         };
+    }
+
+    public async Task<string?> ResolveStalkerEpisodeAsync(
+        string sourceId,
+        string episodeId,
+        CancellationToken cancellationToken = default)
+    {
+        var source = GetSourceById(sourceId);
+        if (source is null || source.Type != IptvSourceType.Stalker || _stalkerClient is null)
+        {
+            return null;
+        }
+
+        return await _stalkerClient.ResolveSeriesEpisodeAsync(source, episodeId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string?> ResolveStalkerStreamAsync(

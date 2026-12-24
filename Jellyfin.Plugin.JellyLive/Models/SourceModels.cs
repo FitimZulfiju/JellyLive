@@ -190,7 +190,8 @@ public sealed record SourceVodItemDto(
     string? Year,
     double? Rating,
     string? ContainerExtension,
-    string? StreamUrl);
+    string? StreamUrl,
+    string? Duration = null);
 
 public sealed record SourceVodPageDto(
     IReadOnlyList<SourceVodItemDto> Items,

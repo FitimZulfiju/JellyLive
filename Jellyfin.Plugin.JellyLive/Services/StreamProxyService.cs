@@ -6,6 +6,7 @@ public sealed partial class StreamProxyService
     private readonly ILogger<StreamProxyService>? _logger;
     private readonly ConcurrentDictionary<string, TokenEntry> _tokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ProbeCacheEntry> _audioProbeCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, double> _streamDurations = new(StringComparer.OrdinalIgnoreCase);
     private readonly byte[] _hmacKey = RandomNumberGenerator.GetBytes(32);
 
     private const int MaxRedirects = 5;
@@ -146,21 +147,27 @@ public sealed partial class StreamProxyService
                 ? "hls"
                 : contentType.Contains("mp2t", StringComparison.Ordinal)
                     ? "mpegts"
-                    : contentType.Contains("mp4", StringComparison.Ordinal)
-                        ? "mp4"
-                        : pathLower.EndsWith(".m3u8", StringComparison.Ordinal)
-                            ? "hls"
-                            : pathLower.EndsWith(".ts", StringComparison.Ordinal)
-                                ? "mpegts"
-                                : pathLower.EndsWith(".mp4", StringComparison.Ordinal)
-                                    ? "mp4"
-                                    : "unknown";
+                    : contentType.Contains("matroska", StringComparison.Ordinal)
+                        ? "mkv"
+                        : contentType.Contains("mp4", StringComparison.Ordinal)
+                            ? "mp4"
+                            : pathLower.EndsWith(".m3u8", StringComparison.Ordinal)
+                                ? "hls"
+                                : pathLower.EndsWith(".ts", StringComparison.Ordinal)
+                                    ? "mpegts"
+                                    : pathLower.EndsWith(".mkv", StringComparison.Ordinal)
+                                        ? "mkv"
+                                        : pathLower.EndsWith(".mp4", StringComparison.Ordinal)
+                                            ? "mp4"
+                                            : "unknown";
 
             var friendly = format == "mpegts"
                 ? "The stream is online (MPEG-TS), but your browser couldn't decode it. Check codec support or try standard Jellyfin Live TV."
-                : format == "hls"
-                    ? "The stream is online (HLS), but playback stalled or the video/audio codec isn't supported in this browser."
-                    : "The provider responded, but the stream format or codec could not be played in this browser.";
+                : format == "mkv"
+                    ? "The stream is online (MKV), which this browser cannot play directly."
+                    : format == "hls"
+                        ? "The stream is online (HLS), but playback stalled or the video/audio codec isn't supported in this browser."
+                        : "The provider responded, but the stream format or codec could not be played in this browser.";
 
             return new StreamDiagnosticResult(host, true, status, contentType, format, "ok", friendly);
         }
@@ -296,12 +303,16 @@ public sealed partial class StreamProxyService
         }
     }
 
+    public double? GetCachedStreamDuration(string? key)
+        => !string.IsNullOrEmpty(key) && _streamDurations.TryGetValue(key, out var d) && d > 0 ? d : null;
+
     public async Task ProxyAudioTranscodeAsync(
         HttpContext httpContext,
         string targetUrl,
         double startSeconds = 0,
         CancellationToken cancellationToken = default,
-        string? userAgent = null)
+        string? userAgent = null,
+        string? durationCacheKey = null)
     {
         var ua = EffectiveUserAgent(userAgent);
         var ffmpegPath = FindToolPath("ffmpeg");
@@ -329,7 +340,7 @@ public sealed partial class StreamProxyService
         };
         psi.ArgumentList.Add("-hide_banner");
         psi.ArgumentList.Add("-loglevel");
-        psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("info");
         psi.ArgumentList.Add("-user_agent");
         psi.ArgumentList.Add(ua);
         psi.ArgumentList.Add("-reconnect");
@@ -368,6 +379,28 @@ public sealed partial class StreamProxyService
         {
             httpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
             return;
+        }
+
+        if (!string.IsNullOrEmpty(durationCacheKey))
+        {
+            var errReader = proc.StandardError;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    string? line;
+                    while ((line = await errReader.ReadLineAsync().ConfigureAwait(false)) is not null)
+                    {
+                        var secs = ParseFfmpegDurationSeconds(line);
+                        if (secs.HasValue)
+                        {
+                            _streamDurations[durationCacheKey] = secs.Value;
+                            break;
+                        }
+                    }
+                }
+                catch { /* ignore stderr reader exit */ }
+            });
         }
 
         try
@@ -433,7 +466,8 @@ public sealed partial class StreamProxyService
         string targetUrl,
         CancellationToken cancellationToken = default,
         string? userAgent = null,
-        IReadOnlyDictionary<string, string>? extraHeaders = null)
+        IReadOnlyDictionary<string, string>? extraHeaders = null,
+        string? durationCacheKey = null)
     {
         var ua = EffectiveUserAgent(userAgent);
         var currentUrl = targetUrl;
@@ -517,6 +551,23 @@ public sealed partial class StreamProxyService
                     httpContext.Response.Headers["X-JellyLive-Format"] = "mpegts";
                     httpContext.Response.Headers.CacheControl = "no-store";
                     httpContext.Response.Headers["Access-Control-Allow-Origin"] = "*";
+                    return;
+                }
+                var isVodOrEp = httpContext.Request.Path.Value?.Contains("/vod/", StringComparison.OrdinalIgnoreCase) == true
+                    || httpContext.Request.Path.Value?.Contains("/episode/", StringComparison.OrdinalIgnoreCase) == true;
+                var isUnsupportedContainer = contentType.Contains("matroska", StringComparison.Ordinal)
+                    || contentType.Contains("x-msvideo", StringComparison.Ordinal);
+                if (isVodOrEp
+                    && isUnsupportedContainer
+                    && !HttpMethods.IsHead(httpContext.Request.Method)
+                    && !string.Equals(httpContext.Request.Query["audio"].ToString(), "aac", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrEmpty(FindToolPath("ffmpeg")))
+                {
+                    var remuxTarget = response.RequestMessage?.RequestUri?.AbsoluteUri ?? currentUrl;
+                    response.Dispose();
+                    response = null;
+                    double.TryParse(httpContext.Request.Query["start"].ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var startSec);
+                    await ProxyAudioTranscodeAsync(httpContext, remuxTarget, startSec, cancellationToken, ua, durationCacheKey).ConfigureAwait(false);
                     return;
                 }
             }
@@ -667,6 +718,21 @@ public sealed partial class StreamProxyService
     }
 
     private sealed record TokenEntry(string Url, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders, DateTimeOffset ExpiresAt);
+
+    public static double? ParseFfmpegDurationSeconds(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var m = FfmpegDurationRegex().Match(text);
+        if (!m.Success) return null;
+        if (!int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var h)) return null;
+        if (!int.TryParse(m.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var min)) return null;
+        if (!double.TryParse(m.Groups[3].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var sec)) return null;
+        var total = (h * 3600.0) + (min * 60.0) + sec;
+        return total > 0 && double.IsFinite(total) ? total : null;
+    }
+
+    [GeneratedRegex(@"Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)", RegexOptions.IgnoreCase)]
+    private static partial Regex FfmpegDurationRegex();
 
     [GeneratedRegex(@"URI=""([^""]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex UriAttrRegex();

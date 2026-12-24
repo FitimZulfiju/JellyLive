@@ -6,6 +6,7 @@ public sealed class StalkerClient
     private readonly ILogger<StalkerClient>? _logger;
     private readonly ConcurrentDictionary<string, CachedToken> _tokens = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CachedLink> _links = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CachedEpisodeCmd> _seriesEpisodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _resolvedEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(25);
     private static readonly TimeSpan LinkCacheTtl = TimeSpan.FromSeconds(15);
@@ -176,7 +177,8 @@ public sealed class StalkerClient
         string type,
         string cmd,
         CancellationToken cancellationToken = default,
-        string? fallbackStreamId = null)
+        string? fallbackStreamId = null,
+        int? seriesEpisode = null)
     {
         if (string.IsNullOrWhiteSpace(cmd)) return null;
         var stalkerType = type.ToLowerInvariant() switch
@@ -188,7 +190,7 @@ public sealed class StalkerClient
 
         // Reuse the resolved play_token briefly so hls.js -> mpegts.js -> /diagnose
         // do not hammer create_link 3 times in <300ms and trigger HTTP 429.
-        var cacheKey = $"{source.Id}|{stalkerType}|{cmd}";
+        var cacheKey = $"{source.Id}|{stalkerType}|{cmd}|{seriesEpisode?.ToString(CultureInfo.InvariantCulture) ?? ""}";
         var now = DateTimeOffset.UtcNow;
         if (_links.TryGetValue(cacheKey, out var cachedLink) && cachedLink.ExpiresAt > now)
         {
@@ -208,7 +210,10 @@ public sealed class StalkerClient
 
         var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
         var mac = NormalizeMac(source.MacAddress);
-        var query = $"type={stalkerType}&action=create_link&cmd={Uri.EscapeDataString(effectiveCmd)}&mac={Uri.EscapeDataString(mac)}&JsHttpRequest=1-xml";
+        var seriesPart = seriesEpisode.HasValue && seriesEpisode.Value > 0
+            ? $"&series={seriesEpisode.Value.ToString(CultureInfo.InvariantCulture)}"
+            : string.Empty;
+        var query = $"type={stalkerType}&action=create_link&cmd={Uri.EscapeDataString(effectiveCmd)}&mac={Uri.EscapeDataString(mac)}{seriesPart}&JsHttpRequest=1-xml";
         var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
         var rawLink = json["js"]?["cmd"]?.ToString()?.Trim();
         var cleaned = CleanStalkerStreamUrl(rawLink);
@@ -240,6 +245,143 @@ public sealed class StalkerClient
             _links[cacheKey] = new CachedLink(cleaned, now.Add(LinkCacheTtl));
         }
         return cleaned;
+    }
+
+    public async Task<SourceSeriesInfoDto?> GetSeriesInfoAsync(
+        IptvSourceConfig source,
+        string seriesId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(seriesId)) return null;
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var mid = Uri.EscapeDataString(seriesId.Trim());
+        var query = $"type=series&action=get_ordered_list&movie_id={mid}&season_id=0&episode_id=0&p=1&JsHttpRequest=1-xml";
+        var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
+        var data = json["js"]?["data"] as JArray;
+        if (data is null || data.Count == 0) return null;
+
+        var seasons = new List<SourceSeasonDto>(data.Count);
+        var idx = 0;
+        foreach (var seasonObj in data)
+        {
+            idx++;
+            var seasonId = seasonObj["id"]?.ToString()?.Trim() ?? idx.ToString(CultureInfo.InvariantCulture);
+            var seasonName = seasonObj["name"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(seasonName)) seasonName = $"Season {idx}";
+            var seasonNum = ParseTrailingInt(seasonName) ?? ParseTrailingInt(seasonId) ?? idx;
+            var seasonCmd = seasonObj["cmd"]?.ToString()?.Trim() ?? string.Empty;
+            var seasonTime = seasonObj["time"]?.ToString()?.Trim();
+
+            var episodes = new List<SourceEpisodeDto>();
+            if (seasonObj["series"] is JArray epArr && epArr.Count > 0 && !string.IsNullOrEmpty(seasonCmd))
+            {
+                foreach (var epToken in epArr)
+                {
+                    if (!int.TryParse(epToken?.ToString()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var epNum) || epNum <= 0)
+                    {
+                        continue;
+                    }
+
+                    var epId = $"{seasonId}:{epNum}";
+                    _seriesEpisodes[$"{source.Id}|{epId}"] = new CachedEpisodeCmd(seasonCmd, epNum);
+                    episodes.Add(new SourceEpisodeDto(
+                        Id: epId,
+                        SeasonNumber: seasonNum,
+                        EpisodeNumber: epNum,
+                        Title: $"Episode {epNum}",
+                        Overview: null,
+                        Duration: string.IsNullOrWhiteSpace(seasonTime) ? null : seasonTime,
+                        ContainerExtension: null,
+                        StreamUrl: epId));
+                }
+            }
+            else
+            {
+                // Fallback for portals that nest episodes under season_id
+                try
+                {
+                    var epQuery = $"type=series&action=get_ordered_list&movie_id={mid}&season_id={Uri.EscapeDataString(seasonId)}&episode_id=0&p=1&JsHttpRequest=1-xml";
+                    var epJson = await CallPortalAsync(source, token, epQuery, cancellationToken).ConfigureAwait(false);
+                    if (epJson["js"]?["data"] is JArray nestedArr)
+                    {
+                        var epIdx = 0;
+                        foreach (var epObj in nestedArr)
+                        {
+                            epIdx++;
+                            var rawEpId = epObj["id"]?.ToString()?.Trim() ?? $"{seasonId}:{epIdx}";
+                            var epCmd = epObj["cmd"]?.ToString()?.Trim() ?? seasonCmd;
+                            if (string.IsNullOrEmpty(epCmd)) continue;
+                            var epTitle = epObj["name"]?.ToString()?.Trim();
+                            if (string.IsNullOrWhiteSpace(epTitle)) epTitle = $"Episode {epIdx}";
+                            var epNum = int.TryParse(epObj["series_number"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sn) && sn > 0
+                                ? sn
+                                : epIdx;
+                            var epId = rawEpId;
+                            _seriesEpisodes[$"{source.Id}|{epId}"] = new CachedEpisodeCmd(epCmd, null);
+                            episodes.Add(new SourceEpisodeDto(
+                                Id: epId,
+                                SeasonNumber: seasonNum,
+                                EpisodeNumber: epNum,
+                                Title: epTitle,
+                                Overview: epObj["description"]?.ToString()?.Trim(),
+                                Duration: epObj["time"]?.ToString()?.Trim(),
+                                ContainerExtension: null,
+                                StreamUrl: epId));
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable season
+                }
+            }
+
+            if (episodes.Count > 0)
+            {
+                seasons.Add(new SourceSeasonDto(seasonNum, seasonName, episodes));
+            }
+        }
+
+        if (seasons.Count == 0) return null;
+        var first = data[0];
+        var plot = first["description"]?.ToString()?.Trim();
+        var poster = first["screenshot_uri"]?.ToString()?.Trim() ?? first["pic"]?.ToString()?.Trim();
+        var year = first["year"]?.ToString()?.Trim();
+        double? rating = double.TryParse(first["rating_imdb"]?.ToString()?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var r) && r > 0 ? r : null;
+        var title = first["o_name"]?.ToString()?.Trim();
+        if (string.IsNullOrWhiteSpace(title)) title = first["name"]?.ToString()?.Trim() ?? "Series";
+
+        return new SourceSeriesInfoDto(
+            SourceId: source.Id,
+            Id: seriesId,
+            Name: title,
+            Plot: string.IsNullOrWhiteSpace(plot) ? null : plot,
+            PosterUrl: string.IsNullOrWhiteSpace(poster) ? null : poster,
+            BackdropUrl: null,
+            Year: string.IsNullOrWhiteSpace(year) ? null : year,
+            Rating: rating,
+            Seasons: seasons);
+    }
+
+    public async Task<string?> ResolveSeriesEpisodeAsync(
+        IptvSourceConfig source,
+        string episodeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(episodeId)) return null;
+        if (_seriesEpisodes.TryGetValue($"{source.Id}|{episodeId.Trim()}", out var entry))
+        {
+            return await CreateLinkAsync(source, "vod", entry.Cmd, cancellationToken, null, entry.EpisodeNumber).ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private static int? ParseTrailingInt(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(raw, @"(\d+)\s*$");
+        return m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
     }
 
     public async Task<SourceVodPageDto> GetVodPageAsync(
@@ -351,7 +493,8 @@ public sealed class StalkerClient
                 Year: item["year"]?.ToString()?.Trim(),
                 Rating: rating,
                 ContainerExtension: "mp4",
-                StreamUrl: item["cmd"]?.ToString()?.Trim()));
+                StreamUrl: item["cmd"]?.ToString()?.Trim(),
+                Duration: item["time"]?.ToString()?.Trim()));
         }
     }
 
@@ -655,4 +798,5 @@ public sealed class StalkerClient
 
     private sealed record CachedToken(string Token, DateTimeOffset ExpiresAt);
     private sealed record CachedLink(string Url, DateTimeOffset ExpiresAt);
+    private sealed record CachedEpisodeCmd(string Cmd, int? EpisodeNumber);
 }

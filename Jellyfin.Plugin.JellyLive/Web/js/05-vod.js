@@ -289,6 +289,7 @@
           __sourceId: targetSourceId,
           __posterUrl: it.posterUrl ?? it.PosterUrl ?? "",
           __ext: it.containerExtension ?? it.ContainerExtension ?? "mp4",
+          __duration: it.duration ?? it.Duration ?? "",
         });
 
         const applyFilterAndRender = (totalOverride) => {
@@ -452,15 +453,100 @@
     }
   }
 
+  function parseDurationSeconds(raw) {
+    if (raw == null || raw === "") return 0;
+    const s = String(raw).trim();
+    if (!s) return 0;
+    if (s.includes(":")) {
+      const parts = s.split(":").map((p) => Number(p));
+      if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return 0;
+    }
+    const n = Number(s);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    // Stalker/Xtream "time" values are typically minutes (e.g. "95" or "42")
+    return n < 600 ? Math.round(n * 60) : Math.round(n);
+  }
+
+  function pollStreamDuration(sourceId, kind, itemId, videoEl, expectedSrc) {
+    if (!sourceId || !itemId || Number(videoEl.dataset.lfKnownDuration) > 0) return;
+    const delays = [1200, 3000, 6000];
+    delays.forEach((ms) => {
+      window.setTimeout(() => {
+        if (videoEl.src !== expectedSrc && !videoEl.src.startsWith(expectedSrc)) return;
+        if (Number(videoEl.dataset.lfKnownDuration) > 0) return;
+        void apiJson(
+          `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/duration`,
+          { silent: true }
+        ).then((res) => {
+          const d = Number(res?.duration ?? res?.Duration);
+          if (Number.isFinite(d) && d > 0 && (videoEl.src === expectedSrc || videoEl.src.startsWith(expectedSrc))) {
+            videoEl.dataset.lfKnownDuration = String(d);
+            delete videoEl.dataset.lfUnknownDuration;
+          }
+        }).catch(() => {});
+      }, ms);
+    });
+  }
+
   function setVodStatus(text) {
     const el = rootEl?.querySelector("#lf-vod-status");
     if (!el) return;
+    el.classList.remove("is-diag");
     if (!text) {
       el.hidden = true;
+      el.replaceChildren();
       return;
     }
     el.hidden = false;
     el.textContent = text;
+  }
+
+  async function diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, expectedSrc, onRetry) {
+    if (!sourceId || !itemId || videoEl.src !== expectedSrc) return;
+    const fallbackMsg = "The browser could not play this stream.";
+    setVodStatus(`${fallbackMsg} Checking why…`);
+    try {
+      const q = ext ? `?ext=${encodeURIComponent(ext)}` : "";
+      const d = await apiJson(
+        `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/diagnose${q}`,
+        { silent: true }
+      );
+      if (videoEl.src !== expectedSrc) return;
+      const diagKind = d?.errorKind ?? d?.ErrorKind ?? "";
+      const diagMime = String(d?.contentType ?? d?.ContentType ?? "").toLowerCase();
+      const diagFmt = String(d?.detectedFormat ?? d?.DetectedFormat ?? "").toLowerCase();
+      const isAlreadyRemuxed = expectedSrc.includes("audio=aac");
+      if (!isAlreadyRemuxed && diagKind === "ok" && (diagFmt === "mkv" || diagMime.includes("matroska") || diagMime.includes("x-msvideo"))) {
+        const sep = expectedSrc.includes("?") ? "&" : "?";
+        const remuxUrl = `${expectedSrc}${sep}audio=aac`;
+        videoEl.dataset.lfAacBaseUrl = remuxUrl;
+        videoEl.dataset.lfSeekOffset = "0";
+        if (!Number(videoEl.dataset.lfKnownDuration)) videoEl.dataset.lfUnknownDuration = "1";
+        videoEl.src = remuxUrl;
+        videoEl.addEventListener("error", () => {
+          void diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, remuxUrl, onRetry);
+        }, { once: true });
+        videoEl.play().catch(() => {});
+        setVodStatus("");
+        setActivity("audio-fix", "Remuxing MKV → MP4", "Browser cannot play MKV directly — remuxing to MP4/AAC.");
+        window.setTimeout(() => clearActivity("audio-fix", "Remuxing MKV → MP4", "ok", 2500), 1500);
+        return;
+      }
+      showPlayerDiagnosticCard({ Name: label }, d, fallbackMsg, "Direct VOD", {
+        targetSel: "#lf-vod-status",
+        onRetry,
+      });
+      return;
+    } catch { /* fall back to card with generic details */ }
+    if (videoEl.src === expectedSrc) {
+      showPlayerDiagnosticCard({ Name: label }, null, fallbackMsg, "Direct VOD", {
+        targetSel: "#lf-vod-status",
+        onRetry,
+      });
+    }
   }
 
   function updateActiveVodHighlight(vodId) {
@@ -976,35 +1062,24 @@
         );
         const clearAacMeta = () => {
           delete videoEl.dataset.lfKnownDuration;
+          delete videoEl.dataset.lfUnknownDuration;
           delete videoEl.dataset.lfSeekOffset;
           delete videoEl.dataset.lfAacBaseUrl;
         };
         clearAacMeta();
+        const movieDurSec = item.RunTimeTicks > 0
+          ? Math.round(item.RunTimeTicks / 10000000)
+          : parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time);
+        if (movieDurSec > 0) videoEl.dataset.lfKnownDuration = String(movieDurSec);
         videoEl.src = url;
+        if (!(movieDurSec > 0)) pollStreamDuration(item.__sourceId, "vod", item.Id, videoEl, url);
+        videoEl.addEventListener("error", () => {
+          void diagnoseVodError(item.__sourceId, "vod", item.Id, item.__ext || "mp4", item.Name, videoEl, url, () => void selectVodItem(item));
+        }, { once: true });
         videoEl.play().catch(() => {});
         const vodStopBtn = rootEl?.querySelector("#lf-vod-btn-stop");
         if (vodStopBtn) vodStopBtn.hidden = false;
         setVodStatus("");
-        void apiJson(
-          `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}/probe?ext=${encodeURIComponent(item.__ext || "mp4")}`,
-          { silent: true }
-        ).then((probe) => {
-          if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== url) return;
-          const codecLabel = String(probe.codec || "audio").toUpperCase();
-          const aacBase = api.getUrl(
-            `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
-            { ApiKey: token, ext: item.__ext || "mp4", audio: "aac" }
-          );
-          const resumeAt = Number.isFinite(videoEl.currentTime) && videoEl.currentTime > 1 ? Math.floor(videoEl.currentTime) : 0;
-          const knownDur = Number(probe.duration) > 0 ? Number(probe.duration) : (Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0);
-          if (knownDur > 0) videoEl.dataset.lfKnownDuration = String(knownDur);
-          videoEl.dataset.lfSeekOffset = String(resumeAt);
-          videoEl.dataset.lfAacBaseUrl = aacBase;
-          videoEl.src = resumeAt > 0 ? `${aacBase}&start=${resumeAt}` : aacBase;
-          videoEl.play().catch(() => {});
-          setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
-          window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
-        }).catch(() => {});
         return;
       }
 
@@ -1059,34 +1134,22 @@
               { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
             );
             delete videoEl.dataset.lfKnownDuration;
+            delete videoEl.dataset.lfUnknownDuration;
             delete videoEl.dataset.lfSeekOffset;
             delete videoEl.dataset.lfAacBaseUrl;
+            const epDurSec = parseDurationSeconds(ep.duration ?? ep.Duration)
+              || parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time);
+            if (epDurSec > 0) videoEl.dataset.lfKnownDuration = String(epDurSec);
+            const epExt = ep.containerExtension ?? ep.ContainerExtension ?? "mp4";
             videoEl.src = epUrl;
+            if (!(epDurSec > 0)) pollStreamDuration(item.__sourceId, "episode", ep.id ?? ep.Id, videoEl, epUrl);
+            videoEl.addEventListener("error", () => {
+              void diagnoseVodError(item.__sourceId, "episode", ep.id ?? ep.Id, epExt, `${item.Name} ${code}`, videoEl, epUrl, () => void playDirectAt(idx));
+            }, { once: true });
             videoEl.play().catch(() => {});
             const vodStopBtn = rootEl?.querySelector("#lf-vod-btn-stop");
             if (vodStopBtn) vodStopBtn.hidden = false;
             setVodStatus("");
-            const epExt = ep.containerExtension ?? ep.ContainerExtension ?? "mp4";
-            void apiJson(
-              `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}/probe?ext=${encodeURIComponent(epExt)}`,
-              { silent: true }
-            ).then((probe) => {
-              if (!probe?.needsTranscode || !probe?.ffmpegAvailable || videoEl.src !== epUrl) return;
-              const codecLabel = String(probe.codec || "audio").toUpperCase();
-              const aacBase = api.getUrl(
-                `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
-                { ApiKey: token, ext: epExt, audio: "aac" }
-              );
-              const resumeAt = Number.isFinite(videoEl.currentTime) && videoEl.currentTime > 1 ? Math.floor(videoEl.currentTime) : 0;
-              const knownDur = Number(probe.duration) > 0 ? Number(probe.duration) : (Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0);
-              if (knownDur > 0) videoEl.dataset.lfKnownDuration = String(knownDur);
-              videoEl.dataset.lfSeekOffset = String(resumeAt);
-              videoEl.dataset.lfAacBaseUrl = aacBase;
-              videoEl.src = resumeAt > 0 ? `${aacBase}&start=${resumeAt}` : aacBase;
-              videoEl.play().catch(() => {});
-              setActivity("audio-fix", `Audio → AAC (${codecLabel})`, `Detected ${codecLabel} audio - switched to browser-compatible AAC.`);
-              window.setTimeout(() => clearActivity("audio-fix", `Audio → AAC (${codecLabel})`, "ok", 2500), 1500);
-            }).catch(() => {});
           };
           eps.forEach((ep, idx) => {
             const btn = document.createElement("button");

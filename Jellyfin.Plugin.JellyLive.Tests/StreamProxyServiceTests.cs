@@ -108,6 +108,15 @@ public sealed class StreamProxyServiceTests
         Assert.Equal("invalid_url", bad.ErrorKind);
     }
 
+    [Fact]
+    public void ParseFfmpegDurationSeconds_ExtractsValidDuration()
+    {
+        var secs = StreamProxyService.ParseFfmpegDurationSeconds("  Duration: 01:35:12.50, start: 0.000000, bitrate: 2100 kb/s");
+        Assert.NotNull(secs);
+        Assert.Equal(5712.5, secs!.Value, 2);
+        Assert.Null(StreamProxyService.ParseFfmpegDurationSeconds("Duration: N/A, bitrate: N/A"));
+    }
+
     private sealed class StubHttpClientFactory(HttpMessageHandler? handler = null) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name)

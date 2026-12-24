@@ -22,7 +22,16 @@ public sealed class StreamController : ControllerBase
         [FromQuery] string? ext,
         CancellationToken cancellationToken)
     {
-        var (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        string? targetUrl;
+        string? userAgent;
+        try
+        {
+            (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            return Ok(new { codec = (string?)null, duration = (double?)null, needsTranscode = false, ffmpegAvailable = false });
+        }
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
             return NotFound();
@@ -53,7 +62,7 @@ public sealed class StreamController : ControllerBase
             var code = ex.StatusCode.HasValue ? (int?)ex.StatusCode.Value : null;
             var errorKind = code switch
             {
-                401 or 403 or 460 or 461 or 511 => "auth",
+                401 or 403 or 456 or 460 or 461 or 511 => "auth",
                 429 => "rate_limit",
                 404 => "not_found",
                 >= 500 => "server_error",
@@ -62,7 +71,7 @@ public sealed class StreamController : ControllerBase
             var msg = code switch
             {
                 429 => "Too many requests to the provider (HTTP 429). Wait a minute and retry.",
-                460 or 461 => $"The provider rejected this stream session (HTTP {code}). Close other apps or check account/IP status.",
+                456 or 460 or 461 => $"The provider rejected this stream session (HTTP {code}). Close other apps or check account/IP status.",
                 511 => "The provider blocked this network/VPN IP (HTTP 511). Try turning VPN off or switching servers.",
                 _ => $"The provider returned an error while resolving this channel{(code.HasValue ? $" (HTTP {code})" : "")}."
             };
@@ -89,6 +98,15 @@ public sealed class StreamController : ControllerBase
 
         var result = await _proxy.DiagnoseStreamAsync(targetUrl, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
         return Ok(result);
+    }
+
+    [HttpGet("{sourceId}/{kind}/{itemId}/duration")]
+    [Authorize]
+    public IActionResult GetStreamDuration(string sourceId, string kind, string itemId)
+    {
+        var normKind = kind.Trim().ToLowerInvariant();
+        var duration = _proxy.GetCachedStreamDuration($"{sourceId}|{normKind}|{itemId}");
+        return Ok(new { duration });
     }
 
     [HttpGet("{sourceId}/{kind}/{itemId}")]
@@ -122,15 +140,16 @@ public sealed class StreamController : ControllerBase
         }
 
         var normKind = kind.Trim().ToLowerInvariant();
+        var durKey = $"{sourceId}|{normKind}|{itemId}";
         if (string.Equals(audio, "aac", StringComparison.OrdinalIgnoreCase)
             && normKind is "vod" or "movie" or "series" or "episode"
             && !HttpMethods.IsHead(HttpContext.Request.Method))
         {
-            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, start ?? 0, cancellationToken, userAgent).ConfigureAwait(false);
+            await _proxy.ProxyAudioTranscodeAsync(HttpContext, targetUrl, start ?? 0, cancellationToken, userAgent, durKey).ConfigureAwait(false);
             return;
         }
 
-        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
+        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders, durKey).ConfigureAwait(false);
     }
 
     private string? CurrentUserId()
@@ -204,6 +223,10 @@ public sealed class StreamController : ControllerBase
         {
             var safeExt = string.IsNullOrWhiteSpace(ext) ? "mp4" : ext.Trim().TrimStart('.');
             targetUrl = XtreamClient.BuildEpisodeStreamUrl(source, itemId, safeExt);
+        }
+        else if (normKind is "series" or "episode" && source.Type == IptvSourceType.Stalker)
+        {
+            targetUrl = await _catalog.ResolveStalkerEpisodeAsync(source.Id, itemId, cancellationToken).ConfigureAwait(false);
         }
 
         // Stalker portal API calls (handshake/create_link) use the MAG/STB User-Agent and Cookie,

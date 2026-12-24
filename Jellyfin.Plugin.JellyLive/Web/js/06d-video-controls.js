@@ -894,6 +894,12 @@
       };
 
       let isDraggingSeek = false;
+      let lastSeenVodDur = 0;
+      let vodDurGrowthCount = 0;
+      video.addEventListener("loadstart", () => {
+        lastSeenVodDur = 0;
+        vodDurGrowthCount = 0;
+      });
       const syncTime = () => {
         syncFavPlayerBtn();
         syncBookmarkBtn();
@@ -927,13 +933,22 @@
           return;
         }
         if (!seekEl) return;
-        const dur = getEffectiveDuration();
+        const rawDur = getEffectiveDuration();
+        if (!(Number(video.dataset.lfKnownDuration) > 0) && rawDur > 0) {
+          if (lastSeenVodDur > 0 && rawDur > lastSeenVodDur + 0.2 && rawDur < 600) {
+            vodDurGrowthCount++;
+            if (vodDurGrowthCount >= 2) video.dataset.lfUnknownDuration = "1";
+          }
+          lastSeenVodDur = rawDur;
+        }
+        const unknownDur = video.dataset.lfUnknownDuration === "1" && !(Number(video.dataset.lfKnownDuration) > 0);
+        const dur = unknownDur ? 0 : rawDur;
         const cur = getEffectiveTime();
         const rem = Math.max(0, dur - cur);
         if (!isDraggingSeek) {
           seekEl.value = dur > 0 ? String(Math.min(100, (cur / dur) * 100)) : "0";
           if (timeCurEl) timeCurEl.textContent = formatVideoTime(cur);
-          if (timeRemEl) timeRemEl.textContent = dur > 0 ? `-${formatVideoTime(rem)}` : "-0:00";
+          if (timeRemEl) timeRemEl.textContent = dur > 0 ? `-${formatVideoTime(rem)}` : "";
         }
         let hasRating = false;
         let hasEnds = false;

@@ -203,6 +203,7 @@
     const vodVideo = rootEl?.querySelector("#lf-vod-video");
     if (vodVideo) {
       delete vodVideo.dataset.lfKnownDuration;
+      delete vodVideo.dataset.lfUnknownDuration;
       delete vodVideo.dataset.lfSeekOffset;
       delete vodVideo.dataset.lfAacBaseUrl;
     }
@@ -399,8 +400,8 @@
     el.textContent = text;
   }
 
-  function showPlayerDiagnosticCard(channel, diag, fallbackMsg, playerLabel = "Direct") {
-    const el = rootEl?.querySelector("#lf-player-status");
+  function showPlayerDiagnosticCard(channel, diag, fallbackMsg, playerLabel = "Direct", opts = {}) {
+    const el = rootEl?.querySelector(opts.targetSel || "#lf-player-status");
     if (!el) return;
     el.classList.add("is-diag");
     el.hidden = false;
@@ -475,7 +476,8 @@
     retryBtn.innerHTML = `${ICONS.refresh}<div><div class="lf-diag-retry-title">Retry</div><div class="lf-diag-retry-sub">Try tuning this channel again</div></div>`;
     retryBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      void playChannel(channel);
+      if (typeof opts.onRetry === "function") opts.onRetry();
+      else void playChannel(channel);
     });
     actions.append(retryBtn);
 
@@ -739,7 +741,7 @@
             if (isStale() || !data?.fatal) return;
             const httpCode = data?.response?.code || 0;
             const hlsDetail = httpCode ? `HTTP ${httpCode}` : (data.details || "HLS error");
-            const noRetry = httpCode === 401 || httpCode === 403 || httpCode === 404 || httpCode === 409 || httpCode === 415 || httpCode === 429 || httpCode === 451 || httpCode === 460 || httpCode === 461 || httpCode >= 500;
+            const noRetry = httpCode === 401 || httpCode === 403 || httpCode === 404 || httpCode === 409 || httpCode === 415 || httpCode === 429 || httpCode === 451 || httpCode === 456 || httpCode === 460 || httpCode === 461 || httpCode >= 500;
             if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !noRetry && networkRetries < 3) {
               networkRetries++;
               window.setTimeout(() => {
@@ -752,7 +754,7 @@
               hls.recoverMediaError();
               return;
             }
-            const isHardBlock = httpCode === 401 || httpCode === 403 || httpCode === 409 || httpCode === 429 || httpCode === 451 || httpCode === 460 || httpCode === 461 || httpCode === 511;
+            const isHardBlock = httpCode === 401 || httpCode === 403 || httpCode === 409 || httpCode === 429 || httpCode === 451 || httpCode === 456 || httpCode === 460 || httpCode === 461 || httpCode === 511;
             if (!triedFallback && !isHardBlock) {
               triedFallback = true;
               setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
