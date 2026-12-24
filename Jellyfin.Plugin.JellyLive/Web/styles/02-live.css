@@ -46,7 +46,7 @@
   scrollbar-gutter: stable;
   padding: 0.5rem;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
+  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) transparent;
 }
 
 .lf-cat-mobile-select {

@@ -30,38 +30,49 @@
   overflow: hidden;
 }
 
+#jellylive-root,
 #jellylive-root *,
-.lf-modal-backdrop * {
+.lf-modal-backdrop,
+.lf-modal-backdrop *,
+.lf-sort-menu,
+.lf-sort-menu * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) var(--lf-surface);
+  scrollbar-color: color-mix(in srgb, var(--lf-muted) 42%, transparent) transparent;
 }
 
 #jellylive-root *::-webkit-scrollbar,
-.lf-modal-backdrop *::-webkit-scrollbar {
+.lf-modal-backdrop *::-webkit-scrollbar,
+.lf-sort-menu::-webkit-scrollbar {
   width: 0.5rem;
   height: 0.5rem;
 }
 
 #jellylive-root *::-webkit-scrollbar-track,
-.lf-modal-backdrop *::-webkit-scrollbar-track {
-  background: var(--lf-surface);
+.lf-modal-backdrop *::-webkit-scrollbar-track,
+.lf-sort-menu::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 #jellylive-root *::-webkit-scrollbar-thumb,
-.lf-modal-backdrop *::-webkit-scrollbar-thumb {
+.lf-modal-backdrop *::-webkit-scrollbar-thumb,
+.lf-sort-menu::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--lf-muted) 42%, transparent);
   border-radius: 62.4375rem;
-  border: 0.125rem solid var(--lf-surface);
+  border: 0.125rem solid transparent;
+  background-clip: content-box;
 }
 
 #jellylive-root *::-webkit-scrollbar-thumb:hover,
-.lf-modal-backdrop *::-webkit-scrollbar-thumb:hover {
+.lf-modal-backdrop *::-webkit-scrollbar-thumb:hover,
+.lf-sort-menu::-webkit-scrollbar-thumb:hover {
   background: var(--lf-accent-border);
+  background-clip: content-box;
 }
 
 #jellylive-root *::-webkit-scrollbar-corner,
-.lf-modal-backdrop *::-webkit-scrollbar-corner {
-  background: var(--lf-surface);
+.lf-modal-backdrop *::-webkit-scrollbar-corner,
+.lf-sort-menu::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 #jellylive-root[hidden] {
