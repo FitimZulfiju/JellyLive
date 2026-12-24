@@ -315,14 +315,14 @@
               <span id="lf-set-clear-recents-status" class="lf-settings-status">Removes your saved recently watched channels.</span>
             </div>
           </div>
-          <div class="lf-settings-footer">
-            <span id="lf-set-version" class="lf-settings-version"></span>
-            <span style="display:inline-flex;gap:0.5rem;">
-              <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
-              <button type="submit" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
-            </span>
-          </div>
         </form>
+        <div class="lf-settings-footer">
+          <span id="lf-set-version" class="lf-settings-version"></span>
+          <span style="display:inline-flex;gap:0.5rem;">
+            <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
+            <button type="submit" form="lf-settings-form" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
+          </span>
+        </div>
       </div>
     `;
   }
