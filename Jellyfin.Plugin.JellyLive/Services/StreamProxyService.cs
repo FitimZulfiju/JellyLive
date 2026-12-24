@@ -3,12 +3,14 @@ namespace Jellyfin.Plugin.JellyLive.Services;
 public sealed partial class StreamProxyService
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<StreamProxyService>? _logger;
     private readonly ConcurrentDictionary<string, TokenEntry> _tokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ProbeCacheEntry> _audioProbeCache = new(StringComparer.Ordinal);
     private readonly byte[] _hmacKey = RandomNumberGenerator.GetBytes(32);
 
     private const int MaxRedirects = 5;
     private const int MaxPlaylistBytes = 8 * 1024 * 1024;
+    private const string ProxyUserAgent = "VLC/3.0.20 LibVLC/3.0.20";
     private static readonly TimeSpan TokenTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromMinutes(30);
     private static readonly HashSet<string> IncompatibleAudioCodecs = new(StringComparer.OrdinalIgnoreCase)
@@ -18,10 +20,169 @@ public sealed partial class StreamProxyService
         "mp2", "wmav1", "wmav2", "wmapro", "wmalossless", "amr_nb", "amr_wb"
     };
 
-    public StreamProxyService(IHttpClientFactory httpClientFactory)
+    public StreamProxyService(IHttpClientFactory httpClientFactory, ILogger<StreamProxyService>? logger = null)
     {
         _httpClientFactory = httpClientFactory;
+        _logger = logger;
     }
+
+    public sealed record StreamDiagnosticResult(
+        string Host,
+        bool Reachable,
+        int? HttpStatus,
+        string? ContentType,
+        string DetectedFormat,
+        string ErrorKind,
+        string FriendlyMessage);
+
+    public async Task<StreamDiagnosticResult> DiagnoseStreamAsync(
+        string targetUrl,
+        CancellationToken cancellationToken = default)
+    {
+        var host = RedactedHost(targetUrl);
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return new StreamDiagnosticResult(
+                host,
+                false,
+                null,
+                null,
+                "unknown",
+                "invalid_url",
+                "This channel has an invalid or unsupported stream address.");
+        }
+
+        var currentUrl = targetUrl;
+        HttpResponseMessage? response = null;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(6));
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(6);
+
+            for (var redirects = 0; redirects <= MaxRedirects; redirects++)
+            {
+                if (!Uri.TryCreate(currentUrl, UriKind.Absolute, out var stepUri)
+                    || (stepUri.Scheme != Uri.UriSchemeHttp && stepUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    return new StreamDiagnosticResult(
+                        RedactedHost(currentUrl), false, null, null, "unknown", "invalid_url",
+                        "This channel redirected to an unsupported stream address.");
+                }
+
+                using var req = new HttpRequestMessage(HttpMethod.Get, stepUri);
+                req.Headers.TryAddWithoutValidation("User-Agent", ProxyUserAgent);
+                req.Headers.Range = new RangeHeaderValue(0, 1024);
+                response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                var code = (int)response.StatusCode;
+                if (code is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is not null)
+                {
+                    var nextUri = response.Headers.Location.IsAbsoluteUri
+                        ? response.Headers.Location
+                        : new Uri(stepUri, response.Headers.Location);
+                    response.Dispose();
+                    response = null;
+                    currentUrl = nextUri.AbsoluteUri;
+                    host = RedactedHost(currentUrl);
+                    continue;
+                }
+                break;
+            }
+
+            if (response is null)
+            {
+                return new StreamDiagnosticResult(
+                    host, false, null, null, "unknown", "redirect_loop",
+                    "The stream server kept redirecting without delivering video.");
+            }
+
+            var status = (int)response.StatusCode;
+            var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? string.Empty;
+            var pathLower = Uri.TryCreate(currentUrl, UriKind.Absolute, out var finalUri)
+                ? finalUri.AbsolutePath.ToLowerInvariant()
+                : string.Empty;
+
+            if (status is 401 or 403)
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "unknown", "auth",
+                    "The provider refused access (credentials expired, IP/VPN blocked, or max connections reached).");
+            }
+            if (status == 404)
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "unknown", "not_found",
+                    "This channel is offline or no longer available from the provider.");
+            }
+            if (status == 429)
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "unknown", "rate_limit",
+                    "Too many requests or active connections to the provider. Close other streams and retry.");
+            }
+            if (status >= 500)
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "unknown", "server_error",
+                    "The provider's server returned an error. This channel is likely down on their side.");
+            }
+            if (contentType.Contains("text/html", StringComparison.Ordinal))
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "html", "html_block",
+                    "The provider returned a web page instead of a video stream (possibly geo-blocked or login expired).");
+            }
+
+            var format = contentType.Contains("mpegurl", StringComparison.Ordinal)
+                ? "hls"
+                : contentType.Contains("mp2t", StringComparison.Ordinal)
+                    ? "mpegts"
+                    : contentType.Contains("mp4", StringComparison.Ordinal)
+                        ? "mp4"
+                        : pathLower.EndsWith(".m3u8", StringComparison.Ordinal)
+                            ? "hls"
+                            : pathLower.EndsWith(".ts", StringComparison.Ordinal)
+                                ? "mpegts"
+                                : pathLower.EndsWith(".mp4", StringComparison.Ordinal)
+                                    ? "mp4"
+                                    : "unknown";
+
+            var friendly = format == "mpegts"
+                ? "The stream is online (MPEG-TS), but your browser couldn't decode it. Check codec support or try standard Jellyfin Live TV."
+                : format == "hls"
+                    ? "The stream is online (HLS), but playback stalled or the video/audio codec isn't supported in this browser."
+                    : "The provider responded, but the stream format or codec could not be played in this browser.";
+
+            return new StreamDiagnosticResult(host, true, status, contentType, format, "ok", friendly);
+        }
+        catch (OperationCanceledException)
+        {
+            return new StreamDiagnosticResult(
+                host, false, null, null, "unknown", "timeout",
+                "The provider took too long to respond (timed out after 6s). It may be offline or blocked without a VPN.");
+        }
+        catch (HttpRequestException ex)
+        {
+            return new StreamDiagnosticResult(
+                host, false, null, null, "unknown", "network",
+                $"Could not reach the stream server ({ex.Message}). Check your server's internet/VPN connection.");
+        }
+        catch (Exception ex)
+        {
+            return new StreamDiagnosticResult(
+                host, false, null, null, "unknown", "error",
+                $"Stream check failed ({ex.GetType().Name}).");
+        }
+        finally
+        {
+            response?.Dispose();
+        }
+    }
+
+    private static string RedactedHost(string rawUrl)
+        => Uri.TryCreate(rawUrl, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Host}" : "(invalid-url)";
 
     public static bool NeedsAudioTranscode(string? codec)
         => !string.IsNullOrWhiteSpace(codec) && IncompatibleAudioCodecs.Contains(codec.Trim());
@@ -303,6 +464,15 @@ public sealed partial class StreamProxyService
             }
 
             var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? string.Empty;
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger?.LogWarning(
+                    "JellyLive stream proxy non-2xx from {Host}: HTTP {Status} (Content-Type: {ContentType}, UA: {UserAgent})",
+                    RedactedHost(currentUrl),
+                    (int)response.StatusCode,
+                    string.IsNullOrEmpty(contentType) ? "none" : contentType,
+                    ProxyUserAgent);
+            }
             var pathLower = Uri.TryCreate(currentUrl, UriKind.Absolute, out var finalUri)
                 ? finalUri.AbsolutePath.ToLowerInvariant()
                 : string.Empty;
@@ -362,6 +532,12 @@ public sealed partial class StreamProxyService
         }
         catch (Exception ex)
         {
+            _logger?.LogWarning(
+                "JellyLive stream proxy failed for {Host} (UA: {UserAgent}): {ErrorType} - {Message}",
+                RedactedHost(currentUrl),
+                ProxyUserAgent,
+                ex.GetType().Name,
+                ex.Message);
             if (!httpContext.Response.HasStarted)
             {
                 httpContext.Response.StatusCode = StatusCodes.Status502BadGateway;

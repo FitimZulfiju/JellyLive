@@ -80,9 +80,16 @@
     if (!mpegtsScriptPromise) {
       mpegtsScriptPromise = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js";
-        s.onload = () => resolve(window.mpegts || null);
-        s.onerror = () => resolve(null);
+        const api = getApi();
+        s.src = api?.getUrl ? api.getUrl("JellyLive/vendor/mpegts.min.js") : "/JellyLive/vendor/mpegts.min.js";
+        s.onload = () => {
+          if (window.mpegts) resolve(window.mpegts);
+          else { mpegtsScriptPromise = null; resolve(null); }
+        };
+        s.onerror = () => {
+          mpegtsScriptPromise = null;
+          resolve(null);
+        };
         document.head.appendChild(s);
       });
     }
@@ -94,9 +101,16 @@
     if (!hlsScriptPromise) {
       hlsScriptPromise = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js";
-        s.onload = () => resolve(window.Hls || null);
-        s.onerror = () => resolve(null);
+        const api = getApi();
+        s.src = api?.getUrl ? api.getUrl("JellyLive/vendor/hls.min.js") : "/JellyLive/vendor/hls.min.js";
+        s.onload = () => {
+          if (window.Hls) resolve(window.Hls);
+          else { hlsScriptPromise = null; resolve(null); }
+        };
+        s.onerror = () => {
+          hlsScriptPromise = null;
+          resolve(null);
+        };
         document.head.appendChild(s);
       });
     }
@@ -375,12 +389,148 @@
   function setPlayerStatus(text) {
     const el = rootEl?.querySelector("#lf-player-status");
     if (!el) return;
+    el.classList.remove("is-diag");
     if (!text) {
       el.hidden = true;
+      el.replaceChildren();
       return;
     }
     el.hidden = false;
     el.textContent = text;
+  }
+
+  function showPlayerDiagnosticCard(channel, diag, fallbackMsg, playerLabel = "Direct") {
+    const el = rootEl?.querySelector("#lf-player-status");
+    if (!el) return;
+    el.classList.add("is-diag");
+    el.hidden = false;
+
+    const errorKind = diag?.errorKind ?? diag?.ErrorKind ?? "unknown-playback-error";
+    const host = diag?.host ?? diag?.Host ?? "unknown";
+    const status = diag?.httpStatus ?? diag?.HttpStatus ?? null;
+    const format = diag?.detectedFormat ?? diag?.DetectedFormat ?? "unknown";
+    const mime = diag?.contentType ?? diag?.ContentType ?? "unknown";
+    const friendly = diag?.friendlyMessage ?? diag?.FriendlyMessage ?? fallbackMsg;
+
+    const rows = [
+      ["Diagnostic code", String(errorKind)],
+      ["Player", String(playerLabel)],
+      ["Host", String(host)],
+      ["HTTP status", status ? String(status) : "n/a"],
+      ["Format", String(format)],
+      ["MIME type", mime ? String(mime) : "unknown"],
+      ["Error details", String(fallbackMsg || "unknown")],
+    ];
+    const copyText = JSON.stringify({
+      schemaVersion: 1,
+      app: "JellyLive",
+      appVersion: state.version || "unknown",
+      channel: channel?.Name || "Unknown",
+      code: String(errorKind),
+      player: String(playerLabel),
+      host: String(host),
+      httpStatus: status ? Number(status) : null,
+      format: String(format),
+      mimeType: mime ? String(mime) : "unknown",
+      errorDetails: String(fallbackMsg || "unknown"),
+      userAgent: navigator.userAgent || "",
+    }, null, 2);
+
+    const headlines = {
+      auth: "Access refused by provider",
+      not_found: "Channel is offline",
+      rate_limit: "Too many active connections",
+      server_error: "Provider server error",
+      html_block: "Provider blocked this request",
+      timeout: "Stream timed out",
+      network: "Could not reach stream server",
+      invalid_url: "Invalid stream address",
+    };
+    const headline = headlines[errorKind] || "Unable to play this channel";
+
+    const card = document.createElement("div");
+    card.className = "lf-diag-card";
+
+    const badge = document.createElement("div");
+    badge.className = "lf-diag-badge";
+    badge.textContent = "⚠ The player reported a playback error";
+
+    const title = document.createElement("h3");
+    title.className = "lf-diag-title";
+    title.textContent = headline;
+
+    const msg = document.createElement("div");
+    msg.className = "lf-diag-msg";
+    msg.textContent = friendly;
+
+    const fmt = document.createElement("div");
+    fmt.className = "lf-diag-fmt";
+    fmt.textContent = [format !== "unknown" ? format : "", status ? `HTTP ${status}` : "", host !== "unknown" ? host : ""].filter(Boolean).join(" · ");
+
+    const actions = document.createElement("div");
+    actions.className = "lf-diag-actions";
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "lf-diag-retry";
+    retryBtn.innerHTML = `${ICONS.refresh}<div><div class="lf-diag-retry-title">Retry</div><div class="lf-diag-retry-sub">Try tuning this channel again</div></div>`;
+    retryBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      void playChannel(channel);
+    });
+    actions.append(retryBtn);
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "lf-diag-meta-row";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "lf-diag-link-btn";
+    copyBtn.innerHTML = `${svgIcon('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')}<span>Copy diagnostics</span>`;
+    const copiedEl = document.createElement("span");
+    copiedEl.className = "lf-diag-copied";
+    copiedEl.hidden = true;
+    copiedEl.textContent = "Diagnostics copied";
+    copyBtn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(copyText);
+        copiedEl.hidden = false;
+        window.setTimeout(() => { copiedEl.hidden = true; }, 2200);
+      } catch { /* noop */ }
+    });
+
+    const sep = document.createElement("span");
+    sep.className = "lf-diag-sep";
+    sep.setAttribute("aria-hidden", "true");
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "lf-diag-link-btn";
+    toggleBtn.setAttribute("aria-expanded", "false");
+    toggleBtn.innerHTML = `<span class="lf-diag-chev">›</span><span>Technical details</span>`;
+
+    const grid = document.createElement("div");
+    grid.className = "lf-diag-grid";
+    grid.hidden = true;
+    for (const [k, v] of rows) {
+      const kEl = document.createElement("div");
+      kEl.className = "lf-diag-k";
+      kEl.textContent = k;
+      const vEl = document.createElement("div");
+      vEl.className = "lf-diag-v";
+      vEl.textContent = v;
+      grid.append(kEl, vEl);
+    }
+    toggleBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      grid.hidden = !grid.hidden;
+      toggleBtn.setAttribute("aria-expanded", grid.hidden ? "false" : "true");
+    });
+
+    metaRow.append(copyBtn, copiedEl, sep, toggleBtn);
+    card.append(badge, title, msg);
+    if (fmt.textContent) card.append(fmt);
+    card.append(actions, metaRow, grid);
+    el.replaceChildren(card);
   }
 
   function syncVideoPlayerMode() {
@@ -466,15 +616,66 @@
           `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
           { ApiKey: token, ext: "ts" }
         );
-        const playWithMpegts = async () => {
+        const onDirectPlaying = () => {
+          if (!isStale()) setPlayerStatus("");
+        };
+        videoEl.addEventListener("playing", onDirectPlaying, { signal: abort.signal });
+
+        const destroyDirectHls = () => {
+          if (state.hls) {
+            try { state.hls.destroy(); } catch {}
+            state.hls = null;
+          }
+        };
+        const diagnoseAndShow = async (fallbackMsg, ext = "") => {
           if (isStale()) return;
+          const playerLabel = ext === "ts" ? "mpegts.js" : (state.playerMode === "custom" ? "JellyLive OSD (hls.js)" : "HTML5 (hls.js)");
+          setPlayerStatus(`${fallbackMsg} Checking why…`);
+          try {
+            const q = ext ? `?ext=${encodeURIComponent(ext)}` : "";
+            const d = await apiJson(
+              `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}/diagnose${q}`,
+              { silent: true, signal: abort.signal }
+            );
+            if (isStale()) return;
+            showPlayerDiagnosticCard(channel, d, fallbackMsg, playerLabel);
+            return;
+          } catch { /* fall back to card with client details */ }
+          if (!isStale()) showPlayerDiagnosticCard(channel, null, fallbackMsg, playerLabel);
+        };
+
+        const tryNativeVideoFallback = (reason, ext = "") => {
+          if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+            destroyDirectHls();
+            videoEl.src = streamUrl;
+            videoEl.play().catch(() => {});
+            setPlayerStatus("");
+            return true;
+          }
+          void diagnoseAndShow(reason, ext);
+          return false;
+        };
+        const playWithMpegts = async (hlsReason = "") => {
+          if (isStale()) return;
+          // Destroy HLS first so max-1 providers never see 2 concurrent connections
+          // and audio cannot keep playing behind an error overlay.
+          destroyDirectHls();
           const mpegts = await ensureMpegtsJs();
           if (isStale()) return;
-          if (!mpegts?.isSupported?.()) {
-            setPlayerStatus(`Stream failed (HLS & MPEG-TS unavailable). Pick another channel.`);
+          if (!mpegts) {
+            const msg = hlsReason
+              ? `Stream failed (${hlsReason}); bundled MPEG-TS library could not load (/JellyLive/vendor/mpegts.min.js).`
+              : "Bundled playback libraries failed to load (/JellyLive/vendor/). Try refreshing the page.";
+            tryNativeVideoFallback(msg);
             return;
           }
-          if (state.hls) { try { state.hls.destroy(); } catch {} state.hls = null; }
+          if (!mpegts.isSupported?.()) {
+            const msg = hlsReason
+              ? `Stream failed (${hlsReason}) and browser MSE is unavailable for MPEG-TS fallback.`
+              : "Browser does not support MPEG-TS/MSE playback.";
+            tryNativeVideoFallback(msg);
+            return;
+          }
           if (state.mpegts) {
             try {
               state.mpegts.pause?.();
@@ -498,9 +699,9 @@
           state.mpegts = player;
           player.attachMediaElement(videoEl);
           player.load();
-          player.on(mpegts.Events.ERROR, () => {
+          player.on(mpegts.Events.ERROR, (errType, errDetail) => {
             if (isStale()) return;
-            setPlayerStatus(`Stream failed (MPEG-TS error). Pick another channel or retry.`);
+            void diagnoseAndShow(`Stream failed (MPEG-TS ${errDetail || errType || "error"}).`, "ts");
           });
           videoEl.play().catch(() => {});
           setPlayerStatus("");
@@ -536,7 +737,9 @@
           let triedFallback = false;
           hls.on(HlsCtor.Events.ERROR, (_, data) => {
             if (isStale() || !data?.fatal) return;
-            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+            const httpCode = data?.response?.code || 0;
+            const hlsDetail = httpCode ? `HTTP ${httpCode}` : (data.details || "HLS error");
+            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && httpCode !== 403 && httpCode !== 404 && httpCode < 500 && networkRetries < 3) {
               networkRetries++;
               window.setTimeout(() => {
                 if (!isStale()) hls.startLoad();
@@ -551,9 +754,9 @@
             if (!triedFallback) {
               triedFallback = true;
               setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
-              void playWithMpegts();
+              void playWithMpegts(hlsDetail);
             } else {
-              setPlayerStatus(`Stream failed (${data.details || "unavailable"}). Pick another channel or retry.`);
+              void diagnoseAndShow(`Stream failed (${hlsDetail}).`);
             }
           });
           const onDirectResume = () => {
@@ -569,7 +772,7 @@
           hls.loadSource(streamUrl);
           hls.attachMedia(videoEl);
         } else {
-          await playWithMpegts();
+          await playWithMpegts("");
         }
         return;
       }

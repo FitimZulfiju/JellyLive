@@ -32,6 +32,30 @@ public sealed class StreamController : ControllerBase
         return Ok(new { codec, duration, needsTranscode, ffmpegAvailable });
     }
 
+    [HttpGet("{sourceId}/{kind}/{itemId}/diagnose")]
+    [Authorize]
+    public async Task<IActionResult> Diagnose(
+        string sourceId,
+        string kind,
+        string itemId,
+        [FromQuery] string? ext,
+        CancellationToken cancellationToken)
+    {
+        var targetUrl = await ResolveTargetUrlAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return NotFound(new
+            {
+                reachable = false,
+                errorKind = "not_found",
+                friendlyMessage = "This channel could not be resolved or is disabled by your category filter."
+            });
+        }
+
+        var result = await _proxy.DiagnoseStreamAsync(targetUrl, cancellationToken).ConfigureAwait(false);
+        return Ok(result);
+    }
+
     [HttpGet("{sourceId}/{kind}/{itemId}")]
     [HttpHead("{sourceId}/{kind}/{itemId}")]
     [Authorize]

@@ -56,8 +56,67 @@ public sealed class StreamProxyServiceTests
         Assert.Equal(expected, StreamProxyService.NeedsAudioTranscode(codec));
     }
 
-    private sealed class StubHttpClientFactory : IHttpClientFactory
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized, "text/plain", "auth", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.Forbidden, "text/plain", "auth", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.NotFound, "text/plain", "not_found", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.TooManyRequests, "text/plain", "rate_limit", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.BadGateway, "text/plain", "server_error", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.OK, "text/html", "html_block", "html")]
+    [InlineData(System.Net.HttpStatusCode.OK, "application/vnd.apple.mpegurl", "ok", "hls")]
+    [InlineData(System.Net.HttpStatusCode.OK, "video/mp2t", "ok", "mpegts")]
+    public async Task DiagnoseStreamAsync_ClassifiesFailuresAndRedactsCredentials(
+        System.Net.HttpStatusCode status,
+        string contentType,
+        string expectedKind,
+        string expectedFormat)
     {
-        public HttpClient CreateClient(string name) => new();
+        var handler = new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(status)
+            {
+                Content = new StringContent("stub")
+            };
+            resp.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            return resp;
+        });
+        var proxy = new StreamProxyService(new StubHttpClientFactory(handler));
+
+        var result = await proxy.DiagnoseStreamAsync("http://provider.invalid/live/secretuser/secretpass/123.m3u8?token=supersecret");
+
+        Assert.Equal("http://provider.invalid", result.Host);
+        Assert.Equal((int)status, result.HttpStatus);
+        Assert.Equal(expectedKind, result.ErrorKind);
+        Assert.Equal(expectedFormat, result.DetectedFormat);
+        Assert.DoesNotContain("secretuser", result.Host + result.FriendlyMessage);
+        Assert.DoesNotContain("secretpass", result.Host + result.FriendlyMessage);
+        Assert.DoesNotContain("supersecret", result.Host + result.FriendlyMessage);
+    }
+
+    [Fact]
+    public async Task DiagnoseStreamAsync_HandlesNetworkErrorAndInvalidScheme()
+    {
+        var failing = new StubHttpHandler(_ => throw new HttpRequestException("Name or service not known"));
+        var proxy = new StreamProxyService(new StubHttpClientFactory(failing));
+
+        var net = await proxy.DiagnoseStreamAsync("http://offline.invalid/live/1.m3u8");
+        Assert.False(net.Reachable);
+        Assert.Equal("network", net.ErrorKind);
+
+        var bad = await proxy.DiagnoseStreamAsync("file:///etc/passwd");
+        Assert.False(bad.Reachable);
+        Assert.Equal("invalid_url", bad.ErrorKind);
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler? handler = null) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name)
+            => handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 }

@@ -59,6 +59,24 @@ public sealed class JellyLiveController : ControllerBase
     [Produces("image/png")]
     public IActionResult GetLogo() => ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.logo.png", "image/png");
 
+    [HttpGet("vendor/hls.min.js")]
+    [AllowAnonymous]
+    [Produces("application/javascript")]
+    public IActionResult GetVendorHls()
+    {
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.vendor.hls.min.js", "application/javascript; charset=utf-8");
+    }
+
+    [HttpGet("vendor/mpegts.min.js")]
+    [AllowAnonymous]
+    [Produces("application/javascript")]
+    public IActionResult GetVendorMpegts()
+    {
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.vendor.mpegts.min.js", "application/javascript; charset=utf-8");
+    }
+
     [HttpGet("bootstrap")]
     [Authorize]
     public async Task<IActionResult> GetBootstrap(CancellationToken cancellationToken)
