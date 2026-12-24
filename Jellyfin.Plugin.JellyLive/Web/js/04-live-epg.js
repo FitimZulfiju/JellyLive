@@ -23,12 +23,41 @@
       ) {
         return false;
       }
+      if (state.liveEpgOnly && !ch.CurrentProgram?.Name) return false;
+      if (state.liveFavOnly && !ch.UserData?.IsFavorite) return false;
       return channelMatchesQuery(ch, q);
     });
 
     if (recents) {
       const order = new Map(recents.map((id, i) => [id, i]));
       list = list.sort((a, b) => (order.get(a.Id) ?? 999) - (order.get(b.Id) ?? 999));
+    } else if (state.liveSort === "name-asc") {
+      list = [...list].sort((a, b) => String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" }));
+    } else if (state.liveSort === "name-desc") {
+      list = [...list].sort((a, b) => String(b.Name || "").localeCompare(String(a.Name || ""), undefined, { sensitivity: "base" }));
+    } else if (state.liveSort === "number" || state.liveSort === "number-asc" || state.liveSort === "number-desc") {
+      const desc = state.liveSort === "number-desc";
+      const parseNum = (ch) => {
+        const raw = ch.ChannelNumber ?? ch.Number;
+        if (raw === null || raw === undefined || raw === "") return NaN;
+        const n = Number(raw);
+        if (Number.isFinite(n) && n > 0) return n;
+        const m = String(raw).match(/\d+(?:\.\d+)?/);
+        return m ? Number(m[0]) : NaN;
+      };
+      list = [...list].sort((a, b) => {
+        const na = parseNum(a);
+        const nb = parseNum(b);
+        const aOk = Number.isFinite(na) && na > 0;
+        const bOk = Number.isFinite(nb) && nb > 0;
+        if (aOk && bOk) {
+          if (na !== nb) return desc ? nb - na : na - nb;
+          return String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" });
+        }
+        if (aOk) return -1;
+        if (bOk) return 1;
+        return String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" });
+      });
     }
     return list;
   }

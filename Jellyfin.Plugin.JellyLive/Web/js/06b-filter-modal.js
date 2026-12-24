@@ -480,9 +480,126 @@
     vodSheetEl.hidden = true;
     rootEl.append(vodSheetEl);
 
-    const closeVodSheet = () => { vodSheetEl.hidden = true; };
+    const liveCatSheetEl = document.createElement("div");
+    liveCatSheetEl.id = "lf-live-mobile-sheet";
+    liveCatSheetEl.className = "lf-vod-sheet lf-live-cat-sheet";
+    liveCatSheetEl.hidden = true;
+    rootEl.append(liveCatSheetEl);
+
+    const syncLiveCatSheetViewport = () => {
+      if (liveCatSheetEl.hidden) return;
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const kbOffset = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+      if (kbOffset > 60) {
+        liveCatSheetEl.style.bottom = `${Math.round(kbOffset + 8)}px`;
+        liveCatSheetEl.style.maxHeight = `${Math.max(160, Math.round(vv.height - 24))}px`;
+      } else {
+        liveCatSheetEl.style.bottom = "";
+        liveCatSheetEl.style.maxHeight = "";
+      }
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncLiveCatSheetViewport);
+      window.visualViewport.addEventListener("scroll", syncLiveCatSheetViewport);
+    }
+
+    const closeLiveCatSheet = () => {
+      liveCatSheetEl.hidden = true;
+      liveCatSheetEl.style.bottom = "";
+      liveCatSheetEl.style.maxHeight = "";
+      rootEl.querySelector('.lf-tab[data-tab="live"]')?.classList.remove("sheet-open");
+    };
+    const syncMobileEpgTabLabel = () => {
+      const epgTabLabel = rootEl.querySelector('.lf-tab[data-tab="epg"] .lf-tab-label');
+      if (!epgTabLabel) return;
+      const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
+      epgTabLabel.textContent = isMobile ? "EPG" : "EPG Guide";
+    };
+    const syncMobileLiveTabLabel = () => {
+      const liveTabLabel = rootEl.querySelector('.lf-tab[data-tab="live"] .lf-tab-label');
+      if (!liveTabLabel) return;
+      const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
+      if (!isMobile) {
+        liveTabLabel.textContent = "Live TV";
+        return;
+      }
+      const activeCat = rootEl.querySelector("#lf-categories button.active");
+      const rawName = activeCat?.querySelector(".lf-cat-label")?.textContent?.trim()
+        || activeCat?.querySelector("span:not(.lf-cat-count)")?.textContent?.trim()
+        || "";
+      const label = !rawName || /^all channels$/i.test(rawName)
+        ? "Live TV"
+        : rawName.length > 14
+          ? `${rawName.slice(0, 13)}…`
+          : rawName;
+      liveTabLabel.textContent = label;
+    };
+    const openLiveCatSheet = () => {
+      const catList = rootEl.querySelector("#lf-categories");
+      if (!catList) return;
+      const srcBtns = [...catList.querySelectorAll("button")];
+      if (!srcBtns.length) return;
+      liveCatSheetEl.replaceChildren();
+
+      const searchInput = document.createElement("input");
+      searchInput.type = "search";
+      searchInput.className = "lf-live-cat-search";
+      searchInput.placeholder = "Filter categories…";
+      searchInput.autocomplete = "off";
+      searchInput.autocapitalize = "off";
+      searchInput.spellcheck = false;
+      searchInput.setAttribute("aria-label", "Filter categories");
+      searchInput.addEventListener("click", (ev) => ev.stopPropagation());
+
+      const listWrap = document.createElement("div");
+      listWrap.className = "lf-live-cat-sheet-list";
+
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "lf-live-cat-empty";
+      emptyEl.textContent = "No matching categories";
+      emptyEl.hidden = true;
+
+      const clones = [];
+      for (const orig of srcBtns) {
+        const clone = document.createElement("button");
+        clone.type = "button";
+        clone.className = orig.className;
+        clone.innerHTML = orig.innerHTML;
+        clone.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          closeLiveCatSheet();
+          orig.click();
+          window.setTimeout(syncMobileLiveTabLabel, 0);
+        });
+        clones.push(clone);
+        listWrap.append(clone);
+      }
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        let shown = 0;
+        for (const c of clones) {
+          const match = !q || (c.textContent || "").toLowerCase().includes(q);
+          c.hidden = !match;
+          if (match) shown++;
+        }
+        emptyEl.hidden = shown > 0;
+      });
+
+      listWrap.append(emptyEl);
+      liveCatSheetEl.append(searchInput, listWrap);
+      liveCatSheetEl.hidden = false;
+      syncLiveCatSheetViewport();
+      rootEl.querySelector('.lf-tab[data-tab="live"]')?.classList.add("sheet-open");
+    };
+
+    const closeVodSheet = () => {
+      vodSheetEl.hidden = true;
+      rootEl.querySelector('.lf-tab[data-tab="vod"]')?.classList.remove("sheet-open");
+    };
     const syncMobileVodTabLabel = () => {
-      const vodTabLabel = rootEl.querySelector('.lf-tab[data-tab="vod"] span');
+      const vodTabLabel = rootEl.querySelector('.lf-tab[data-tab="vod"] .lf-tab-label');
       if (!vodTabLabel) return;
       const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
       if (!isMobile) {
@@ -526,17 +643,35 @@
         vodSheetEl.append(clone);
       }
       vodSheetEl.hidden = false;
+      rootEl.querySelector('.lf-tab[data-tab="vod"]')?.classList.add("sheet-open");
     };
     document.addEventListener("click", (ev) => {
       const vodTabBtn = rootEl.querySelector('.lf-tab[data-tab="vod"]');
       if (!vodSheetEl.hidden && !vodSheetEl.contains(ev.target) && !(vodTabBtn && vodTabBtn.contains(ev.target))) {
         closeVodSheet();
       }
+      const liveTabBtn = rootEl.querySelector('.lf-tab[data-tab="live"]');
+      if (!liveCatSheetEl.hidden && !liveCatSheetEl.contains(ev.target) && !(liveTabBtn && liveTabBtn.contains(ev.target))) {
+        closeLiveCatSheet();
+      }
     });
+    let lastResizeWidth = window.innerWidth;
     window.addEventListener("resize", () => {
-      closeVodSheet();
+      const nextWidth = window.innerWidth;
+      if (nextWidth !== lastResizeWidth) {
+        lastResizeWidth = nextWidth;
+        closeVodSheet();
+        closeLiveCatSheet();
+      }
       syncMobileVodTabLabel();
+      syncMobileLiveTabLabel();
+      syncMobileEpgTabLabel();
     });
+    syncMobileEpgTabLabel();
+    const liveCatsEl = rootEl.querySelector("#lf-categories");
+    if (liveCatsEl && typeof MutationObserver !== "undefined") {
+      new MutationObserver(syncMobileLiveTabLabel).observe(liveCatsEl, { childList: true, subtree: true, attributes: true });
+    }
     // Keep mobile VOD tab label synced whenever toolbar re-renders
     const toolbarEl = rootEl.querySelector("#lf-vod-toolbar");
     if (toolbarEl && typeof MutationObserver !== "undefined") {
@@ -557,23 +692,396 @@
     }
     applyLiveViewMode(getLiveViewMode());
 
+    const uid = getApi()?.getCurrentUserId?.() || "anon";
+    const liveSortKey = `jellylive:liveSort:${uid}`;
+    const liveEpgOnlyKey = `jellylive:liveEpgOnly:${uid}`;
+    const liveFavOnlyKey = `jellylive:liveFavOnly:${uid}`;
+    const vodSortKey = `jellylive:vodSort:${uid}`;
+    const vodMinRatingKey = `jellylive:vodMinRating:${uid}`;
+    const vodFavOnlyKey = `jellylive:vodFavOnly:${uid}`;
+
+    try {
+      const s = localStorage.getItem(liveSortKey);
+      if (s === "number") state.liveSort = "number-asc";
+      else if (s && ["default", "name-asc", "name-desc", "number-asc", "number-desc"].includes(s)) state.liveSort = s;
+      if (localStorage.getItem(liveEpgOnlyKey) === "1") state.liveEpgOnly = true;
+      if (localStorage.getItem(liveFavOnlyKey) === "1") state.liveFavOnly = true;
+      const vs = localStorage.getItem(vodSortKey);
+      if (vs && ["default", "name-asc", "name-desc", "rating-desc", "rating-asc", "year-desc", "year-asc"].includes(vs)) state.vodSort = vs;
+      const mr = Number(localStorage.getItem(vodMinRatingKey)) || 0;
+      if ([0, 6, 7, 8].includes(mr)) state.vodMinRating = mr;
+      if (localStorage.getItem(vodFavOnlyKey) === "1") state.vodFavOnly = true;
+    } catch { /* noop */ }
+
+    const createSortMenu = (btn, buildContent, isActiveFn) => {
+      if (!btn) return null;
+      const menu = document.createElement("div");
+      menu.className = "lf-sort-menu";
+      menu.hidden = true;
+      menu.addEventListener("click", (ev) => ev.stopPropagation());
+      document.body.append(menu);
+
+      const syncDot = () => {
+        const dot = btn.querySelector(".lf-sort-dot");
+        const active = Boolean(isActiveFn());
+        if (dot) dot.hidden = !active;
+        btn.classList.toggle("has-active", active);
+      };
+      const closeMenu = () => {
+        menu.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      };
+      const openMenu = () => {
+        menu.replaceChildren();
+        buildContent(menu, () => { syncDot(); closeMenu(); });
+        const rect = btn.getBoundingClientRect();
+        menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+        menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
+        menu.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+      };
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (menu.hidden) openMenu();
+        else closeMenu();
+      });
+      document.addEventListener("click", (ev) => {
+        if (!menu.hidden && !menu.contains(ev.target) && !btn.contains(ev.target)) closeMenu();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && !menu.hidden) closeMenu();
+      });
+      syncDot();
+      return { closeMenu, syncDot };
+    };
+
+    createSortMenu(
+      rootEl.querySelector("#lf-live-sort-btn"),
+      (menu, done) => {
+        const flLbl = document.createElement("div");
+        flLbl.className = "lf-sort-menu-label";
+        flLbl.textContent = "FILTER";
+        const epgBtn = document.createElement("button");
+        epgBtn.type = "button";
+        epgBtn.className = `lf-sort-menu-item${state.liveEpgOnly ? " active" : ""}`;
+        epgBtn.innerHTML = `<span>With EPG only</span><span class="lf-sort-check">${state.liveEpgOnly ? ICONS.check : ""}</span>`;
+        epgBtn.addEventListener("click", () => {
+          state.liveEpgOnly = !state.liveEpgOnly;
+          try { localStorage.setItem(liveEpgOnlyKey, state.liveEpgOnly ? "1" : "0"); } catch { /* noop */ }
+          renderChannels();
+          done();
+        });
+        const liveFavBtn = document.createElement("button");
+        liveFavBtn.type = "button";
+        liveFavBtn.className = `lf-sort-menu-item${state.liveFavOnly ? " active" : ""}`;
+        liveFavBtn.innerHTML = `<span>★ Favorites only</span><span class="lf-sort-check">${state.liveFavOnly ? ICONS.check : ""}</span>`;
+        liveFavBtn.addEventListener("click", () => {
+          state.liveFavOnly = !state.liveFavOnly;
+          try { localStorage.setItem(liveFavOnlyKey, state.liveFavOnly ? "1" : "0"); } catch { /* noop */ }
+          renderChannels();
+          done();
+        });
+        const sLbl = document.createElement("div");
+        sLbl.className = "lf-sort-menu-label";
+        sLbl.textContent = "SORT";
+        menu.append(flLbl, epgBtn, liveFavBtn, sLbl);
+
+        const addItem = (label, active, onClick, badge = "") => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = `lf-sort-menu-item${active ? " active" : ""}`;
+          item.innerHTML = `<span>${label}</span><span class="lf-sort-check">${badge || (active ? ICONS.check : "")}</span>`;
+          item.addEventListener("click", onClick);
+          menu.append(item);
+        };
+
+        addItem("Default", state.liveSort === "default", () => {
+          state.liveSort = "default";
+          try { localStorage.setItem(liveSortKey, "default"); } catch { /* noop */ }
+          renderChannels();
+          done();
+        });
+        const nameActive = state.liveSort === "name-asc" || state.liveSort === "name-desc";
+        addItem(
+          state.liveSort === "name-desc" ? "Name (Z → A)" : "Name (A → Z)",
+          nameActive,
+          () => {
+            const next = state.liveSort === "name-asc" ? "name-desc" : "name-asc";
+            state.liveSort = next;
+            try { localStorage.setItem(liveSortKey, next); } catch { /* noop */ }
+            renderChannels();
+            done();
+          },
+          nameActive ? (state.liveSort === "name-desc" ? "↓" : "↑") : ""
+        );
+        const numActive = state.liveSort === "number" || state.liveSort === "number-asc" || state.liveSort === "number-desc";
+        addItem(
+          state.liveSort === "number-desc" ? "Channel # (High → Low)" : "Channel # (Low → High)",
+          numActive,
+          () => {
+            const next = state.liveSort === "number" || state.liveSort === "number-asc" ? "number-desc" : "number-asc";
+            state.liveSort = next;
+            try { localStorage.setItem(liveSortKey, next); } catch { /* noop */ }
+            renderChannels();
+            done();
+          },
+          numActive ? (state.liveSort === "number-desc" ? "↓" : "↑") : ""
+        );
+
+        const hasActive = state.liveSort !== "default" || Boolean(state.liveEpgOnly) || Boolean(state.liveFavOnly);
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "lf-sort-reset";
+        resetBtn.disabled = !hasActive;
+        resetBtn.textContent = "Reset filters";
+        resetBtn.addEventListener("click", () => {
+          state.liveSort = "default";
+          state.liveEpgOnly = false;
+          state.liveFavOnly = false;
+          try {
+            localStorage.removeItem(liveSortKey);
+            localStorage.removeItem(liveEpgOnlyKey);
+            localStorage.removeItem(liveFavOnlyKey);
+          } catch { /* noop */ }
+          renderChannels();
+          done();
+        });
+        menu.append(resetBtn);
+      },
+      () => state.liveSort !== "default" || Boolean(state.liveEpgOnly) || Boolean(state.liveFavOnly)
+    );
+
+    createSortMenu(
+      rootEl.querySelector("#lf-vod-sort-btn"),
+      (menu, done) => {
+        const rLbl = document.createElement("div");
+        rLbl.className = "lf-sort-menu-label";
+        rLbl.textContent = "MIN RATING";
+        const rRow = document.createElement("div");
+        rRow.className = "lf-sort-rating-row";
+        for (const val of [0, 6, 7, 8]) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `lf-sort-rating-pill${Number(state.vodMinRating) === val ? " active" : ""}`;
+          b.textContent = val === 0 ? "All" : `${val}+`;
+          b.addEventListener("click", () => {
+            state.vodMinRating = val;
+            try { localStorage.setItem(vodMinRatingKey, String(val)); } catch { /* noop */ }
+            if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+              void loadVodItems(true);
+            } else {
+              renderVodList();
+            }
+            done();
+          });
+          rRow.append(b);
+        }
+        const vodFavBtn = document.createElement("button");
+        vodFavBtn.type = "button";
+        vodFavBtn.className = `lf-sort-menu-item${state.vodFavOnly ? " active" : ""}`;
+        vodFavBtn.innerHTML = `<span>★ Favorites only</span><span class="lf-sort-check">${state.vodFavOnly ? ICONS.check : ""}</span>`;
+        vodFavBtn.addEventListener("click", () => {
+          state.vodFavOnly = !state.vodFavOnly;
+          try { localStorage.setItem(vodFavOnlyKey, state.vodFavOnly ? "1" : "0"); } catch { /* noop */ }
+          if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+            void loadVodItems(true);
+          } else {
+            renderVodList();
+          }
+          done();
+        });
+        const sLbl = document.createElement("div");
+        sLbl.className = "lf-sort-menu-label";
+        sLbl.textContent = "SORT";
+        menu.append(rLbl, rRow, vodFavBtn, sLbl);
+
+        const addItem = (label, active, onClick, badge = "") => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = `lf-sort-menu-item${active ? " active" : ""}`;
+          item.innerHTML = `<span>${label}</span><span class="lf-sort-check">${badge || (active ? ICONS.check : "")}</span>`;
+          item.addEventListener("click", onClick);
+          menu.append(item);
+        };
+
+        const refreshVodSort = () => {
+          if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+            void loadVodItems(true);
+          } else {
+            renderVodList();
+          }
+        };
+
+        addItem("Default", state.vodSort === "default", () => {
+          state.vodSort = "default";
+          try { localStorage.setItem(vodSortKey, "default"); } catch { /* noop */ }
+          refreshVodSort();
+          done();
+        });
+        const nameActive = state.vodSort === "name-asc" || state.vodSort === "name-desc";
+        addItem(
+          state.vodSort === "name-desc" ? "Name (Z → A)" : "Name (A → Z)",
+          nameActive,
+          () => {
+            const next = state.vodSort === "name-asc" ? "name-desc" : "name-asc";
+            state.vodSort = next;
+            try { localStorage.setItem(vodSortKey, next); } catch { /* noop */ }
+            refreshVodSort();
+            done();
+          },
+          nameActive ? (state.vodSort === "name-desc" ? "↓" : "↑") : ""
+        );
+        const ratingActive = state.vodSort === "rating-desc" || state.vodSort === "rating-asc";
+        addItem(
+          state.vodSort === "rating-asc" ? "Rating (Low → High)" : "Rating (High → Low)",
+          ratingActive,
+          () => {
+            const next = state.vodSort === "rating-desc" ? "rating-asc" : "rating-desc";
+            state.vodSort = next;
+            try { localStorage.setItem(vodSortKey, next); } catch { /* noop */ }
+            refreshVodSort();
+            done();
+          },
+          ratingActive ? (state.vodSort === "rating-asc" ? "↑" : "↓") : ""
+        );
+        const yearActive = state.vodSort === "year-desc" || state.vodSort === "year-asc";
+        addItem(
+          state.vodSort === "year-asc" ? "Year (Old → New)" : "Year (New → Old)",
+          yearActive,
+          () => {
+            const next = state.vodSort === "year-desc" ? "year-asc" : "year-desc";
+            state.vodSort = next;
+            try { localStorage.setItem(vodSortKey, next); } catch { /* noop */ }
+            refreshVodSort();
+            done();
+          },
+          yearActive ? (state.vodSort === "year-asc" ? "↑" : "↓") : ""
+        );
+
+        const hasActive = state.vodSort !== "default" || Number(state.vodMinRating) > 0 || Boolean(state.vodFavOnly);
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "lf-sort-reset";
+        resetBtn.disabled = !hasActive;
+        resetBtn.textContent = "Reset filters";
+        resetBtn.addEventListener("click", () => {
+          state.vodSort = "default";
+          state.vodMinRating = 0;
+          state.vodFavOnly = false;
+          try {
+            localStorage.removeItem(vodSortKey);
+            localStorage.removeItem(vodMinRatingKey);
+            localStorage.removeItem(vodFavOnlyKey);
+          } catch { /* noop */ }
+          if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+            void loadVodItems(true);
+          } else {
+            renderVodList();
+          }
+          done();
+        });
+        menu.append(resetBtn);
+      },
+      () => state.vodSort !== "default" || Number(state.vodMinRating) > 0 || Boolean(state.vodFavOnly)
+    );
+
     for (const btn of rootEl.querySelectorAll(".lf-tab")) {
       btn.addEventListener("click", (ev) => {
         const isMobile = window.matchMedia?.("(max-width: 860px)").matches;
         const target = btn.dataset.tab;
         if (isMobile && target === TAB_VOD && state.activeTab === TAB_VOD) {
           ev.stopPropagation();
+          closeLiveCatSheet();
           if (vodSheetEl.hidden) openVodSheet();
           else closeVodSheet();
           return;
         }
+        if (isMobile && target === TAB_LIVE && state.activeTab === TAB_LIVE) {
+          ev.stopPropagation();
+          closeVodSheet();
+          if (liveCatSheetEl.hidden) openLiveCatSheet();
+          else closeLiveCatSheet();
+          return;
+        }
         closeVodSheet();
+        closeLiveCatSheet();
         switchTab(target);
         syncMobileVodTabLabel();
+        syncMobileLiveTabLabel();
       });
     }
 
     const searchEl = rootEl.querySelector("#lf-search");
+    const wirePaneHeaderSearch = (headerBar, headerBtn, headerInput, onQuery) => {
+      if (!headerBar || !headerInput) return;
+      let timer = null;
+      const setOpen = (open) => {
+        headerBar.classList.toggle("search-open", open);
+        if (headerBtn) headerBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) {
+          window.setTimeout(() => headerInput.focus(), 0);
+        }
+      };
+      headerBtn?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const isOpen = headerBar.classList.contains("search-open");
+        if (isOpen && !headerInput.value.trim()) setOpen(false);
+        else setOpen(true);
+      });
+      headerInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          if (headerInput.value) {
+            headerInput.value = "";
+            state.search = "";
+            if (searchEl) searchEl.value = "";
+            onQuery();
+          }
+          setOpen(false);
+        }
+      });
+      document.addEventListener("click", (ev) => {
+        if (
+          headerBar.classList.contains("search-open") &&
+          !headerInput.value.trim() &&
+          !headerBar.querySelector(".lf-vod-header-search-wrap")?.contains(ev.target)
+        ) {
+          setOpen(false);
+        }
+      });
+      headerInput.addEventListener("input", () => {
+        const val = headerInput.value;
+        state.search = val;
+        if (searchEl && searchEl.value !== val) searchEl.value = val;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(onQuery, 180);
+      });
+      if (searchEl) {
+        searchEl.addEventListener("input", () => {
+          if (headerInput.value !== searchEl.value) {
+            headerInput.value = searchEl.value;
+            if (searchEl.value.trim()) setOpen(true);
+          }
+        });
+      }
+    };
+    wirePaneHeaderSearch(
+      rootEl.querySelector("#lf-vod-pane .lf-vod-pane-header"),
+      rootEl.querySelector("#lf-vod-header-search-btn"),
+      rootEl.querySelector("#lf-vod-header-search"),
+      () => { if (state.activeTab === TAB_VOD) void loadVodItems(true); }
+    );
+    wirePaneHeaderSearch(
+      rootEl.querySelector("#lf-live-ch-pane .lf-live-ch-header"),
+      rootEl.querySelector("#lf-live-header-search-btn"),
+      rootEl.querySelector("#lf-live-header-search"),
+      () => {
+        if (state.activeTab === TAB_LIVE) {
+          state.channelLimit = CHANNELS_PAGE_SIZE;
+          renderCategories();
+          renderChannels(CHANNELS_PAGE_SIZE);
+        }
+      }
+    );
     const searchBtn = rootEl.querySelector("#lf-search-btn");
     const searchClear = rootEl.querySelector("#lf-search-clear");
     let liveSearchTimer = null;

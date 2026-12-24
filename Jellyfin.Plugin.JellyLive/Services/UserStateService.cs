@@ -20,6 +20,8 @@ public sealed class UserStateData
 {
     public List<string> Favorites { get; set; } = [];
     public List<string> Recents { get; set; } = [];
+    public Dictionary<string, List<JsonElement>>? VodFavorites { get; set; }
+    public Dictionary<string, List<JsonElement>>? VodRecents { get; set; }
     public UserUiPrefsDto? UiPrefs { get; set; }
     public Dictionary<string, UserSourceFilterConfig> SourceFilters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? FilterPinHash { get; set; }
@@ -79,7 +81,13 @@ public sealed partial class UserStateService
                     .Distinct(StringComparer.Ordinal)
                     .Take(50)
                     .ToList(),
-                UiPrefs = incoming.UiPrefs,
+                VodFavorites = incoming.VodFavorites is not null
+                    ? SanitizeVodBucketMap(incoming.VodFavorites, 200)
+                    : existing.VodFavorites,
+                VodRecents = incoming.VodRecents is not null
+                    ? SanitizeVodBucketMap(incoming.VodRecents, 25)
+                    : existing.VodRecents,
+                UiPrefs = incoming.UiPrefs ?? existing.UiPrefs,
                 SourceFilters = incoming.SourceFilters is { Count: > 0 }
                     ? incoming.SourceFilters
                     : existing.SourceFilters ?? new(StringComparer.OrdinalIgnoreCase),
@@ -90,6 +98,19 @@ public sealed partial class UserStateService
             WriteUnsafe(key, clean);
             return clean;
         }
+    }
+
+    private static Dictionary<string, List<JsonElement>> SanitizeVodBucketMap(
+        Dictionary<string, List<JsonElement>> raw,
+        int maxPerBucket)
+    {
+        var result = new Dictionary<string, List<JsonElement>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (bucketKey, items) in raw.Take(20))
+        {
+            if (string.IsNullOrWhiteSpace(bucketKey)) continue;
+            result[bucketKey.Trim()] = (items ?? []).Take(maxPerBucket).ToList();
+        }
+        return result;
     }
 
     public bool HasFilterPin(string? userId)

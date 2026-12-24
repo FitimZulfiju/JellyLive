@@ -12,18 +12,19 @@
           <span class="lf-live-dot" title="Idle"></span>
         </div>
         <nav class="lf-tabs" aria-label="JellyLive sections">
-          <button type="button" class="lf-tab active" data-tab="live">${ICONS.tv}<span>Live TV</span></button>
-          <button type="button" class="lf-tab" data-tab="vod">${ICONS.film}<span>VOD</span></button>
-          <button type="button" class="lf-tab" data-tab="epg">${ICONS.calendar}<span>EPG Guide</span></button>
+          <button type="button" class="lf-tab active" data-tab="live">${ICONS.tv}<span class="lf-tab-label">Live TV</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
+          <button type="button" class="lf-tab" data-tab="vod">${ICONS.film}<span class="lf-tab-label">VOD</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
+          <button type="button" class="lf-tab" data-tab="epg">${ICONS.calendar}<span class="lf-tab-label">EPG Guide</span></button>
         </nav>
+        <div id="lf-vod-toolbar" class="lf-vod-inline-bar" hidden></div>
         <div class="lf-search-wrap">
           <button type="button" id="lf-search-btn" class="lf-search-icon" title="Search" aria-label="Search">${ICONS.search}</button>
           <input id="lf-search" class="lf-search" type="text" inputmode="search" enterkeyhint="search" tabindex="0" placeholder="Search channels, numbers, or shows… (/)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <button type="button" id="lf-search-clear" class="lf-search-clear" title="Clear search" aria-label="Clear search" hidden>×</button>
         </div>
-        <div id="lf-vod-toolbar" class="lf-vod-inline-bar" hidden></div>
         <div class="lf-topbar-actions">
           <span id="lf-activity-pill" class="lf-activity-pill" hidden>${ICONS.refresh}<span class="lf-activity-text"></span></span>
+          <button type="button" id="lf-btn-epg-top" class="lf-btn lf-tab lf-epg-top-btn" data-tab="epg" title="EPG Guide" aria-label="EPG Guide">${ICONS.calendar}<span class="lf-tab-label">EPG Guide</span></button>
           <button type="button" id="lf-btn-classic" class="lf-btn">${ICONS.layout}<span>Classic View</span></button>
           <button type="button" id="lf-btn-refresh" class="lf-btn lf-btn-icon" title="Refresh Live TV" aria-label="Refresh Live TV">${ICONS.refresh}</button>
           <button type="button" id="lf-btn-filter" class="lf-btn lf-btn-icon" title="Manage categories & channels" aria-label="Manage categories & channels" hidden>${ICONS.filter}</button>
@@ -50,14 +51,20 @@
             </div>
           </div>
           <section id="lf-live-ch-pane" class="lf-pane" style="border-right:0;">
-            <div class="lf-pane-header">
+            <div class="lf-pane-header lf-vod-pane-header lf-live-ch-header">
               <span class="lf-pane-title">${ICONS.tv}<span>Channels</span></span>
+              <div class="lf-vod-header-search-wrap">
+                <button type="button" id="lf-live-header-search-btn" class="lf-vod-header-search-btn" title="Search channels" aria-label="Search channels" aria-expanded="false">${ICONS.search}</button>
+                <input id="lf-live-header-search" class="lf-vod-header-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search channels…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search channels" />
+              </div>
               <span style="display:inline-flex;align-items:center;gap:0.375rem;">
                 <button type="button" id="lf-clear-recents-btn" class="lf-btn lf-btn-xs" title="Clear all recently watched history" hidden><span>Clear all</span><span id="lf-clear-recents-count" class="lf-btn-badge">0</span></button>
                 <div class="lf-vod-view-toggle" role="group" aria-label="Channel display mode">
                   <button type="button" class="lf-live-view-btn" data-live-view="list" title="List view" aria-label="List view" aria-pressed="true">${ICONS.viewList}</button>
                   <button type="button" class="lf-live-view-btn" data-live-view="compact" title="Compact list" aria-label="Compact list" aria-pressed="false">${ICONS.viewCompact}</button>
                   <button type="button" class="lf-live-view-btn" data-live-view="grid" title="Logo grid" aria-label="Logo grid" aria-pressed="false">${ICONS.viewGrid}</button>
+                  <span class="lf-toggle-divider" aria-hidden="true"></span>
+                  <button type="button" id="lf-live-sort-btn" class="lf-sort-menu-btn" title="Sort & filter channels" aria-label="Sort and filter channels" aria-expanded="false">${ICONS.sliders}<span class="lf-sort-dot" hidden></span></button>
                 </div>
                 <span id="lf-ch-count">0 ch</span>
               </span>
@@ -135,13 +142,19 @@
       <div id="lf-view-vod" class="lf-view" hidden>
         <div id="lf-vod-main" class="lf-vod-main">
           <section id="lf-vod-pane" class="lf-pane" style="border-right:0;">
-            <div class="lf-pane-header">
+            <div class="lf-pane-header lf-vod-pane-header">
               <span class="lf-pane-title">${ICONS.film}<span>VOD Titles</span></span>
+              <div class="lf-vod-header-search-wrap">
+                <button type="button" id="lf-vod-header-search-btn" class="lf-vod-header-search-btn" title="Search VOD titles" aria-label="Search VOD titles" aria-expanded="false">${ICONS.search}</button>
+                <input id="lf-vod-header-search" class="lf-vod-header-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search VOD titles" />
+              </div>
               <div class="lf-vod-header-right">
                 <div class="lf-vod-view-toggle" role="group" aria-label="VOD display mode">
                   <button type="button" class="lf-vod-view-btn" data-vod-view="grid" title="Poster grid" aria-label="Poster grid" aria-pressed="true">${ICONS.viewGrid}</button>
                   <button type="button" class="lf-vod-view-btn" data-vod-view="list" title="List view" aria-label="List view" aria-pressed="false">${ICONS.viewList}</button>
                   <button type="button" class="lf-vod-view-btn" data-vod-view="compact" title="Compact grid" aria-label="Compact grid" aria-pressed="false">${ICONS.viewCompact}</button>
+                  <span class="lf-toggle-divider" aria-hidden="true"></span>
+                  <button type="button" id="lf-vod-sort-btn" class="lf-sort-menu-btn" title="Sort & filter VOD titles" aria-label="Sort and filter VOD titles" aria-expanded="false">${ICONS.sliders}<span class="lf-sort-dot" hidden></span></button>
                 </div>
                 <span id="lf-vod-count">0 titles</span>
               </div>

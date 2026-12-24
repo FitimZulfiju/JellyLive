@@ -225,6 +225,10 @@ html.jellylive-active body {
   transition: background 120ms ease, color 120ms ease;
 }
 
+.lf-tab-caret {
+  display: none;
+}
+
 .lf-tab:hover {
   color: var(--lf-text);
 }
@@ -232,6 +236,32 @@ html.jellylive-active body {
 .lf-tab.active {
   background: var(--lf-accent-soft);
   color: var(--lf-text);
+}
+
+.lf-tabs .lf-tab[data-tab="epg"] {
+  display: none;
+}
+
+.lf-epg-top-btn {
+  height: 1.875rem;
+  border: 0.0625rem solid var(--lf-border);
+  background: var(--lf-surface-2);
+  color: var(--lf-muted);
+}
+
+.lf-epg-top-btn:hover {
+  color: var(--lf-text);
+  border-color: var(--lf-accent-border);
+}
+
+.lf-epg-top-btn.active {
+  background: var(--lf-accent-soft);
+  border-color: var(--lf-accent-border);
+  color: var(--lf-text);
+}
+
+.lf-epg-top-btn[hidden] {
+  display: none !important;
 }
 
 .lf-search-wrap {

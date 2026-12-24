@@ -379,4 +379,15 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_CSS, /\.lf-vctl-live\.behind/);
     assert.match(APP_CSS, /\.lf-vctl-info/);
   });
+
+  it("includes Live TV and VOD sort controls persisted per user", () => {
+    assert.match(APP_JS, /id="lf-live-sort-btn"/);
+    assert.match(APP_JS, /id="lf-vod-sort-btn"/);
+    assert.match(APP_JS, /jellylive:liveSort:/);
+    assert.match(APP_JS, /jellylive:vodSort:/);
+    assert.match(APP_JS, /rating-desc/);
+    assert.match(APP_JS, /year-desc/);
+    assert.match(APP_CSS, /\.lf-sort-menu/);
+    assert.match(APP_CSS, /\.lf-toggle-divider/);
+  });
 });

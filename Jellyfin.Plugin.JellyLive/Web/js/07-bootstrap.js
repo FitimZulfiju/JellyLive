@@ -86,6 +86,31 @@
           const merged = [...new Set([...uState.recents, ...getRecents()])].slice(0, 50);
           localStorage.setItem(recentsKey(), JSON.stringify(merged));
         }
+        let needsVodUpload = false;
+        const mergeServerVodMap = (serverMap, prefix, cap) => {
+          const uid = api?.getCurrentUserId?.() || "anon";
+          const localMap = readVodMap(prefix);
+          if (serverMap && typeof serverMap === "object") {
+            for (const [bucket, srvArr] of Object.entries(serverMap)) {
+              if (!Array.isArray(srvArr)) continue;
+              const storageKey = bucket === "__JELLYFIN__"
+                ? `jellylive:${prefix}:${uid}`
+                : `jellylive:${prefix}:${uid}:${bucket}`;
+              const merged = mergeVodArrays(srvArr, localMap[bucket], cap);
+              if (merged.length) localStorage.setItem(storageKey, JSON.stringify(merged));
+              if (merged.length > srvArr.length) needsVodUpload = true;
+            }
+            for (const bucket of Object.keys(localMap)) {
+              if (!Object.prototype.hasOwnProperty.call(serverMap, bucket)) needsVodUpload = true;
+            }
+          } else if (Object.keys(localMap).length > 0) {
+            needsVodUpload = true;
+          }
+        };
+        mergeServerVodMap(uState?.vodFavorites ?? uState?.VodFavorites, "vod-favs", 200);
+        mergeServerVodMap(uState?.vodRecents ?? uState?.VodRecents, "vod-recents", 25);
+        if (needsVodUpload) syncVodUserState();
+        renderVodToolbar();
         const sp = uState?.uiPrefs ?? uState?.UiPrefs;
         if (sp && typeof sp === "object") {
           const srvTheme = sp.theme ?? sp.Theme;

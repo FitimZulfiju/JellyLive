@@ -40,6 +40,7 @@
     };
     const next = [entry, ...getVodRecents().filter((r) => String(r.Id) !== String(entry.Id))].slice(0, 25);
     try { localStorage.setItem(vodRecentsKey(), JSON.stringify(next)); } catch { /* noop */ }
+    syncVodUserState();
   }
 
   function clearVodRecents() {
@@ -50,6 +51,7 @@
       renderVodList();
     }
     renderVodToolbar();
+    syncVodUserState();
   }
 
   function removeVodRecent(itemId, cardEl) {
@@ -71,6 +73,53 @@
       renderVodList();
     }
     renderVodToolbar();
+    syncVodUserState();
+  }
+
+  function vodBucketKeyForSource(sourceId = state.activeSourceId) {
+    return resolveStorageSourceKey(sourceId) || "__JELLYFIN__";
+  }
+
+  function readVodMap(prefix) {
+    const uid = getApi()?.getCurrentUserId?.() || "anon";
+    const fullPrefix = `jellylive:${prefix}:${uid}`;
+    const map = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || (k !== fullPrefix && !k.startsWith(`${fullPrefix}:`))) continue;
+        const bucket = k === fullPrefix ? "__JELLYFIN__" : k.slice(fullPrefix.length + 1);
+        const raw = localStorage.getItem(k);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr) && arr.length) map[bucket] = arr;
+      }
+    } catch { /* noop */ }
+    return map;
+  }
+
+  function mergeVodArrays(serverArr, localArr, cap) {
+    const seen = new Set();
+    const out = [];
+    for (const entry of [...(Array.isArray(serverArr) ? serverArr : []), ...(Array.isArray(localArr) ? localArr : [])]) {
+      const id = entry?.Id ?? entry?.id;
+      if (!id) continue;
+      const key = String(id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(entry);
+      if (out.length >= cap) break;
+    }
+    return out;
+  }
+
+  function syncVodUserState() {
+    const favMap = readVodMap("vod-favs");
+    const recMap = readVodMap("vod-recents");
+    syncUserState("JellyLive/user-state", "PUT", {
+      recents: getRecents(),
+      vodFavorites: favMap,
+      vodRecents: recMap,
+    });
   }
 
   function vodFavsKey() {
@@ -239,6 +288,7 @@
       renderVodList();
     }
     renderVodToolbar();
+    syncVodUserState();
     return added;
   }
 
@@ -380,9 +430,10 @@
     }
 
     const vodTabBtn = rootEl?.querySelector('.lf-tab[data-tab="vod"]');
-    const epgTabBtn = rootEl?.querySelector('.lf-tab[data-tab="epg"]');
     if (vodTabBtn) vodTabBtn.hidden = !state.showVodTab;
-    if (epgTabBtn) epgTabBtn.hidden = !state.showEpgTab;
+    for (const epgTabBtn of rootEl?.querySelectorAll('.lf-tab[data-tab="epg"]') || []) {
+      epgTabBtn.hidden = !state.showEpgTab;
+    }
 
     const activeAllowed =
       state.activeTab === TAB_LIVE ||

@@ -191,11 +191,40 @@
       if (rActive && vodRecents.length > 0) {
         const cBtn = document.createElement("button");
         cBtn.type = "button";
-        cBtn.className = "lf-pill";
-        cBtn.textContent = "Clear History";
+        cBtn.className = "lf-pill lf-pill-icon";
+        cBtn.title = "Clear History";
+        cBtn.setAttribute("aria-label", "Clear History");
+        cBtn.innerHTML = svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>');
         cBtn.addEventListener("click", () => clearVodRecents());
         bar.append(cBtn);
       }
+    }
+    syncVodPaneTitle();
+  }
+
+  function syncVodPaneTitle() {
+    const titleSpan = rootEl?.querySelector("#lf-vod-pane .lf-pane-title span");
+    if (!titleSpan) return;
+    let label = "VOD";
+    if (state.vodLibraryId === "__VOD_FAV__") label = "Favorites";
+    else if (state.vodLibraryId === "__VOD_RECENT__") label = "Recent";
+    else if (state.vodLibraryId === "__DIRECT_VOD__") label = "Movies";
+    else if (state.vodLibraryId === "__DIRECT_SERIES__") label = "Series";
+    else {
+      const lib = state.vodLibraries.find((l) => l.Id === state.vodLibraryId);
+      if (lib?.Name) label = lib.Name;
+    }
+    titleSpan.textContent = label;
+    const hdrSearch = rootEl?.querySelector("#lf-vod-header-search");
+    const hdrSearchBtn = rootEl?.querySelector("#lf-vod-header-search-btn");
+    const ph = `Search ${label}…`;
+    if (hdrSearch) {
+      hdrSearch.placeholder = ph;
+      hdrSearch.setAttribute("aria-label", ph);
+    }
+    if (hdrSearchBtn) {
+      hdrSearchBtn.title = ph;
+      hdrSearchBtn.setAttribute("aria-label", ph);
     }
   }
 
@@ -261,8 +290,16 @@
 
         const applyFilterAndRender = (totalOverride) => {
           const all = state[cacheKey];
-          const filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
-          state.vodTotal = q ? filtered.length : (totalOverride ?? filtered.length);
+          let filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
+          const minR = Number(state.vodMinRating) || 0;
+          if (minR > 0) {
+            filtered = filtered.filter((i) => getVodRating(i) >= minR);
+          }
+          if (state.vodFavOnly) {
+            filtered = filtered.filter((i) => isVodFav(i.Id));
+          }
+          filtered = sortVodItems(filtered, state.vodSort);
+          state.vodTotal = (q || minR > 0 || state.vodFavOnly) ? filtered.length : (totalOverride ?? filtered.length);
           const cap = reset ? Math.max(pageSize, state.vodItems.length) : state.vodItems.length + pageSize;
           state.vodItems = filtered.slice(0, Math.max(pageSize, cap));
           state.vodStartIndex = state.vodItems.length;
@@ -445,6 +482,49 @@
     return without ? last[1] : "";
   }
 
+  function getVodRating(item) {
+    const n = Number(item?.CommunityRating ?? item?.__tmdb?.rating ?? item?.__tmdb?.Rating);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function getVodYear(item) {
+    const explicit = Number(item?.ProductionYear ?? item?.__tmdb?.year ?? item?.__tmdb?.Year);
+    if (Number.isFinite(explicit) && explicit >= 1900 && explicit <= 2100) return explicit;
+    const text = extractVodReleaseText(item);
+    const m = text ? text.match(/\b((?:19|20)\d{2})\b/) : null;
+    return m ? Number(m[1]) : 0;
+  }
+
+  function sortVodItems(items, sortMode) {
+    if (!sortMode || sortMode === "default") return items;
+    const cmpName = (a, b) => String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" });
+    if (sortMode === "name-asc") return [...items].sort(cmpName);
+    if (sortMode === "name-desc") return [...items].sort((a, b) => cmpName(b, a));
+    if (sortMode === "rating-desc" || sortMode === "rating-asc") {
+      const desc = sortMode === "rating-desc";
+      return [...items].sort((a, b) => {
+        const ra = getVodRating(a);
+        const rb = getVodRating(b);
+        if (ra > 0 && rb > 0) return ra !== rb ? (desc ? rb - ra : ra - rb) : cmpName(a, b);
+        if (ra > 0) return -1;
+        if (rb > 0) return 1;
+        return cmpName(a, b);
+      });
+    }
+    if (sortMode === "year-desc" || sortMode === "year-asc") {
+      const desc = sortMode === "year-desc";
+      return [...items].sort((a, b) => {
+        const ya = getVodYear(a);
+        const yb = getVodYear(b);
+        if (ya > 0 && yb > 0) return ya !== yb ? (desc ? yb - ya : ya - yb) : cmpName(a, b);
+        if (ya > 0) return -1;
+        if (yb > 0) return 1;
+        return cmpName(a, b);
+      });
+    }
+    return items;
+  }
+
   function renderVodList() {
     const listEl = rootEl?.querySelector("#lf-vod-list");
     const countEl = rootEl?.querySelector("#lf-vod-count");
@@ -468,7 +548,24 @@
 
     const api = getApi();
     const frag = document.createDocumentFragment();
-    for (const item of state.vodItems) {
+    let sortedVod = state.vodItems;
+    const minR = Number(state.vodMinRating) || 0;
+    if (minR > 0 && state.vodLibraryId !== "__VOD_RECENT__") {
+      sortedVod = sortedVod.filter((item) => getVodRating(item) >= minR);
+    }
+    if (state.vodFavOnly && state.vodLibraryId !== "__VOD_RECENT__" && state.vodLibraryId !== "__VOD_FAV__") {
+      sortedVod = sortedVod.filter((item) => isVodFav(item.Id));
+    }
+    if (state.vodLibraryId !== "__VOD_RECENT__") {
+      sortedVod = sortVodItems(sortedVod, state.vodSort);
+    }
+    if (!sortedVod.length) {
+      listEl.innerHTML = `<div style="padding:1.25rem 0.625rem;color:var(--lf-muted);font-size:0.84rem;">No VOD titles match this filter.</div>`;
+      if (moreBtn) moreBtn.hidden = true;
+      if (allBtn) allBtn.hidden = true;
+      return;
+    }
+    for (const item of sortedVod) {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
