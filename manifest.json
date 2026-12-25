@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.6.0.2",
+        "changelog": "v2.6.0.2: Automated Android version bumping, split Plugin/Android/CI release notes, and clients/android/CHANGELOG.md in release.yml; added Android screenshot gallery, unified top tab navigation across all documentation pages, and updated repo metadata",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.2/jellylive_2.6.0.2.zip",
+        "checksum": "a3ff97813b0a46ef7fa93a41c21fad90",
+        "timestamp": "2026-12-25T08:31:29Z"
+      },
+      {
         "version": "2.6.0.1",
         "changelog": "v2.6.0.1: Renamed repository to FitimZulfiju/JellyLive, updated all repo/source/doc links (with GitHub redirects preserving existing plugin installs), and automated Android APK builds and release attachments in release.yml",
         "targetAbi": "12.0.0.0",

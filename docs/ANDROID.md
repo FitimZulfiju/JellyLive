@@ -7,13 +7,13 @@
   <a href="DEVELOPMENT.md">Development</a>
 </p>
 
-# JellyLive — Android App (`v1.0`)
+# JellyLive — Android App (`v1.1`)
 
 The **JellyLive Android App** is a native **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** client (`dev.jellylive.app`) designed for phones and Android TV.
 
 It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyLive.Core` with the plugin) or directly to a **Jellyfin** server — with zero duplicated IPTV parsing or portal logic.
 
-> **Active Development:** `v1.0` is our baseline Android release. We are continuing to add new features, Android TV D-pad refinements, in-app source management, and support for additional platforms.
+> **Active Development:** `v1.1` is our latest Android release. We are continuing to add new features, Android TV D-pad refinements, in-app source management, and support for additional platforms.
 
 ## Screenshots
 
@@ -54,9 +54,9 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 
 ## Download (Ready-to-Install APK)
 
-Download the latest **`jellylive-android-v1.0.apk`** directly from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** — no zip extraction or build required.
+Download the latest **`jellylive-android-v1.1.apk`** directly from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** — no zip extraction or build required.
 
-- **Direct APK (`v1.0`):** https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.1/jellylive-android-v1.0.apk
+- **Direct APK (`v1.1`):** https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.2/jellylive-android-v1.1.apk
 - Install directly on your Android phone or Android TV (enable *Install unknown apps* if prompted).
 
 ## Build & Install

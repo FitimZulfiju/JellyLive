@@ -2,6 +2,10 @@
 
 All notable releases of the **JellyLive Android App** (`dev.jellylive.app`).
 
+## v1.1 (2026-12-25)
+
+- chore(release): v2.6.0.2 — auto Android bump/changelog, screenshots & unified docs (abc4fc1)
+
 ## v1.0 (2026-12-25)
 
 - Initial public release of the native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones and Android TV.
