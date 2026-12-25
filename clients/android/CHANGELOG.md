@@ -2,6 +2,10 @@
 
 All notable releases of the **JellyLive Android App** (`dev.jellylive.app`).
 
+## v1.2 (2026-12-25)
+
+- fix(ios): remux MPEG-TS Live TV & MKV VOD to HLS + improve update checker (v2.6.0.4) (e4277ea)
+
 ## v1.1 (2026-12-25)
 
 - feat(android): v1.0 — On Device mode, Edit/Delete sources, diagnostics, update checker & media controls (3c5db91)
