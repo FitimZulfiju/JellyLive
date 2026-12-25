@@ -7,6 +7,7 @@ public sealed class ServerConfig
     public int TunerCount { get; set; } = 4;
     public List<IptvSourceConfig> Sources { get; set; } = [];
     public List<SourceViewConfig> SourceViews { get; set; } = [];
+    public string? FilterPinHash { get; set; }
 }
 
 public sealed class ServerConfigStore

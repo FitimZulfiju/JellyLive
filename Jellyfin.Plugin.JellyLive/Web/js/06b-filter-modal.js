@@ -64,6 +64,7 @@
         done(input.value || "");
       });
       document.body.appendChild(wrap);
+      syncThemeFromJellyfin(state.theme);
       input.focus();
     });
 
@@ -276,6 +277,7 @@
         }
       }
       filterModalEl.hidden = false;
+      syncThemeFromJellyfin(state.theme);
       const initialKind = state.activeTab === TAB_VOD
         ? (state.vodLibraryId === "__DIRECT_SERIES__" ? "series" : "vod")
         : "live";
@@ -382,8 +384,20 @@
         state.directSeriesTotal = 0;
         state.epgGridCacheKey = "";
         state.epgGridCachedAt = 0;
+        const srcMeta = state.sources.find((s) => String(s.id ?? s.Id) === String(ufState.sourceId));
+        if (srcMeta) {
+          srcMeta.disabledCategoryCount = ufState.disabledCats.size;
+          srcMeta.DisabledCategoryCount = ufState.disabledCats.size;
+          srcMeta.disabledItemCount = ufState.disabledItems.size;
+          srcMeta.DisabledItemCount = ufState.disabledItems.size;
+        }
         const btn = rootEl?.querySelector("#lf-btn-filter");
-        if (btn) btn.classList.toggle("has-filters", ufState.disabledCats.size > 0 || ufState.disabledItems.size > 0);
+        const hasFilters = ufState.disabledCats.size > 0 || ufState.disabledItems.size > 0;
+        if (btn) {
+          btn.classList.toggle("has-filters", hasFilters);
+          const fDot = btn.querySelector(".lf-filter-dot");
+          if (fDot) fDot.hidden = !hasFilters;
+        }
         closeFilterModal();
         await refreshActiveTab();
       } catch (err) {

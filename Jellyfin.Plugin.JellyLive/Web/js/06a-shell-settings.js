@@ -24,6 +24,26 @@
     settingsModalEl.addEventListener("click", (ev) => {
       if (ev.target === settingsModalEl) closeSettingsModal();
     });
+    const aboutModalEl = document.createElement("div");
+    aboutModalEl.id = "lf-about-modal";
+    aboutModalEl.className = "lf-modal-backdrop lf-pin-backdrop";
+    aboutModalEl.hidden = true;
+    aboutModalEl.innerHTML = renderAboutModalHtml();
+    const closeAboutModal = () => { aboutModalEl.hidden = true; };
+    aboutModalEl.addEventListener("click", (ev) => {
+      if (ev.target === aboutModalEl) closeAboutModal();
+    });
+    aboutModalEl.querySelector("#lf-about-close").addEventListener("click", closeAboutModal);
+    aboutModalEl.querySelector("#lf-about-done").addEventListener("click", closeAboutModal);
+    document.body.appendChild(aboutModalEl);
+
+    settingsModalEl.querySelector("#lf-set-about-btn")?.addEventListener("click", () => {
+      const vEl = aboutModalEl.querySelector("#lf-about-version");
+      if (vEl) vEl.textContent = state.version ? `v${state.version}` : "Jellyfin Plugin";
+      syncThemeFromJellyfin(settingsModalEl.dataset.selectedTheme || state.theme);
+      aboutModalEl.hidden = false;
+    });
+
     settingsModalEl.querySelector("#lf-set-close").addEventListener("click", closeSettingsModal);
     settingsModalEl.querySelector("#lf-set-cancel").addEventListener("click", closeSettingsModal);
     settingsModalEl.querySelector("#lf-set-show-vod").addEventListener("change", syncSettingsModalControls);

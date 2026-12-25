@@ -142,7 +142,7 @@ public sealed partial class M3uSourceClient
             var chnoMatch = TvgChnoRegex().Match(pendingExtinf);
             var commaIdx = pendingExtinf.LastIndexOf(',');
             var name = commaIdx >= 0 && commaIdx + 1 < pendingExtinf.Length
-                ? M3uCategoryService.NormalizeName(pendingExtinf[(commaIdx + 1)..])
+                ? TextNormalize.NormalizeName(pendingExtinf[(commaIdx + 1)..])
                 : "Channel";
 
             channels.Add(new SourceChannelDto(

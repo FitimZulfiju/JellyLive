@@ -13,25 +13,36 @@ docker build -f JellyLive.Server/Dockerfile -t jellylive-server .
 docker run -d --name jellylive-server -p 8080:8080 -v jellylive-data:/data jellylive-server
 ```
 
-Optional admin token for mutating endpoints (`POST /api/sources`, `POST /api/sources/test`, `DELETE /api/sources/{id}`):
+Optional environment variables:
 
 ```bash
 -e JELLYLIVE_ADMIN_TOKEN=your-secret-token
+-e JELLYLIVE_CORS_ORIGINS=https://web.example.com,http://localhost:5173
 ```
 
 ## Endpoints
 
 | Endpoint | Purpose |
 | --- | --- |
-| `/` | Standalone PWA web UI (add/test sources, browse channels, copy tuner URLs) |
+| `/` | Default standalone PWA web client (swappable — consumes `/api/*` only) |
 | `/health` | Docker health check |
+| `/api/info` | API contract version & capabilities (for web, mobile, and TV client feature detection) |
 | `/discover.json` | HDHomeRun discovery JSON (Plex / Emby) |
 | `/lineup_status.json` | HDHomeRun tuner status |
 | `/lineup.json` | HDHomeRun channel lineup |
 | `/playlist.m3u` | Filtered standard M3U playlist export (`?sourceId=<id>` optional) |
 | `/api/sources` | List configured sources (credentials redacted) |
 | `/api/sources/{id}/live/channels` | List filtered Live TV channels (stream URLs redacted) |
-| `/api/stream/{sourceId}/{kind}/{itemId}` | Same-origin HMAC-signed stream proxy (supports `?audio=aac&start=0`) |
+| `/api/sources/{id}/vod/items` | List filtered VOD movies (Xtream & Stalker, stream URLs redacted) |
+| `/api/sources/{id}/series/items` | List filtered Series (Xtream & Stalker, stream URLs redacted) |
+| `/api/sources/{id}/series/{seriesId}` | Seasons & episodes (Xtream & Stalker, stream URLs redacted) |
+| `/api/stream/{sourceId}/{kind}/{itemId}` | Same-origin HMAC-signed stream proxy (auto MKV/AVI → fMP4/AAC remux, `?audio=aac&start=0`) |
+| `/api/stream/{sourceId}/{kind}/{itemId}/diagnose` | Sanitized playback diagnostics JSON (no URLs or credentials) |
+| `/api/stream/{sourceId}/{kind}/{itemId}/duration` | Cached `ffmpeg` media duration in seconds for steady VOD/Series seek bars |
+
+## Architecture: One Backend, Many Frontends
+
+`JellyLive.Server` exposes a pure HTTP/JSON + stream contract with CORS enabled (`JELLYLIVE_CORS_ORIGINS`, defaults to `*`). Device-specific frontends (desktop web, mobile PWA, Android TV, LG webOS TV) can all run independently against the same backend URL without duplicating IPTV parsing, filtering, remuxing, or proxy logic.
 
 ## Using with Plex (Live TV & DVR)
 

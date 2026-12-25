@@ -143,8 +143,8 @@ describe("Theme definitions & CSS invariants", () => {
 
 describe("Frontend feature & state invariants", () => {
   it("preserves list limits and avoids scroll resets on selection", () => {
-    assert.match(APP_JS, /channelLimit:\s*150/);
-    assert.match(APP_JS, /epgLimit:\s*100/);
+    assert.match(APP_JS, /channelLimit:\s*60/);
+    assert.match(APP_JS, /epgLimit:\s*60/);
     assert.match(APP_JS, /function updateActiveChannelHighlight\(/);
     assert.match(APP_JS, /function updateActiveVodHighlight\(/);
   });
@@ -163,7 +163,6 @@ describe("Frontend feature & state invariants", () => {
     assert.match(APP_JS, /function clearRecents\(/);
     assert.match(APP_JS, /lf-clear-recents-count/);
     assert.match(APP_JS, /Show all \(/);
-    assert.match(APP_JS, /Load all \(/);
   });
 
   it("includes settings modal, theme picker, EPG refresh, and activity pill", () => {

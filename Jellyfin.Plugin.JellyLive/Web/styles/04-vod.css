@@ -180,6 +180,7 @@
 }
 
 .lf-vod-header-search-btn {
+  position: relative;
   appearance: none;
   border: 0.0625rem solid var(--lf-border);
   background: var(--lf-surface-2);
@@ -201,6 +202,7 @@
 }
 
 .lf-vod-pane-header.search-open .lf-vod-header-search-btn {
+  position: relative;
   display: none;
 }
 
@@ -284,6 +286,24 @@
   height: 0.3125rem;
   border-radius: 50%;
   background: var(--lf-accent);
+}
+
+.lf-ep-desc {
+  color: var(--lf-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.lf-ep-desc.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
 }
 
 .lf-sort-dot[hidden],

@@ -112,7 +112,10 @@
   flex: none;
 }
 
-#lf-btn-filter.has-filters {
+#lf-btn-filter.has-filters,
+#lf-search-btn.is-dirty,
+#lf-live-header-search-btn.is-dirty,
+#lf-vod-header-search-btn.is-dirty {
   color: var(--lf-accent);
   border-color: var(--lf-accent-border);
   background: var(--lf-accent-soft);
@@ -629,6 +632,26 @@
   flex-wrap: wrap;
 }
 
+.lf-settings-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0.0625rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+  padding-top: 0.625rem;
+  border-top: 0.0625rem solid var(--lf-border);
+}
+
+.lf-settings-vdivider {
+  width: 0.0625rem;
+  background: var(--lf-border);
+  align-self: stretch;
+}
+
+.lf-btn-full {
+  width: 100%;
+  justify-content: center;
+}
+
 .lf-settings-status {
   font-size: 0.76rem;
   color: var(--lf-muted);
@@ -678,6 +701,97 @@
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.lf-about-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.5625rem;
+  border-radius: 0.4375rem;
+  border: 0.0625rem solid var(--lf-border);
+  background: var(--lf-surface-2);
+  color: var(--lf-text);
+  font: inherit;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.lf-about-trigger .lf-settings-version {
+  color: inherit;
+  font-weight: 600;
+}
+
+.lf-about-trigger:hover {
+  color: var(--lf-accent);
+  background: var(--lf-accent-soft);
+  border-color: var(--lf-accent-border);
+}
+
+.lf-about-trigger .lf-ico {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--lf-accent);
+}
+
+.lf-about-modal {
+  width: min(26rem, 92vw);
+}
+
+.lf-about-body {
+  padding: 1rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.lf-about-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.lf-about-logo {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  object-fit: contain;
+  background: var(--lf-surface-2);
+  border: 0.0625rem solid var(--lf-border);
+  padding: 0.25rem;
+  box-sizing: border-box;
+}
+
+.lf-about-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--lf-text);
+  line-height: 1.2;
+}
+
+.lf-about-version {
+  font-size: 0.76rem;
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.125rem;
+}
+
+.lf-about-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--lf-muted);
+  line-height: 1.45;
+}
+
+.lf-about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lf-about-links a {
+  text-decoration: none;
 }
 
 @media (max-width: 640px) {

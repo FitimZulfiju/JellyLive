@@ -1,0 +1,29 @@
+name: JellyLive Server CI
+
+on:
+  push:
+    branches: [ main, feat/standalone-server ]
+    paths:
+      - 'JellyLive.Core/**'
+      - 'JellyLive.Server/**'
+      - 'JellyLive.Server.Tests/**'
+      - '.github/workflows/server.yml'
+  pull_request:
+    paths:
+      - 'JellyLive.Core/**'
+      - 'JellyLive.Server/**'
+      - 'JellyLive.Server.Tests/**'
+      - '.github/workflows/server.yml'
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build JellyLive.Server
+        run: dotnet build JellyLive.Server/JellyLive.Server.csproj -c Release
+      - name: Test JellyLive.Server
+        run: dotnet test JellyLive.Server.Tests/JellyLive.Server.Tests.csproj -c Release

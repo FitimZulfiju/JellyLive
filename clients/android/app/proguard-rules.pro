@@ -1,0 +1,1 @@
+# JellyLive Android ProGuard rules

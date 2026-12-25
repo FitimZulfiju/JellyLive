@@ -387,6 +387,12 @@ body.lf-fs-lock .lf-activity-pill {
   border: 0.0625rem solid var(--lf-border);
 }
 
+.lf-btn-fs-icon {
+  padding: 0.45rem;
+  min-width: 2rem;
+  justify-content: center;
+}
+
 .lf-now-info {
   min-width: 0;
   flex: 1 1 12.5rem;

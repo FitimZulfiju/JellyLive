@@ -9,6 +9,8 @@ public sealed class SourceCatalogService
     private readonly Func<IReadOnlyList<IptvSourceConfig>> _sourceProvider;
     private readonly Func<IReadOnlyList<SourceViewConfig>> _viewProvider;
     private readonly ConcurrentDictionary<string, CacheEntry<object>> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _cacheLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int> _stalkerPageSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SourceSyncStatusDto> _syncStatus = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _syncTokens = new(StringComparer.OrdinalIgnoreCase);
 
@@ -567,15 +569,57 @@ public sealed class SourceCatalogService
 
         if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
         {
-            var pg = await _stalkerClient.GetVodPageAsync(source, normKind, categoryId, safePage, cancellationToken).ConfigureAwait(false);
+            const int targetPageSize = 60;
+            var psKey = $"{source.Id}:{normKind}:{categoryId ?? "*"}";
+            SourceVodPageDto? first = null;
+            if (!_stalkerPageSizes.TryGetValue(psKey, out var portalPageSize) || portalPageSize <= 0)
+            {
+                first = await _stalkerClient.GetVodPageAsync(source, normKind, categoryId, 1, cancellationToken).ConfigureAwait(false);
+                portalPageSize = Math.Max(1, first.PageSize);
+                _stalkerPageSizes[psKey] = portalPageSize;
+            }
+
+            var globalSkip = (safePage - 1) * targetPageSize;
+            var startPortalPage = (globalSkip / portalPageSize) + 1;
+            var skipInFirst = globalSkip % portalPageSize;
+            var pagesNeeded = (int)Math.Ceiling((skipInFirst + targetPageSize) / (double)portalPageSize);
+
+            var pageNumbers = Enumerable.Range(startPortalPage, pagesNeeded).ToArray();
+            var fetched = await Task.WhenAll(pageNumbers.Select(p =>
+                p == 1 && first is not null
+                    ? Task.FromResult(first)
+                    : _stalkerClient.GetVodPageAsync(source, normKind, categoryId, p, cancellationToken))).ConfigureAwait(false);
+
+            var aggregated = new List<SourceVodItemDto>(targetPageSize);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var totalItems = first?.TotalItems ?? 0;
+            var hasMore = false;
+
+            for (var idx = 0; idx < fetched.Length; idx++)
+            {
+                var pg = fetched[idx];
+                totalItems = Math.Max(totalItems, pg.TotalItems);
+                var batch = idx == 0 && skipInFirst > 0 ? pg.Items.Skip(skipInFirst) : pg.Items;
+                foreach (var item in batch)
+                {
+                    if (seen.Add(item.Id))
+                    {
+                        aggregated.Add(item);
+                        if (aggregated.Count >= targetPageSize) break;
+                    }
+                }
+                hasMore = globalSkip + aggregated.Count < totalItems;
+                if (aggregated.Count >= targetPageSize || !pg.HasMore || pg.Items.Count == 0) break;
+            }
+
             if (HasEffectiveFilters(source, view, userFilter))
             {
-                var cleaned = pg.Items.Where(i =>
+                aggregated = aggregated.Where(i =>
                     !IsItemExplicitlyDisabled(source, view, normKind, i.Id, userFilter)
                     && SourceFilterHelper.IsChannelNameAllowed(i.Name, source.ExcludeChannelPatterns)).ToList();
-                return pg with { Items = cleaned };
             }
-            return pg;
+
+            return new SourceVodPageDto(aggregated, totalItems, safePage, targetPageSize, hasMore);
         }
 
         var all = normKind == "series"
@@ -860,6 +904,7 @@ public sealed class SourceCatalogService
         if (string.IsNullOrWhiteSpace(sourceId))
         {
             _cache.Clear();
+            _stalkerPageSizes.Clear();
             _syncStatus.Clear();
             return;
         }
@@ -870,6 +915,10 @@ public sealed class SourceCatalogService
         foreach (var key in _cache.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             _cache.TryRemove(key, out _);
+        }
+        foreach (var key in _stalkerPageSizes.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _stalkerPageSizes.TryRemove(key, out _);
         }
     }
 
@@ -890,9 +939,23 @@ public sealed class SourceCatalogService
             return typed;
         }
 
-        var value = await loader().ConfigureAwait(false);
-        _cache[cacheKey] = new CacheEntry<object>(DateTimeOffset.UtcNow, value);
-        return value;
+        var gate = _cacheLocks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_cache.TryGetValue(cacheKey, out existing) && (DateTimeOffset.UtcNow - existing.CreatedAt) < ttl && existing.Value is T typedAfterWait)
+            {
+                return typedAfterWait;
+            }
+
+            var value = await loader().ConfigureAwait(false);
+            _cache[cacheKey] = new CacheEntry<object>(DateTimeOffset.UtcNow, value);
+            return value;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private IptvSourceConfig RequireSource(string sourceId)

@@ -1,0 +1,49 @@
+<p align="center">
+  <a href="../README.md">Overview</a> &nbsp;·&nbsp;
+  <strong>Jellyfin Plugin</strong> &nbsp;·&nbsp;
+  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
+  <a href="USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
+  <a href="ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
+  <a href="DEVELOPMENT.md">Development</a>
+</p>
+
+# JellyLive — Jellyfin Plugin (`v2.6.0.0`)
+
+**JellyLive** is a compiled single-DLL C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
+
+No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
+
+> **Compatibility:** Requires **Jellyfin Server `12.4.0+` (`.NET 10`)** and the **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin.
+
+> **Active Development:** We continue adding features, performance improvements, and parity updates alongside the [Android App](ANDROID.md) and future platforms.
+
+## Key Features
+
+- **Direct IPTV Sources:** Standalone **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources with auto-detect, editing, per-user **Source Views**, and server-enforced category/channel filtering with optional PIN protection — no native tuner or `.strm` bloat required.
+- **Fast Loading & Caching:** Per-key request coalescing prevents duplicate catalog downloads, Stalker multi-page aggregation runs in parallel, and VOD/Series page-1 prefetch is deferred briefly after startup so initial Live TV loads stay instant.
+- **Unified Favorites & Recent:** Grouped **Favorites** and **Recent** views across Live TV, Movies, and Series with compact centered section headers and `60`-item pagination (`Show more` / `Show all`).
+- **Player Modes & Controls:** Switch per user between **JellyLive OSD (Jellyfin-style)** *(default)* and **HTML5 Browser / Jellyfin Player**. Single-row icon-only control bars for both Live TV (**Stop**, **Guide**, **Prev**, **Next**, **Fullscreen**) and VOD (**Stop**, **Details**, **Episodes**, **Fullscreen**).
+- **Rich Series & Episodes UI:** Top horizontal Season selector chips (`icon · SEASON X · count`), clean `E01 · Title` episode formatting, per-episode expandable descriptions (desktop & mobile — tapping the description expands without starting playback), and an auto-sizing mobile Episodes bottom sheet.
+- **Search, Filter & Dirty-State Indicators:** Inline expanding pane-header search (pressing `Enter` runs the search and collapses back to the icon button while keeping the query active), plus dot badges and accent highlights on active Search, Filter, and Sort buttons (desktop & mobile).
+- **Automatic & Optional Manual EPG:** Pulls Xtream short EPG and `#EXTM3U x-tvg-url` / `url-tvg` XMLTV feeds automatically (gzip or plain XML), plus optional manual/fallback XMLTV URLs and a 6/12/24h horizontal timeline grid.
+- **Same-Origin Stream Proxy & TMDB:** Authenticated proxy with HMAC-signed HLS tokens, `mpegts.js` fallback for `.ts` live streams, and optional TMDB metadata enrichment.
+- **Themes, Settings & About:** `Inherit (Jellyfin)` plus 5 built-in themes, synced per-user Favorites/Recents/preferences, a **50/50 split EPG Data & History** row (**Refresh EPG** / **Clear Recents**), and a clickable footer version pill opening the **About JellyLive** popup (version, GitHub, Releases, Issues, MIT license).
+
+## Installation
+
+1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add:
+   ```text
+   https://obelous.dev/upr
+   ```
+2. Open **Catalog**, install **JellyLive**, and restart Jellyfin.
+3. Hard-refresh Jellyfin Web (`Ctrl+Shift+R`) and open **Live TV**.
+
+## Further Reading
+
+- **[User Guide](USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, and keyboard shortcuts.
+- **[Admin Guide](ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, migration, and troubleshooting.
+- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`123` .NET tests + Node + E2E smoke).
+
+## License
+
+[MIT](../LICENSE)

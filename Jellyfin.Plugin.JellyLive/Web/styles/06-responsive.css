@@ -125,7 +125,7 @@
   }
 
   .lf-search-icon {
-    position: static;
+    position: relative;
     transform: none;
     width: 2rem;
     height: 2rem;
@@ -395,7 +395,15 @@
 
   #lf-live-stage .lf-now-info {
     min-width: 0;
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+  }
+
+  .lf-controls-bar {
+    flex-wrap: nowrap;
+  }
+
+  .lf-controls-bar .lf-controls-actions {
+    flex: 0 0 auto;
   }
 
   #lf-live-stage .lf-epg-card {

@@ -162,7 +162,7 @@
     renderCategorySidebar("#lf-epg-categories");
   }
 
-  const CHANNELS_PAGE_SIZE = 150;
+  const CHANNELS_PAGE_SIZE = 60;
 
   function updateActiveChannelHighlight(channelId) {
     const wrap = rootEl?.querySelector("#lf-channels");
@@ -332,7 +332,7 @@
       moreBtn.type = "button";
       moreBtn.className = "lf-btn lf-btn-primary";
       moreBtn.textContent = `Show more (${list.length - visible.length} remaining)`;
-      moreBtn.addEventListener("click", () => renderChannels(visible.length + 200));
+      moreBtn.addEventListener("click", () => renderChannels(visible.length + CHANNELS_PAGE_SIZE));
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
@@ -359,7 +359,7 @@
   }
 
   /* ── EPG Timeline Grid ────────────────────────────────────────────── */
-  const EPG_PAGE_SIZE = 100;
+  const EPG_PAGE_SIZE = 60;
 
   async function renderEpgGrid(limit = state.epgLimit, forceRefresh = false, preserveScroll = false) {
     const gridWrap = rootEl?.querySelector("#lf-epg-grid");
@@ -641,16 +641,16 @@
         moreBtn.disabled = true;
         allBtn.disabled = true;
         moreBtn.textContent = "Loading more…";
-        void renderEpgGrid(channels.length + 100, false, true);
+        void renderEpgGrid(channels.length + EPG_PAGE_SIZE, false, true);
       });
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
-      allBtn.textContent = `Load all (${allChannels.length})`;
+      allBtn.textContent = `Show all (${allChannels.length.toLocaleString()})`;
       allBtn.addEventListener("click", () => {
         moreBtn.disabled = true;
         allBtn.disabled = true;
-        allBtn.textContent = `Loading all (${allChannels.length})…`;
+        allBtn.textContent = `Showing all (${allChannels.length.toLocaleString()})…`;
         void renderEpgGrid(Infinity, false, true);
       });
       moreWrap.append(moreBtn, allBtn);

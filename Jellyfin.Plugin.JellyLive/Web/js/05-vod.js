@@ -8,11 +8,14 @@
     const directLibs = [];
     if (isDirectSourceActive()) {
       const src = state.sources.find((s) => (s.id ?? s.Id) === state.activeSourceId);
+      const cachedSrc = state.sourceCache.get(state.activeSourceId) || {};
+      const vodCnt = state.directVodTotal > 0 ? state.directVodTotal : (Number(cachedSrc.vodTotal) || 0);
+      const seriesCnt = state.directSeriesTotal > 0 ? state.directSeriesTotal : (Number(cachedSrc.seriesTotal) || 0);
       if (src?.supportsVod ?? src?.SupportsVod) {
-        directLibs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod" });
+        directLibs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod", __count: vodCnt > 0 ? vodCnt : null });
       }
       if (src?.supportsSeries ?? src?.SupportsSeries) {
-        directLibs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series" });
+        directLibs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series", __count: seriesCnt > 0 ? seriesCnt : null });
       }
       if (mode === "iptv_only") {
         state.vodLibraries = directLibs;
@@ -108,8 +111,12 @@
         chip.textContent = lib.__directKind ? "VOD" : "JF";
         btn.append(chip);
       }
-      const countVal = isActive ? state.vodTotal : lib.__count;
-      if (typeof countVal === "number") {
+      const countVal = lib.__directKind === "vod"
+        ? (state.directVodTotal > 0 ? state.directVodTotal : lib.__count)
+        : lib.__directKind === "series"
+          ? (state.directSeriesTotal > 0 ? state.directSeriesTotal : lib.__count)
+          : (typeof lib.__count === "number" ? lib.__count : (isActive ? state.vodTotal : null));
+      if (typeof countVal === "number" && countVal > 0) {
         const cnt = document.createElement("span");
         cnt.className = "lf-pill-count";
         cnt.textContent = countVal.toLocaleString();
@@ -144,8 +151,10 @@
       });
       bar.append(btn);
     }
+    const liveFavChs = (state.channels || []).filter((c) => Boolean(c.IsFavorite));
     const vodFavs = getVodFavs();
-    if (vodFavs.length > 0 || state.vodLibraryId === "__VOD_FAV__") {
+    const totalFavCount = liveFavChs.length + vodFavs.length;
+    if (totalFavCount > 0 || state.vodLibraryId === "__VOD_FAV__") {
       const fActive = state.vodLibraryId === "__VOD_FAV__";
       const fBtn = document.createElement("button");
       fBtn.type = "button";
@@ -154,10 +163,10 @@
       const fName = document.createElement("span");
       fName.textContent = "Favorites";
       fBtn.append(fName);
-      if (fActive) {
+      if (totalFavCount > 0) {
         const fCnt = document.createElement("span");
         fCnt.className = "lf-pill-count";
-        fCnt.textContent = String(vodFavs.length);
+        fCnt.textContent = String(totalFavCount);
         fBtn.append(fCnt);
       }
       fBtn.addEventListener("click", () => {
@@ -168,8 +177,13 @@
       });
       bar.append(fBtn);
     }
+    const liveRecentIds = getRecents();
+    const liveRecentChs = liveRecentIds
+      .map((id) => (state.channels || []).find((c) => String(c.Id) === String(id)))
+      .filter(Boolean);
     const vodRecents = getVodRecents();
-    if (vodRecents.length > 0 || state.vodLibraryId === "__VOD_RECENT__") {
+    const totalRecentCount = liveRecentChs.length + vodRecents.length;
+    if (totalRecentCount > 0 || state.vodLibraryId === "__VOD_RECENT__") {
       const rActive = state.vodLibraryId === "__VOD_RECENT__";
       const rBtn = document.createElement("button");
       rBtn.type = "button";
@@ -178,10 +192,10 @@
       const rName = document.createElement("span");
       rName.textContent = "Recent";
       rBtn.append(rName);
-      if (rActive) {
+      if (totalRecentCount > 0) {
         const rCnt = document.createElement("span");
         rCnt.className = "lf-pill-count";
-        rCnt.textContent = String(vodRecents.length);
+        rCnt.textContent = String(totalRecentCount);
         rBtn.append(rCnt);
       }
       rBtn.addEventListener("click", () => {
@@ -235,7 +249,23 @@
     if (state.vodLoading) return;
     if (state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__") {
       const q = state.search.trim().toLowerCase();
-      const all = state.vodLibraryId === "__VOD_FAV__" ? getVodFavs() : getVodRecents();
+      const isFavBucket = state.vodLibraryId === "__VOD_FAV__";
+      const liveMatches = isFavBucket
+        ? (state.channels || []).filter((c) => Boolean(c.IsFavorite))
+        : getRecents()
+          .map((id) => (state.channels || []).find((c) => String(c.Id) === String(id)))
+          .filter(Boolean);
+      const liveMapped = liveMatches.map((ch) => ({
+        Id: ch.Id,
+        Name: ch.Name || "Channel",
+        Type: "LiveChannel",
+        ProductionYear: ch.__categoryName || ch.CategoryName || "Live TV",
+        __isLiveChannel: true,
+        __channel: ch,
+        __posterUrl: ch.__logoUrl || ch.LogoUrl || "",
+      }));
+      const vodAll = isFavBucket ? getVodFavs() : getVodRecents();
+      const all = [...liveMapped, ...vodAll];
       const filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
       state.vodItems = filtered;
       state.vodTotal = filtered.length;
@@ -312,6 +342,15 @@
         };
 
         if (forceRefresh || !state[cacheKey].length) {
+          const prefetchKey = `${targetSourceId}:${isSeries ? "series" : "vod"}`;
+          const inflight = !forceRefresh ? state.vodPrefetchPromises?.get(prefetchKey) : null;
+          if (inflight) {
+            await inflight;
+            if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+          }
+        }
+
+        if (forceRefresh || !state[cacheKey].length) {
           const firstRes = await apiJson(`${baseEndpoint}?page=1`);
           if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
           const seen = new Set();
@@ -323,45 +362,93 @@
           state[cacheKey] = firstItems;
           const totalItems = firstRes?.totalItems ?? firstItems.length;
           state[totalKey] = totalItems;
+          const activeLib = state.vodLibraries.find((l) => l.Id === state.vodLibraryId);
+          if (activeLib) activeLib.__count = totalItems;
           persistSourceVodCache();
           applyFilterAndRender(totalItems);
           state.vodLoading = false;
           clearActivity("vod-load");
 
-          // Quietly load remaining chunks in the background (like IPTVnator)
-          if (firstRes?.hasMore && !q) {
-            void (async () => {
-              let pg = 2;
-              const maxBgPages = 40;
-              while (pg <= maxBgPages) {
-                if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
-                let nextRes;
-                try {
-                  nextRes = await apiJson(`${baseEndpoint}?page=${pg}`, { silent: true });
-                } catch {
-                  return;
+          // Quietly prefetch page 1 of the sibling VOD tab (Movies <-> Series) so its count is ready immediately
+          const siblingLib = state.vodLibraries.find((l) => l.__directKind && l.__directKind !== (isSeries ? "series" : "vod"));
+          if (siblingLib) {
+            const sibIsSeries = siblingLib.__directKind === "series";
+            const sibCacheKey = sibIsSeries ? "directSeriesAllItems" : "directVodAllItems";
+            const sibTotalKey = sibIsSeries ? "directSeriesTotal" : "directVodTotal";
+            const sibSrcCacheKey = sibIsSeries ? "seriesAllItems" : "vodAllItems";
+            const sibSrcTotalKey = sibIsSeries ? "seriesTotal" : "vodTotal";
+            const sibPrefetchKey = `${targetSourceId}:${sibIsSeries ? "series" : "vod"}`;
+            if (!state[sibCacheKey].length && !(state[sibTotalKey] > 0) && !state.vodPrefetchPromises?.has(sibPrefetchKey)) {
+              const sibEndpoint = sibIsSeries
+                ? `JellyLive/sources/${encodeURIComponent(targetSourceId)}/series/items?page=1`
+                : `JellyLive/sources/${encodeURIComponent(targetSourceId)}/vod/items?page=1`;
+              if (!state.vodPrefetchPromises) state.vodPrefetchPromises = new Map();
+              const sibPromise = apiJson(sibEndpoint, { silent: true }).then((sibRes) => {
+                if (targetSourceId !== state.activeSourceId) return;
+                const sibSeen = new Set();
+                const sibItems = [];
+                for (const raw of sibRes?.items || []) {
+                  const m = {
+                    Id: raw.id ?? raw.Id,
+                    Name: raw.name ?? raw.Name ?? "Untitled",
+                    Type: sibIsSeries ? "Series" : "Movie",
+                    ProductionYear: raw.year ?? raw.Year ?? "",
+                    CommunityRating: raw.rating ?? raw.Rating ?? null,
+                    Overview: raw.plot ?? raw.Plot ?? "",
+                    __sourceId: targetSourceId,
+                    __posterUrl: raw.posterUrl ?? raw.PosterUrl ?? "",
+                    __ext: raw.containerExtension ?? raw.ContainerExtension ?? "mp4",
+                    __duration: raw.duration ?? raw.Duration ?? "",
+                  };
+                  if (m.Id && !sibSeen.has(m.Id)) { sibSeen.add(m.Id); sibItems.push(m); }
                 }
-                if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
-                if (state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__") return;
-                const added = [];
-                for (const raw of nextRes?.items || []) {
-                  const m = mapItem(raw);
-                  if (m.Id && !seen.has(m.Id)) { seen.add(m.Id); added.push(m); }
-                }
-                if (!added.length) break;
-                state[cacheKey] = [...state[cacheKey], ...added];
-                const newTotal = nextRes?.totalItems ?? totalItems;
-                state[totalKey] = Math.max(newTotal, state[cacheKey].length);
-                state.vodTotal = state[totalKey];
-                persistSourceVodCache();
+                const sibTotal = sibRes?.totalItems ?? sibItems.length;
+                if (!state[sibCacheKey].length) state[sibCacheKey] = sibItems;
+                state[sibTotalKey] = Math.max(sibTotal, state[sibCacheKey].length);
+                siblingLib.__count = state[sibTotalKey];
+                const prev = state.sourceCache.get(targetSourceId) || {};
+                state.sourceCache.set(targetSourceId, {
+                  ...prev,
+                  [sibSrcCacheKey]: state[sibCacheKey],
+                  [sibSrcTotalKey]: state[sibTotalKey],
+                });
                 renderVodToolbar();
-                renderVodList();
-                if (!nextRes?.hasMore) break;
-                pg++;
-              }
-            })();
+              }).catch(() => { /* silent prefetch */ }).finally(() => {
+                state.vodPrefetchPromises?.delete(sibPrefetchKey);
+              });
+              state.vodPrefetchPromises.set(sibPrefetchKey, sibPromise);
+            }
           }
           return;
+        }
+
+        if (!reset && !q && state[cacheKey].length < (state[totalKey] || 0)) {
+          const seen = new Set(state[cacheKey].map((i) => i.Id));
+          const targetCount = state.vodItems.length + pageSize;
+          let nextPg = Math.max(2, Math.ceil(state[cacheKey].length / 60) + 1);
+          let safety = 0;
+          while (state[cacheKey].length < targetCount && state[cacheKey].length < (state[totalKey] || Infinity) && safety < 20) {
+            if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+            safety++;
+            const nextRes = await apiJson(`${baseEndpoint}?page=${nextPg}`, { silent: true });
+            if (vodSeq !== state.vodReqSeq || targetSourceId !== state.activeSourceId) return;
+            const added = [];
+            for (const raw of nextRes?.items || []) {
+              const m = mapItem(raw);
+              if (m.Id && !seen.has(m.Id)) { seen.add(m.Id); added.push(m); }
+            }
+            if (added.length) {
+              state[cacheKey] = [...state[cacheKey], ...added];
+              if (typeof nextRes?.totalItems === "number") {
+                state[totalKey] = Math.max(nextRes.totalItems, state[cacheKey].length);
+                const curLib = state.vodLibraries.find((l) => l.__directKind === (isSeries ? "series" : "vod"));
+                if (curLib) curLib.__count = state[totalKey];
+              }
+              persistSourceVodCache();
+            }
+            if (!nextRes?.hasMore || !(nextRes?.items?.length)) break;
+            nextPg++;
+          }
         }
 
         applyFilterAndRender(state[totalKey] || state[cacheKey].length);
@@ -559,7 +646,10 @@
 
   function extractVodReleaseText(item) {
     const explicit = item?.ProductionYear ? String(item.ProductionYear).trim() : "";
-    if (explicit) return explicit;
+    if (explicit) {
+      const em = explicit.match(/((?:19|20)\d{2})/);
+      return em ? em[1] : explicit;
+    }
     const raw = item?.Name ? String(item.Name).trim() : "";
     if (!raw) return "";
     const bracketed = [...raw.matchAll(/[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]/g)];
@@ -572,16 +662,33 @@
   }
 
   function getVodRating(item) {
-    const n = Number(item?.CommunityRating ?? item?.__tmdb?.rating ?? item?.__tmdb?.Rating);
+    const raw = item?.CommunityRating ?? item?.__tmdb?.rating ?? item?.__tmdb?.Rating;
+    if (raw == null || raw === "") return 0;
+    const n = Number(String(raw).trim().replace(",", "."));
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
 
   function getVodYear(item) {
-    const explicit = Number(item?.ProductionYear ?? item?.__tmdb?.year ?? item?.__tmdb?.Year);
-    if (Number.isFinite(explicit) && explicit >= 1900 && explicit <= 2100) return explicit;
+    const candidates = [
+      item?.ProductionYear,
+      item?.__tmdb?.year,
+      item?.__tmdb?.Year,
+      item?.__tmdb?.releaseDate,
+      item?.__tmdb?.ReleaseDate,
+    ];
+    for (const c of candidates) {
+      if (c == null || c === "") continue;
+      const n = Number(c);
+      if (Number.isFinite(n) && n >= 1900 && n <= 2100) return Math.floor(n);
+      const m = String(c).match(/((?:19|20)\d{2})/);
+      if (m) return Number(m[1]);
+    }
     const text = extractVodReleaseText(item);
-    const m = text ? text.match(/\b((?:19|20)\d{2})\b/) : null;
-    return m ? Number(m[1]) : 0;
+    const m = text ? [...text.matchAll(/\b((?:19|20)\d{2})\b/g)].pop() : null;
+    if (m) return Number(m[1]);
+    const rawName = String(item?.Name || "");
+    const nm = [...rawName.matchAll(/\b((?:19|20)\d{2})\b/g)].pop();
+    return nm ? Number(nm[1]) : 0;
   }
 
   function sortVodItems(items, sortMode) {
@@ -654,94 +761,123 @@
       if (allBtn) allBtn.hidden = true;
       return;
     }
-    for (const item of sortedVod) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
-      card.dataset.vodId = item.Id;
+    const isGroupedBucket = state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__";
+    const appendGroupHeader = (iconHtml, label, count) => {
+      const hdr = document.createElement("div");
+      hdr.className = "lf-vod-group-hdr";
+      hdr.style.cssText = "grid-column:1 / -1;display:flex;align-items:center;justify-content:center;gap:8px;padding:3px 4px;margin-top:0;font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--lf-accent);text-transform:uppercase;";
+      hdr.innerHTML = `<span style="width:48px;height:1px;background:var(--lf-border);"></span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">${iconHtml}<span>${label}</span><span class="lf-pill-count">${count.toLocaleString()}</span></span><span style="width:48px;height:1px;background:var(--lf-border);"></span>`;
+      frag.append(hdr);
+    };
+    const renderCards = (itemsSubset) => {
+      for (const item of itemsSubset) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
+        card.dataset.vodId = item.Id;
 
-      if (item.__posterUrl) {
-        const img = document.createElement("img");
-        img.className = "lf-vod-poster";
-        img.loading = "lazy";
-        img.alt = "";
-        img.src = item.__posterUrl;
-        card.append(img);
-      } else if (item.ImageTags?.Primary && api) {
-        const img = document.createElement("img");
-        img.className = "lf-vod-poster";
-        img.loading = "lazy";
-        img.alt = "";
-        img.src = api.getUrl(`Items/${item.Id}/Images/Primary`, { maxWidth: 260, tag: item.ImageTags.Primary });
-        card.append(img);
-      } else {
-        const empty = document.createElement("span");
-        empty.className = "lf-vod-poster-empty";
-        empty.textContent = item.Name || (item.Type === "Series" ? "Series" : "VOD");
-        card.append(empty);
-      }
+        if (item.__posterUrl) {
+          const img = document.createElement("img");
+          img.className = "lf-vod-poster";
+          img.loading = "lazy";
+          img.alt = "";
+          img.src = item.__posterUrl;
+          card.append(img);
+        } else if (item.ImageTags?.Primary && api) {
+          const img = document.createElement("img");
+          img.className = "lf-vod-poster";
+          img.loading = "lazy";
+          img.alt = "";
+          img.src = api.getUrl(`Items/${item.Id}/Images/Primary`, { maxWidth: 260, tag: item.ImageTags.Primary });
+          card.append(img);
+        } else {
+          const empty = document.createElement("span");
+          empty.className = "lf-vod-poster-empty";
+          empty.textContent = item.Name || (item.__isLiveChannel ? "Live TV" : item.Type === "Series" ? "Series" : "VOD");
+          card.append(empty);
+        }
 
-      const ratingNum = Number(item.CommunityRating);
-      const hasRating = Number.isFinite(ratingNum) && ratingNum > 0;
-      if (hasRating) {
-        const badge = document.createElement("span");
-        badge.className = "lf-vod-rating";
-        badge.innerHTML = `${ICONS.starFilled}<span>${ratingNum.toFixed(1)}</span>`;
-        badge.setAttribute("aria-label", `Rating ${ratingNum.toFixed(1)}`);
-        card.append(badge);
-      }
+        const ratingNum = getVodRating(item);
+        const hasRating = ratingNum > 0;
+        if (hasRating) {
+          const badge = document.createElement("span");
+          badge.className = "lf-vod-rating";
+          badge.innerHTML = `${ICONS.starFilled}<span>${ratingNum.toFixed(1)}</span>`;
+          badge.setAttribute("aria-label", `Rating ${ratingNum.toFixed(1)}`);
+          card.append(badge);
+        }
 
-      const meta = document.createElement("div");
-      meta.className = "lf-vod-meta";
-      const title = document.createElement("div");
-      title.className = "lf-vod-title";
-      title.textContent = item.Name || "Untitled";
-      const sub = document.createElement("div");
-      sub.className = "lf-vod-sub";
-      const releaseText = extractVodReleaseText(item);
-      sub.textContent = releaseText;
+        const meta = document.createElement("div");
+        meta.className = "lf-vod-meta";
+        const title = document.createElement("div");
+        title.className = "lf-vod-title";
+        title.textContent = item.Name || "Untitled";
+        const sub = document.createElement("div");
+        sub.className = "lf-vod-sub";
+        const releaseText = item.__isLiveChannel ? (item.ProductionYear || "Live TV") : extractVodReleaseText(item);
+        sub.textContent = releaseText;
 
-      const actWrap = document.createElement("div");
-      actWrap.className = "lf-ch-actions";
+        const actWrap = document.createElement("div");
+        actWrap.className = "lf-ch-actions";
 
-      const favBtn = document.createElement("button");
-      favBtn.type = "button";
-      const favActive = isVodFav(item.Id);
-      favBtn.className = `lf-fav-btn${favActive ? " is-fav" : ""}`;
-      favBtn.title = favActive ? "Remove from Favorites" : "Add to Favorites";
-      favBtn.setAttribute("aria-label", favBtn.title);
-      favBtn.innerHTML = favActive ? ICONS.starFilled : ICONS.star;
-      favBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        const nowFav = toggleVodFav(item);
-        favBtn.classList.toggle("is-fav", nowFav);
-        favBtn.innerHTML = nowFav ? ICONS.starFilled : ICONS.star;
-        favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
-        favBtn.setAttribute("aria-label", favBtn.title);
-      });
-      actWrap.append(favBtn);
+        if (!item.__isLiveChannel) {
+          const favBtn = document.createElement("button");
+          favBtn.type = "button";
+          const favActive = isVodFav(item.Id);
+          favBtn.className = `lf-fav-btn${favActive ? " is-fav" : ""}`;
+          favBtn.title = favActive ? "Remove from Favorites" : "Add to Favorites";
+          favBtn.setAttribute("aria-label", favBtn.title);
+          favBtn.innerHTML = favActive ? ICONS.starFilled : ICONS.star;
+          favBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const nowFav = toggleVodFav(item);
+            favBtn.classList.toggle("is-fav", nowFav);
+            favBtn.innerHTML = nowFav ? ICONS.starFilled : ICONS.star;
+            favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
+            favBtn.setAttribute("aria-label", favBtn.title);
+          });
+          actWrap.append(favBtn);
 
-      if (state.vodLibraryId === "__VOD_RECENT__") {
-        const rmBtn = document.createElement("button");
-        rmBtn.type = "button";
-        rmBtn.className = "lf-rm-btn";
-        rmBtn.title = "Remove from Recently Watched";
-        rmBtn.setAttribute("aria-label", `Remove ${item.Name || "item"} from Recently Watched`);
-        rmBtn.textContent = "×";
-        rmBtn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          removeVodRecent(item.Id, card);
+          if (state.vodLibraryId === "__VOD_RECENT__") {
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "lf-rm-btn";
+            rmBtn.title = "Remove from Recently Watched";
+            rmBtn.setAttribute("aria-label", `Remove ${item.Name || "item"} from Recently Watched`);
+            rmBtn.textContent = "×";
+            rmBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              removeVodRecent(item.Id, card);
+            });
+            actWrap.append(rmBtn);
+          }
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "lf-vod-footer";
+        footer.append(sub, actWrap);
+        meta.append(title, footer);
+        card.append(meta);
+        card.addEventListener("click", () => {
+          if (item.__isLiveChannel && item.__channel) {
+            switchTab(TAB_LIVE);
+            void playChannel(item.__channel);
+          } else {
+            void selectVodItem(item);
+          }
         });
-        actWrap.append(rmBtn);
+        frag.append(card);
       }
-
-      const footer = document.createElement("div");
-      footer.className = "lf-vod-footer";
-      footer.append(sub, actWrap);
-      meta.append(title, footer);
-      card.append(meta);
-      card.addEventListener("click", () => void selectVodItem(item));
-      frag.append(card);
+    };
+    if (isGroupedBucket) {
+      const liveItems = sortedVod.filter((i) => i.__isLiveChannel);
+      const movieItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type !== "Series");
+      const seriesItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type === "Series");
+      if (liveItems.length) { appendGroupHeader(ICONS.tv || "", "Live TV", liveItems.length); renderCards(liveItems); }
+      if (movieItems.length) { appendGroupHeader(ICONS.film || "", "Movies", movieItems.length); renderCards(movieItems); }
+      if (seriesItems.length) { appendGroupHeader(ICONS.series || "", "Series", seriesItems.length); renderCards(seriesItems); }
+    } else {
+      renderCards(sortedVod);
     }
     listEl.append(frag);
     if (vodScroller && prevVodScrollTop > 0) vodScroller.scrollTop = prevVodScrollTop;
@@ -750,12 +886,13 @@
     const hasMore = !isLocalBucket && state.vodItems.length < state.vodTotal;
     if (moreBtn) {
       moreBtn.hidden = !hasMore;
-      moreBtn.textContent = `Load more (${state.vodItems.length} / ${state.vodTotal})`;
+      const remaining = Math.max(0, state.vodTotal - state.vodItems.length);
+      moreBtn.textContent = `Show more (${remaining.toLocaleString()} remaining)`;
     }
     if (allBtn) {
       allBtn.hidden = !hasMore;
       if (!allBtn.disabled) {
-        allBtn.textContent = `Load all (${state.vodTotal})`;
+        allBtn.textContent = `Show all (${state.vodTotal.toLocaleString()})`;
       }
     }
   }
@@ -987,6 +1124,7 @@
     detailsBody.replaceChildren();
     if (item.Overview) {
       const ov = document.createElement("div");
+      ov.className = "lf-vod-ov-block";
       ov.style.color = "var(--lf-muted)";
       ov.style.fontSize = "0.82rem";
       ov.style.lineHeight = "1.45";
@@ -1133,6 +1271,28 @@
               `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
               { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
             );
+            const epOverview = ep.overview ?? ep.Overview ?? "";
+            const epTitle = ep.title ?? ep.Title ?? "Episode";
+            const ovBlock = detailsBody.querySelector(".lf-vod-ov-block");
+            if (ovBlock) {
+              ovBlock.textContent = epOverview || item.Overview || "";
+            } else if (epOverview) {
+              const newOv = document.createElement("div");
+              newOv.className = "lf-vod-ov-block";
+              newOv.style.color = "var(--lf-muted)";
+              newOv.style.fontSize = "0.82rem";
+              newOv.style.lineHeight = "1.45";
+              newOv.textContent = epOverview;
+              detailsBody.prepend(newOv);
+            }
+            if (openJfBtn) {
+              openJfBtn.hidden = false;
+              openJfBtn.onclick = () => openDirectDetailsModal({
+                ...item,
+                Name: `${item.Name} · ${code} · ${epTitle}`,
+                Overview: epOverview || item.Overview || "",
+              }, epOverview ? { ...(item.__tmdb || {}), title: `${item.Name} · ${code} · ${epTitle}`, overview: epOverview } : (item.__tmdb || null));
+            }
             delete videoEl.dataset.lfKnownDuration;
             delete videoEl.dataset.lfUnknownDuration;
             delete videoEl.dataset.lfSeekOffset;
@@ -1152,14 +1312,32 @@
             setVodStatus("");
           };
           eps.forEach((ep, idx) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
+            const btn = document.createElement("div");
+            btn.setAttribute("role", "button");
+            btn.tabIndex = 0;
             btn.className = "lf-ep-item";
             const sNum = season.seasonNumber ?? season.SeasonNumber ?? 1;
             const eNum = ep.episodeNumber ?? ep.EpisodeNumber ?? 0;
-            const code = `S${String(sNum).padStart(2, "0")}E${String(eNum).padStart(2, "0")}`;
-            btn.innerHTML = `<span><strong>${code}</strong> · ${ep.title ?? ep.Title ?? "Episode"}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;">${ICONS.play}<span>Play</span></span>`;
-            btn.addEventListener("click", () => void playDirectAt(idx));
+            const code = `E${String(eNum).padStart(2, "0")}`;
+            const rawEpTitle = String(ep.title ?? ep.Title ?? "Episode").trim();
+            const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
+            const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
+            const epDesc = ep.overview ?? ep.Overview ?? "";
+            const safeDesc = epDesc ? `<div class="lf-ep-desc">${epDesc.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>` : "";
+            btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;flex:none;">${ICONS.play}<span>Play</span></span>`;
+            const descEl = btn.querySelector(".lf-ep-desc");
+            if (descEl) {
+              const toggleDesc = (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                descEl.classList.toggle("is-expanded");
+              };
+              descEl.addEventListener("click", toggleDesc);
+            }
+            btn.addEventListener("click", (ev) => {
+              if (ev.target.closest?.(".lf-ep-desc")) return;
+              void playDirectAt(idx);
+            });
             directBtns.push(btn);
             epWrap.append(btn);
           });
@@ -1171,7 +1349,9 @@
           sb.type = "button";
           sb.className = `lf-pill${idx === 0 ? " active" : ""}`;
           sb.dataset.season = String(season.seasonNumber ?? season.SeasonNumber);
-          sb.textContent = season.name ?? season.Name ?? `Season ${season.seasonNumber ?? season.SeasonNumber}`;
+          const sName = String(season.name ?? season.Name ?? `Season ${season.seasonNumber ?? season.SeasonNumber}`).toUpperCase();
+          const sCnt = (season.episodes || season.Episodes || []).length;
+          sb.innerHTML = `${ICONS.series || ""}<span>${sName}</span><span class="lf-pill-count">${sCnt.toLocaleString()}</span>`;
           sb.addEventListener("click", () => renderDirectSeason(season));
           seasonBar.append(sb);
         });
@@ -1276,12 +1456,31 @@
           void playEpisode(entry.ep, entry.btn);
         };
         seasonEps.forEach((ep, idx) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
+          const btn = document.createElement("div");
+          btn.setAttribute("role", "button");
+          btn.tabIndex = 0;
           btn.className = "lf-ep-item";
-          const code = `S${String(ep.ParentIndexNumber ?? 1).padStart(2, "0")}E${String(ep.IndexNumber ?? 0).padStart(2, "0")}`;
-          btn.innerHTML = `<span><strong>${code}</strong> · ${ep.Name || "Episode"}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;">${ICONS.play}<span>Play</span></span>`;
-          btn.addEventListener("click", () => playSeasonAt(idx));
+          const eNum = ep.IndexNumber ?? 0;
+          const code = `E${String(eNum).padStart(2, "0")}`;
+          const rawEpTitle = String(ep.Name || "Episode").trim();
+          const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
+          const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
+          const epDesc = ep.Overview ?? ep.overview ?? "";
+          const safeDesc = epDesc ? `<div class="lf-ep-desc">${String(epDesc).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>` : "";
+          btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;flex:none;">${ICONS.play}<span>Play</span></span>`;
+          const descEl = btn.querySelector(".lf-ep-desc");
+          if (descEl) {
+            const toggleDesc = (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              descEl.classList.toggle("is-expanded");
+            };
+            descEl.addEventListener("click", toggleDesc);
+          }
+          btn.addEventListener("click", (ev) => {
+            if (ev.target.closest?.(".lf-ep-desc")) return;
+            playSeasonAt(idx);
+          });
           epWrap.append(btn);
           buttons.push({ ep, btn });
         });
@@ -1290,13 +1489,14 @@
         return buttons;
       };
 
-      if (seasons.length > 1) {
+      if (seasons.length > 0) {
         for (const sNum of seasons) {
           const sb = document.createElement("button");
           sb.type = "button";
           sb.className = "lf-pill";
           sb.dataset.season = String(sNum);
-          sb.textContent = `Season ${sNum}`;
+          const sCnt = eps.filter((e) => (e.ParentIndexNumber ?? 1) === sNum).length;
+          sb.innerHTML = `${ICONS.series || ""}<span>SEASON ${sNum}</span><span class="lf-pill-count">${sCnt.toLocaleString()}</span>`;
           sb.addEventListener("click", () => renderSeasonEpisodes(sNum));
           seasonBar.append(sb);
         }

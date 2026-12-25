@@ -176,8 +176,8 @@
     selectedCategory: CAT_ALL,
     search: "",
     selectedChannelId: null,
-    channelLimit: 150,
-    epgLimit: 100,
+    channelLimit: 60,
+    epgLimit: 60,
     sources: [],
     activeSourceId: "__JELLYFIN__",
     jfChannels: [],
@@ -327,7 +327,16 @@
       : THEME_IDS.has(state.theme)
         ? state.theme
         : "inherit";
-    const targets = [rootEl, detailsModalEl, settingsModalEl, searchDialogEl, reopenPill].filter(Boolean);
+    const targets = [
+      rootEl,
+      detailsModalEl,
+      settingsModalEl,
+      searchDialogEl,
+      reopenPill,
+      document.getElementById("lf-about-modal"),
+      document.getElementById("lf-filter-modal"),
+      ...document.querySelectorAll(".lf-pin-backdrop"),
+    ].filter(Boolean);
 
     if (themeId !== "inherit") {
       const preset = THEMES.find((t) => t.id === themeId);

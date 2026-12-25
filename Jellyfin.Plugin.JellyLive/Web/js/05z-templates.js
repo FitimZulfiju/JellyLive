@@ -1,7 +1,7 @@
   /* ── HTML Template Components (pure functions, zero side effects) ── */
   function renderHeaderSearchHtml({ btnId, inputId, placeholder }) {
     return `<div class="lf-vod-header-search-wrap">
-      <button type="button" id="${btnId}" class="lf-vod-header-search-btn" title="${placeholder}" aria-label="${placeholder}" aria-expanded="false">${ICONS.search}</button>
+      <button type="button" id="${btnId}" class="lf-vod-header-search-btn" title="${placeholder}" aria-label="${placeholder}" aria-expanded="false">${ICONS.search}<span class="lf-sort-dot lf-search-dot" hidden></span></button>
       <input id="${inputId}" class="lf-vod-header-search" type="search" inputmode="search" enterkeyhint="search" placeholder="${placeholder}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${placeholder}" />
     </div>`;
   }
@@ -44,7 +44,7 @@
         </nav>
         <div id="lf-vod-toolbar" class="lf-vod-inline-bar" hidden></div>
         <div class="lf-search-wrap">
-          <button type="button" id="lf-search-btn" class="lf-search-icon" title="Search" aria-label="Search">${ICONS.search}</button>
+          <button type="button" id="lf-search-btn" class="lf-search-icon" title="Search" aria-label="Search">${ICONS.search}<span class="lf-sort-dot lf-search-dot" hidden></span></button>
           <input id="lf-search" class="lf-search" type="text" inputmode="search" enterkeyhint="search" tabindex="0" placeholder="Search channels, numbers, or shows… (/)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <button type="button" id="lf-search-clear" class="lf-search-clear" title="Clear search" aria-label="Clear search" hidden>×</button>
         </div>
@@ -53,7 +53,7 @@
           <button type="button" id="lf-btn-epg-top" class="lf-btn lf-tab lf-epg-top-btn" data-tab="epg" title="EPG Guide" aria-label="EPG Guide">${ICONS.calendar}<span class="lf-tab-label">EPG Guide</span></button>
           <button type="button" id="lf-btn-classic" class="lf-btn">${ICONS.layout}<span>Classic View</span></button>
           <button type="button" id="lf-btn-refresh" class="lf-btn lf-btn-icon" title="Refresh Live TV" aria-label="Refresh Live TV">${ICONS.refresh}</button>
-          <button type="button" id="lf-btn-filter" class="lf-btn lf-btn-icon" title="Manage categories & channels" aria-label="Manage categories & channels" hidden>${ICONS.filter}</button>
+          <button type="button" id="lf-btn-filter" class="lf-btn lf-btn-icon" title="Manage categories & channels" aria-label="Manage categories & channels" hidden style="position:relative;">${ICONS.filter}<span class="lf-sort-dot lf-filter-dot" hidden></span></button>
           <select id="lf-source-select" class="lf-source-select" aria-label="IPTV Source" hidden></select>
           <button type="button" id="lf-btn-settings" class="lf-btn lf-btn-icon" title="Settings" aria-label="Settings">${ICONS.settings}</button>
         </div>
@@ -104,12 +104,12 @@
                   <div id="lf-now-channel" class="lf-now-channel">Select a channel</div>
                   <div id="lf-now-sub" class="lf-now-sub">Live TV powered by JellyLive</div>
                 </div>
-                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                  <button type="button" id="lf-btn-stop" class="lf-btn" hidden>${ICONS.stop}<span>Stop</span></button>
-                  <button type="button" id="lf-btn-guide" class="lf-btn">${ICONS.calendar}<span>Guide</span></button>
-                  <button type="button" id="lf-btn-prev" class="lf-btn">${ICONS.chevUp}<span>Prev</span></button>
-                  <button type="button" id="lf-btn-next" class="lf-btn">${ICONS.chevDown}<span>Next</span></button>
-                  <button type="button" id="lf-btn-fs" class="lf-btn lf-btn-primary">${ICONS.maximize}<span>Fullscreen</span></button>
+                <div class="lf-controls-actions" style="display:flex;gap:0.375rem;flex-wrap:nowrap;align-items:center;margin-left:auto;flex:0 0 auto;">
+                  <button type="button" id="lf-btn-stop" class="lf-btn lf-btn-fs-icon" title="Stop" aria-label="Stop" hidden>${ICONS.stop}</button>
+                  <button type="button" id="lf-btn-guide" class="lf-btn lf-btn-fs-icon" title="Program Guide" aria-label="Program Guide">${ICONS.calendar}</button>
+                  <button type="button" id="lf-btn-prev" class="lf-btn lf-btn-fs-icon" title="Previous channel" aria-label="Previous channel">${ICONS.chevUp}</button>
+                  <button type="button" id="lf-btn-next" class="lf-btn lf-btn-fs-icon" title="Next channel" aria-label="Next channel">${ICONS.chevDown}</button>
+                  <button type="button" id="lf-btn-fs" class="lf-btn lf-btn-primary lf-btn-fs-icon" title="Fullscreen" aria-label="Fullscreen">${ICONS.maximize}</button>
                 </div>
               </div>
               <div id="lf-live-epg-card" class="lf-epg-card lf-ep-sheet-mode">
@@ -179,11 +179,11 @@
                   <div id="lf-vod-now-title" class="lf-now-channel">Select a title</div>
                   <div id="lf-vod-now-sub" class="lf-now-sub">VOD powered by JellyLive</div>
                 </div>
-                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                  <button type="button" id="lf-vod-btn-stop" class="lf-btn" hidden>${ICONS.stop}<span>Stop</span></button>
-                  <button type="button" id="lf-vod-btn-jf" class="lf-btn" hidden>${ICONS.info}<span>Details</span></button>
-                  <button type="button" id="lf-ep-mobile-trigger" class="lf-btn lf-ep-mobile-trigger" hidden>${ICONS.list}<span id="lf-ep-mobile-label">Episodes</span></button>
-                  <button type="button" id="lf-vod-btn-fs" class="lf-btn lf-btn-primary">${ICONS.maximize}<span>Fullscreen</span></button>
+                <div class="lf-controls-actions" style="display:flex;gap:0.375rem;flex-wrap:nowrap;align-items:center;margin-left:auto;flex:0 0 auto;">
+                  <button type="button" id="lf-vod-btn-stop" class="lf-btn lf-btn-fs-icon" title="Stop" aria-label="Stop" hidden>${ICONS.stop}</button>
+                  <button type="button" id="lf-vod-btn-jf" class="lf-btn lf-btn-fs-icon" title="Details" aria-label="Details" hidden>${ICONS.info}</button>
+                  <button type="button" id="lf-ep-mobile-trigger" class="lf-btn lf-ep-mobile-trigger lf-btn-fs-icon" title="Episodes" aria-label="Episodes" hidden>${ICONS.list}<span id="lf-ep-mobile-label" hidden>Episodes</span></button>
+                  <button type="button" id="lf-vod-btn-fs" class="lf-btn lf-btn-primary lf-btn-fs-icon" title="Fullscreen" aria-label="Fullscreen">${ICONS.maximize}</button>
                 </div>
               </div>
               <div id="lf-vod-details-card" class="lf-epg-card" hidden>
@@ -291,27 +291,61 @@
               <option value="24">24 hours</option>
             </select>
           </div>
-          <div class="lf-settings-field">
-            <span class="lf-settings-label">EPG Data</span>
-            <div class="lf-settings-action-row">
-              <button type="button" id="lf-set-refresh-epg" class="lf-btn">${ICONS.refresh}<span>Refresh EPG</span></button>
+          <div class="lf-settings-split">
+            <div class="lf-settings-field">
+              <span class="lf-settings-label">EPG Data</span>
+              <button type="button" id="lf-set-refresh-epg" class="lf-btn lf-btn-full">${ICONS.refresh}<span>Refresh EPG</span></button>
               <span id="lf-set-refresh-epg-status" class="lf-settings-status">Triggers Jellyfin Guide refresh (admins) and reloads EPG listings.</span>
             </div>
-          </div>
-          <div class="lf-settings-field">
-            <span class="lf-settings-label">History</span>
-            <div class="lf-settings-action-row">
-              <button type="button" id="lf-set-clear-recents" class="lf-btn">Clear Recently Watched</button>
+            <div class="lf-settings-vdivider" aria-hidden="true"></div>
+            <div class="lf-settings-field">
+              <span class="lf-settings-label">History</span>
+              <button type="button" id="lf-set-clear-recents" class="lf-btn lf-btn-full">Clear Recents</button>
               <span id="lf-set-clear-recents-status" class="lf-settings-status">Removes your saved recently watched channels.</span>
             </div>
           </div>
         </form>
         <div class="lf-settings-footer">
-          <span id="lf-set-version" class="lf-settings-version"></span>
+          <button type="button" id="lf-set-about-btn" class="lf-about-trigger" title="About JellyLive" aria-label="About JellyLive">
+            ${ICONS.info}
+            <span id="lf-set-version" class="lf-settings-version"></span>
+            <span class="lf-settings-version">· About</span>
+          </button>
           <span style="display:inline-flex;gap:0.5rem;">
             <button type="button" id="lf-set-cancel" class="lf-btn">${ICONS.close}<span>Cancel</span></button>
             <button type="submit" form="lf-settings-form" class="lf-btn lf-btn-primary">${ICONS.check}<span>Save</span></button>
           </span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAboutModalHtml() {
+    const repo = "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive";
+    return `
+      <div class="lf-modal lf-about-modal" role="dialog" aria-modal="true" aria-labelledby="lf-about-heading">
+        <div class="lf-settings-header">
+          <h3 id="lf-about-heading" class="lf-settings-title">${ICONS.info}<span>About JellyLive</span></h3>
+          ${renderCloseBtnHtml("lf-about-close", "Close")}
+        </div>
+        <div class="lf-about-body">
+          <div class="lf-about-hero">
+            <img class="lf-about-logo" src="/JellyLive/logo.png" alt="JellyLive" />
+            <div>
+              <div class="lf-about-name">JellyLive</div>
+              <div id="lf-about-version" class="lf-about-version"></div>
+            </div>
+          </div>
+          <p class="lf-about-desc">Fast Live TV, EPG &amp; VOD client for Jellyfin and direct IPTV sources.</p>
+          <div class="lf-about-links">
+            <a class="lf-btn lf-btn-primary" href="${repo}" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="lf-btn" href="${repo}/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+            <a class="lf-btn" href="${repo}/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
+          </div>
+        </div>
+        <div class="lf-settings-footer">
+          <span class="lf-settings-version">Fitim Zulfiju · MIT License</span>
+          <button type="button" id="lf-about-done" class="lf-btn">${ICONS.close}<span>Close</span></button>
         </div>
       </div>
     `;

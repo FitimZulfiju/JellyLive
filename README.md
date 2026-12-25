@@ -5,55 +5,70 @@
 <h1 align="center">JellyLive</h1>
 
 <p align="center">
+  <strong>Overview</strong> &nbsp;·&nbsp;
+  <a href="docs/PLUGIN.md">Jellyfin Plugin</a> &nbsp;·&nbsp;
+  <a href="docs/ANDROID.md">Android App</a> &nbsp;·&nbsp;
+  <a href="docs/USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
+  <a href="docs/ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
+  <a href="docs/DEVELOPMENT.md">Development</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/jellyfin-plugin-jellylive?label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/jellyfin-plugin-jellylive?label=plugin" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Android-v1.0-3DDC84?logo=android&logoColor=white" alt="Android v1.0" />
   <img src="https://img.shields.io/badge/Jellyfin-12.4.0%2B-00A4DC?logo=jellyfin&logoColor=white" alt="Jellyfin 12.4.0+" />
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10.0" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/jellyfin-plugin-jellylive" alt="License" /></a>
 </p>
 
-**JellyLive** is a compiled C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
+**JellyLive** is a fast, modern **Live TV, EPG Guide, and VOD (Movies & Series)** suite supporting **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources — available both as a native **Jellyfin Plugin** and as a standalone **Android App**.
 
-No extra containers, no separate login, no custom transcoder, and zero conflicts with other Jellyfin UI plugins.
-
-> **Compatibility:** Requires **Jellyfin Server `12.4.0+` (`.NET 10`)**. Older versions show `Not Supported` in the plugin catalogue.
+> **Active Development:** We are continuously shipping new features, UI polish, and performance improvements across both projects — and expanding support to additional platforms over time (including **Android TV** polish, **LG webOS**, and more).
 
 ## Demo
 
 ![JellyLive demo - Live TV, VOD and EPG Guide](assets/demo.gif)
 
-## Highlights
+## Projects in This Repository
 
-- **Direct IPTV Sources:** Standalone **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources with auto-detect, editing, per-user **Source Views**, and server-enforced category/channel filtering — no native tuner or `.strm` bloat required.
-- **Player Modes:** Switch per user between **JellyLive OSD (Jellyfin-style)** *(default)* and **HTML5 Browser / Jellyfin Player**.
-- **Jellyfin-Style OSD Controls:** Favorites (heart), Bookmark timestamp, Quality selector, live Playback Info overlay, live time-shifting & clickable `LIVE` pill, elapsed/remaining & `Ends at`, Rating chip, theme-synced accent, YouTube-style double-tap seek, and mobile vertical volume slider.
-- **Full-Height Players & Drawers:** Live TV (`Guide`), Movies (`Details`), and Series (`Episodes`) give maximum space to video with slide-over drawers on desktop and bottom sheets on mobile.
-- **Automatic & Optional Manual EPG:** Pulls Xtream short EPG and `#EXTM3U x-tvg-url` / `url-tvg` XMLTV feeds automatically (gzip or plain XML), plus optional manual/fallback XMLTV URLs and a 6/12/24h horizontal timeline grid.
-- **Same-Origin Stream Proxy & TMDB:** Authenticated proxy with HMAC-signed HLS tokens, `mpegts.js` fallback for `.ts` live streams, and optional TMDB metadata enrichment.
-- **Themes & Synced Per-User State:** `Inherit (Jellyfin)` plus 5 built-in themes, with Favorites, Recents, theme, player mode, and UI preferences synced per user.
+| Project | Description | Status | Docs |
+| --- | --- | --- | --- |
+| **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.0`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
+| **[Android App](docs/ANDROID.md)** | Native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones & Android TV. Connects to **JellyLive.Server** or **Jellyfin**. | Active (`v1.0`) | [docs/ANDROID.md](docs/ANDROID.md) |
+| **`JellyLive.Server`** | Standalone `.NET 10` HTTP/JSON API + stream proxy + HDHomeRun backend shared by native clients. | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| **`JellyLive.Core`** | Shared pure IPTV/proxy source library (zero Jellyfin dependencies). | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 
-## Documentation
+## Shared Highlights
 
-- **[User Guide](docs/USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, keyboard shortcuts, and screenshots.
-- **[Admin Guide](docs/ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, native Live TV migration, troubleshooting, and admin screenshots.
-- **[Development Guide](docs/DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and test suites (`122` .NET + `26` Node + E2E smoke).
+- **Direct IPTV Sources:** **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** with auto-detect, editing, per-user category/channel filtering, and optional PIN lock.
+- **Unified Live TV, EPG & VOD Experience:** Grouped **Favorites** & **Recent** across Live TV, Movies & Series; consistent `60`-item pagination (`Show more` / `Show all`); clean `E01 · Title` episodes with top Season selector chips and expandable descriptions.
+- **Clean Inline Controls:** Single-row icon-only player controls, inline expanding search (collapses on `Enter` while keeping the filter active), and dirty-state dot indicators on active Search, Filter, and Sort controls.
+- **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, EPG Guide window selection (`6/12/24h`), **Refresh EPG** & **Clear Recents**, and an **About** popup with version & repository links.
 
-## Requirements
+## Quick Start
 
-- **Jellyfin Server** `12.4.0+` (`.NET 10`)
-- **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin
-- Either a **Direct IPTV Source** (M3U / Xtream / Stalker) **or** a native Jellyfin Live TV M3U tuner
+### Jellyfin Plugin
+1. In Jellyfin (`12.4.0+`, `.NET 10`), install the **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin.
+2. Add the plugin repository `https://obelous.dev/upr` under **Dashboard → Plugins → Manage Repositories**.
+3. Install **JellyLive** from **Catalog**, restart Jellyfin, and hard-refresh (`Ctrl+Shift+R`).
 
-## Quick Install
+See the full **[Jellyfin Plugin Documentation](docs/PLUGIN.md)**.
 
-1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add:
-   ```text
-   https://obelous.dev/upr
-   ```
-2. Open **Catalog**, install **JellyLive**, and restart Jellyfin.
-3. Hard-refresh Jellyfin Web (`Ctrl+Shift+R`) and open **Live TV**.
+### Android App (`v1.0`)
+1. Build or install the APK from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
+2. Connect to your **JellyLive.Server** (`http://<lan-ip>:8080`) or your **Jellyfin** server.
 
-For manual builds & sideloading, see the [Development Guide](docs/DEVELOPMENT.md#local-build--sideload).
+See the full **[Android App Documentation](docs/ANDROID.md)**.
+
+## Roadmap
+
+We are actively building out new features and bringing JellyLive to more screens:
+
+- Continued feature parity and polish across **Jellyfin Plugin** and **Android App**
+- **Android TV** D-pad focus polish and living-room navigation refinements
+- **In-app Source Management** on Android
+- Expanded **platform support** (including **LG webOS** and additional client targets)
 
 ## Feedback & Contributing
 

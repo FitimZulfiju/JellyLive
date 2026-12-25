@@ -289,6 +289,15 @@
     }
 
     const searchEl = rootEl.querySelector("#lf-search");
+    const syncSearchDots = () => {
+      const hasSearch = Boolean((state.search || "").trim());
+      for (const dot of rootEl.querySelectorAll(".lf-search-dot")) {
+        dot.hidden = !hasSearch;
+      }
+      for (const btn of rootEl.querySelectorAll("#lf-search-btn, #lf-live-header-search-btn, #lf-vod-header-search-btn")) {
+        btn.classList.toggle("is-dirty", hasSearch);
+      }
+    };
     const wirePaneHeaderSearch = (headerBar, headerBtn, headerInput, onQuery) => {
       if (!headerBar || !headerInput) return;
       let timer = null;
@@ -306,11 +315,28 @@
         else setOpen(true);
       });
       headerInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          window.clearTimeout(timer);
+          const val = headerInput.value;
+          state.search = val;
+          if (searchEl && searchEl.value !== val) searchEl.value = val;
+          const sc = rootEl.querySelector("#lf-search-clear");
+          if (sc) sc.hidden = !val;
+          syncSearchDots();
+          onQuery();
+          headerInput.blur();
+          setOpen(false);
+          return;
+        }
         if (ev.key === "Escape") {
           if (headerInput.value) {
             headerInput.value = "";
             state.search = "";
             if (searchEl) searchEl.value = "";
+            const sc = rootEl.querySelector("#lf-search-clear");
+            if (sc) sc.hidden = true;
+            syncSearchDots();
             onQuery();
           }
           setOpen(false);
@@ -325,13 +351,18 @@
           setOpen(false);
         }
       });
-      headerInput.addEventListener("input", () => {
+      const applyHeaderSearchVal = () => {
         const val = headerInput.value;
         state.search = val;
         if (searchEl && searchEl.value !== val) searchEl.value = val;
+        const sc = rootEl.querySelector("#lf-search-clear");
+        if (sc) sc.hidden = !val;
+        syncSearchDots();
         window.clearTimeout(timer);
         timer = window.setTimeout(onQuery, 180);
-      });
+      };
+      headerInput.addEventListener("input", applyHeaderSearchVal);
+      headerInput.addEventListener("search", applyHeaderSearchVal);
       if (searchEl) {
         searchEl.addEventListener("input", () => {
           if (headerInput.value !== searchEl.value) {
@@ -362,10 +393,12 @@
     const searchBtn = rootEl.querySelector("#lf-search-btn");
     const searchClear = rootEl.querySelector("#lf-search-clear");
     let liveSearchTimer = null;
+    syncSearchDots();
 
     const triggerSearchUpdate = () => {
       state.search = searchEl.value || "";
       if (searchClear) searchClear.hidden = !state.search;
+      syncSearchDots();
       if (state.activeTab === TAB_LIVE) {
         window.clearTimeout(liveSearchTimer);
         liveSearchTimer = window.setTimeout(() => {

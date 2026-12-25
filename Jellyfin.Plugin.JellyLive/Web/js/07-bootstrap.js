@@ -277,7 +277,13 @@
   function syncFilterButtonVisibility() {
     const btn = rootEl?.querySelector("#lf-btn-filter");
     if (!btn) return;
-    btn.hidden = !isDirectSourceActive();
+    const isDirect = isDirectSourceActive();
+    btn.hidden = !isDirect;
+    const srcMeta = isDirect ? state.sources.find((s) => String(s.id ?? s.Id) === String(state.activeSourceId)) : null;
+    const hasFilters = Boolean(srcMeta && (Number(srcMeta.disabledCategoryCount ?? srcMeta.DisabledCategoryCount ?? 0) > 0 || Number(srcMeta.disabledItemCount ?? srcMeta.DisabledItemCount ?? 0) > 0));
+    btn.classList.toggle("has-filters", hasFilters);
+    const fDot = btn.querySelector(".lf-filter-dot");
+    if (fDot) fDot.hidden = !hasFilters;
   }
 
   function renderSourceSelector() {
@@ -366,6 +372,89 @@
       const fCount = Number(srcMeta?.disabledCategoryCount ?? srcMeta?.DisabledCategoryCount ?? 0);
       state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels: mapped, disabledCount: fCount, cachedAt: Date.now() });
       state.channels = mapped;
+
+      // Defer VOD & Series page-1 prefetch slightly so initial Live TV load after hard refresh stays instant
+      window.setTimeout(() => {
+        if (seq !== state.sourceSwitchSeq || String(state.activeSourceId) !== String(sourceId)) return;
+        if (!state.vodPrefetchPromises) state.vodPrefetchPromises = new Map();
+        const cachedVod = state.sourceCache.get(sourceId) || {};
+        const vodPfKey = `${sourceId}:vod`;
+        if ((srcMeta?.supportsVod ?? srcMeta?.SupportsVod) && !(Number(cachedVod.vodTotal) > 0) && !state.directVodAllItems.length && !state.vodPrefetchPromises.has(vodPfKey)) {
+          const vp = apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/vod/items?page=1`, { silent: true })
+            .then((res) => {
+              if (seq !== state.sourceSwitchSeq || String(state.activeSourceId) !== String(sourceId)) return;
+              const seen = new Set();
+              const items = [];
+              for (const raw of res?.items || []) {
+                const vid = raw.id ?? raw.Id;
+                if (vid && !seen.has(vid)) {
+                  seen.add(vid);
+                  items.push({
+                    Id: vid,
+                    Name: raw.name ?? raw.Name ?? "Untitled",
+                    Type: "Movie",
+                    ProductionYear: raw.year ?? raw.Year ?? "",
+                    CommunityRating: raw.rating ?? raw.Rating ?? null,
+                    Overview: raw.plot ?? raw.Plot ?? "",
+                    __sourceId: sourceId,
+                    __posterUrl: raw.posterUrl ?? raw.PosterUrl ?? "",
+                    __ext: raw.containerExtension ?? raw.ContainerExtension ?? "mp4",
+                    __duration: raw.duration ?? raw.Duration ?? "",
+                  });
+                }
+              }
+              const total = Math.max(Number(res?.totalItems ?? items.length), items.length);
+              if (!state.directVodAllItems.length) state.directVodAllItems = items;
+              state.directVodTotal = Math.max(state.directVodTotal, total);
+              const prev = state.sourceCache.get(sourceId) || {};
+              state.sourceCache.set(sourceId, { ...prev, vodAllItems: state.directVodAllItems, vodTotal: state.directVodTotal });
+              const lib = state.vodLibraries.find((l) => l.__directKind === "vod");
+              if (lib) lib.__count = state.directVodTotal;
+              if (typeof renderVodToolbar === "function") renderVodToolbar();
+            })
+            .catch(() => { /* silent prefetch */ })
+            .finally(() => { state.vodPrefetchPromises?.delete(vodPfKey); });
+          state.vodPrefetchPromises.set(vodPfKey, vp);
+        }
+        const seriesPfKey = `${sourceId}:series`;
+        if ((srcMeta?.supportsSeries ?? srcMeta?.SupportsSeries) && !(Number(cachedVod.seriesTotal) > 0) && !state.directSeriesAllItems.length && !state.vodPrefetchPromises.has(seriesPfKey)) {
+          const sp = apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/series/items?page=1`, { silent: true })
+            .then((res) => {
+              if (seq !== state.sourceSwitchSeq || String(state.activeSourceId) !== String(sourceId)) return;
+              const seen = new Set();
+              const items = [];
+              for (const raw of res?.items || []) {
+                const sid = raw.id ?? raw.Id;
+                if (sid && !seen.has(sid)) {
+                  seen.add(sid);
+                  items.push({
+                    Id: sid,
+                    Name: raw.name ?? raw.Name ?? "Untitled",
+                    Type: "Series",
+                    ProductionYear: raw.year ?? raw.Year ?? "",
+                    CommunityRating: raw.rating ?? raw.Rating ?? null,
+                    Overview: raw.plot ?? raw.Plot ?? "",
+                    __sourceId: sourceId,
+                    __posterUrl: raw.posterUrl ?? raw.PosterUrl ?? "",
+                    __ext: raw.containerExtension ?? raw.ContainerExtension ?? "mp4",
+                    __duration: raw.duration ?? raw.Duration ?? "",
+                  });
+                }
+              }
+              const total = Math.max(Number(res?.totalItems ?? items.length), items.length);
+              if (!state.directSeriesAllItems.length) state.directSeriesAllItems = items;
+              state.directSeriesTotal = Math.max(state.directSeriesTotal, total);
+              const prev = state.sourceCache.get(sourceId) || {};
+              state.sourceCache.set(sourceId, { ...prev, seriesAllItems: state.directSeriesAllItems, seriesTotal: state.directSeriesTotal });
+              const lib = state.vodLibraries.find((l) => l.__directKind === "series");
+              if (lib) lib.__count = state.directSeriesTotal;
+              if (typeof renderVodToolbar === "function") renderVodToolbar();
+            })
+            .catch(() => { /* silent prefetch */ })
+            .finally(() => { state.vodPrefetchPromises?.delete(seriesPfKey); });
+          state.vodPrefetchPromises.set(seriesPfKey, sp);
+        }
+      }, 2500);
     } catch (err) {
       if (err?.name === "AbortError" || seq !== state.sourceSwitchSeq) return;
       state.channels = [];

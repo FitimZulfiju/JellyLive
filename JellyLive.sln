@@ -1,0 +1,145 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.13.12514.329 stable
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.JellyLive", "Jellyfin.Plugin.JellyLive\Jellyfin.Plugin.JellyLive.csproj", "{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.JellyLive.Tests", "Jellyfin.Plugin.JellyLive.Tests\Jellyfin.Plugin.JellyLive.Tests.csproj", "{66EB0468-E196-4374-BED9-49D007B56D69}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JellyLive.Server", "JellyLive.Server\JellyLive.Server.csproj", "{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JellyLive.Server.Tests", "JellyLive.Server.Tests\JellyLive.Server.Tests.csproj", "{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "JellyLive.Core", "JellyLive.Core", "{11111111-1111-4111-8111-111111111110}"
+	ProjectSection(SolutionItems) = preProject
+		JellyLive.Core\JellyLive.Core.projitems = JellyLive.Core\JellyLive.Core.projitems
+		JellyLive.Core\Services\M3uSourceClient.cs = JellyLive.Core\Services\M3uSourceClient.cs
+		JellyLive.Core\Services\SourceAutoDetector.cs = JellyLive.Core\Services\SourceAutoDetector.cs
+		JellyLive.Core\Services\SourceFilterHelper.cs = JellyLive.Core\Services\SourceFilterHelper.cs
+		JellyLive.Core\Models\SourceModels.cs = JellyLive.Core\Models\SourceModels.cs
+		JellyLive.Core\Services\StalkerClient.cs = JellyLive.Core\Services\StalkerClient.cs
+		JellyLive.Core\Services\StreamProxyService.cs = JellyLive.Core\Services\StreamProxyService.cs
+		JellyLive.Core\Services\TextNormalize.cs = JellyLive.Core\Services\TextNormalize.cs
+		JellyLive.Core\Services\XtreamClient.cs = JellyLive.Core\Services\XtreamClient.cs
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "JellyLive.Android", "JellyLive.Android", "{11111111-1111-4111-8111-111111111104}"
+	ProjectSection(SolutionItems) = preProject
+		.github\workflows\android.yml = .github\workflows\android.yml
+		clients\android\app\src\main\AndroidManifest.xml = clients\android\app\src\main\AndroidManifest.xml
+		clients\android\build.gradle.kts = clients\android\build.gradle.kts
+		clients\android\app\build.gradle.kts = clients\android\app\build.gradle.kts
+		clients\android\app\src\main\java\dev\jellylive\app\MainActivity.kt = clients\android\app\src\main\java\dev\jellylive\app\MainActivity.kt
+		clients\android\README.md = clients\android\README.md
+		clients\android\settings.gradle.kts = clients\android\settings.gradle.kts
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "data", "data", "{11111111-1111-4111-8111-111111111105}"
+	ProjectSection(SolutionItems) = preProject
+		clients\android\app\src\main\java\dev\jellylive\app\data\ApiModels.kt = clients\android\app\src\main\java\dev\jellylive\app\data\ApiModels.kt
+		clients\android\app\src\main\java\dev\jellylive\app\data\JellyfinClient.kt = clients\android\app\src\main\java\dev\jellylive\app\data\JellyfinClient.kt
+		clients\android\app\src\main\java\dev\jellylive\app\data\JellyLiveApiClient.kt = clients\android\app\src\main\java\dev\jellylive\app\data\JellyLiveApiClient.kt
+		clients\android\app\src\main\java\dev\jellylive\app\data\ServerPrefs.kt = clients\android\app\src\main\java\dev\jellylive\app\data\ServerPrefs.kt
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ui", "ui", "{11111111-1111-4111-8111-111111111106}"
+	ProjectSection(SolutionItems) = preProject
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\AddSourceScreen.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\AddSourceScreen.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\ConnectScreen.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\ConnectScreen.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\HomePopovers.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\HomePopovers.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\HomeScreen.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\HomeScreen.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\ManageCategoriesModal.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\ManageCategoriesModal.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\PlayerScreen.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\PlayerScreen.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\screens\SettingsModal.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\screens\SettingsModal.kt
+		clients\android\app\src\main\java\dev\jellylive\app\ui\theme\Theme.kt = clients\android\app\src\main\java\dev\jellylive\app\ui\theme\Theme.kt
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{11111111-1111-4111-8111-111111111108}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "JellyLive.Android.Tests", "JellyLive.Android.Tests", "{11111111-1111-4111-8111-111111111107}"
+	ProjectSection(SolutionItems) = preProject
+		clients\android\app\src\test\java\dev\jellylive\app\data\JellyLiveApiClientTest.kt = clients\android\app\src\test\java\dev\jellylive\app\data\JellyLiveApiClientTest.kt
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Jellyfin.Plugin.JellyLive.WebTests", "Jellyfin.Plugin.JellyLive.WebTests", "{11111111-1111-4111-8111-111111111109}"
+	ProjectSection(SolutionItems) = preProject
+		tests\app.test.js = tests\app.test.js
+		tests\e2e\README.md = tests\e2e\README.md
+		tests\e2e\smoke.spec.mjs = tests\e2e\smoke.spec.mjs
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|x64.Build.0 = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Debug|x86.Build.0 = Debug|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|x64.ActiveCfg = Release|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|x64.Build.0 = Release|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|x86.ActiveCfg = Release|Any CPU
+		{8F44545F-154F-4E7F-83CD-BC8DE8A754A6}.Release|x86.Build.0 = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|x64.Build.0 = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Debug|x86.Build.0 = Debug|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|Any CPU.Build.0 = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|x64.ActiveCfg = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|x64.Build.0 = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|x86.ActiveCfg = Release|Any CPU
+		{66EB0468-E196-4374-BED9-49D007B56D69}.Release|x86.Build.0 = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|x64.Build.0 = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Debug|x86.Build.0 = Debug|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|x64.ActiveCfg = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|x64.Build.0 = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|x86.ActiveCfg = Release|Any CPU
+		{42E52FE8-A2F7-4235-B930-6E9271F5D3DC}.Release|x86.Build.0 = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|x64.Build.0 = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Debug|x86.Build.0 = Debug|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|x64.ActiveCfg = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|x64.Build.0 = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|x86.ActiveCfg = Release|Any CPU
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{66EB0468-E196-4374-BED9-49D007B56D69} = {11111111-1111-4111-8111-111111111108}
+		{CEC83F0A-32AC-4158-8A77-1B6502EC7A1D} = {11111111-1111-4111-8111-111111111108}
+		{11111111-1111-4111-8111-111111111105} = {11111111-1111-4111-8111-111111111104}
+		{11111111-1111-4111-8111-111111111106} = {11111111-1111-4111-8111-111111111104}
+		{11111111-1111-4111-8111-111111111107} = {11111111-1111-4111-8111-111111111108}
+		{11111111-1111-4111-8111-111111111109} = {11111111-1111-4111-8111-111111111108}
+	EndGlobalSection
+	GlobalSection(SharedMSBuildProjectFiles) = preSolution
+		JellyLive.Core\JellyLive.Core.projitems*{42e52fe8-a2f7-4235-b930-6e9271f5d3dc}*SharedItemsImports = 5
+		JellyLive.Core\JellyLive.Core.projitems*{8f44545f-154f-4e7f-83cd-bc8de8a754a6}*SharedItemsImports = 5
+	EndGlobalSection
+EndGlobal
