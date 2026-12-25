@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.6.0.0",
+        "changelog": "v2.6.0.0: Added grouped Favorites/Recent across Live TV, Movies & Series with 60-item pagination, inline expanding header search (collapses on Enter) with dirty-state dot indicators across Search/Filter/Sort, single-row icon-only player controls, top Season selector chips with expandable per-episode descriptions, auto-sizing mobile Episodes sheet, request-coalesced caching & parallel Stalker paging, 50/50 split EPG Data & History in Settings, themed About/Filter/PIN modals, updated tabbed documentation, and JellyLive Android v1.0 companion release",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/download/v2.6.0.0/jellylive_2.6.0.0.zip",
+        "checksum": "208b7db0754360a7af39ec30c9dc7155",
+        "timestamp": "2026-12-25T07:34:18Z"
+      },
+      {
         "version": "2.5.2.0",
         "changelog": "v2.5.2.0: Added Stalker portal Series seasons/episodes support (both series[] episode arrays and nested season_id portals) and episode playback resolution, wired the stream diagnostics card into direct VOD Movies and Series episodes, added server-side MKV/AVI -> fragmented MP4/AAC auto-remux in StreamProxyService (single connection, zero extra probes), removed parallel VOD /probe requests to prevent max-1-connection HTTP 429 bursts, parsed real Duration from ffmpeg stderr (exposed via /duration) plus SourceVodItemDto.Duration and unknown-duration UI handling so Movies and Series show rock-steady timing even when Stalker returns TIME=N/a, added HTTP 456 fast-fail auth mapping, and caught ResolveTargetAsync errors in ProbeAudio",
         "targetAbi": "12.0.0.0",
