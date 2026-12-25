@@ -22,7 +22,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.jellylive.app.data.AppUpdateInfo
 import dev.jellylive.app.data.PlayerMode
+import dev.jellylive.app.data.SourceDto
+import dev.jellylive.app.data.UpdateChecker
 import dev.jellylive.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -41,6 +44,9 @@ fun SettingsModal(
     recentCount: Int,
     isJellyfinMode: Boolean,
     savedJellyfinLabel: String?,
+    sources: List<SourceDto> = emptyList(),
+    activeSourceId: String = "",
+    onDeleteSource: ((SourceDto) -> Unit)? = null,
     onSave: (UserSettingsState) -> Unit,
     onRefreshEpg: suspend () -> Result<String>,
     onClearRecents: () -> Unit,
@@ -63,7 +69,7 @@ fun SettingsModal(
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
-            ?: "1.1"
+            ?: "1.0"
     }
 
     Dialog(
@@ -390,6 +396,11 @@ private fun AboutDialog(
 ) {
     val uriHandler = LocalUriHandler.current
     val repoUrl = "https://github.com/FitimZulfiju/JellyLive"
+    val scope = rememberCoroutineScope()
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateIsError by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -452,6 +463,60 @@ private fun AboutDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = JellyMuted,
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (checkingUpdate) return@OutlinedButton
+                                checkingUpdate = true
+                                updateStatus = null
+                                updateIsError = false
+                                scope.launch {
+                                    UpdateChecker.checkForUpdate(versionName)
+                                        .onSuccess { info ->
+                                            updateInfo = info
+                                            updateIsError = false
+                                            updateStatus = if (info.isUpdateAvailable) {
+                                                "Update available: v${info.latestVersion}"
+                                            } else {
+                                                "You're up to date (v$versionName)."
+                                            }
+                                        }
+                                        .onFailure { ex ->
+                                            updateIsError = true
+                                            updateStatus = ex.message ?: "Could not check for updates."
+                                        }
+                                    checkingUpdate = false
+                                }
+                            },
+                            enabled = !checkingUpdate,
+                            modifier = Modifier.weight(1f).height(34.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = if (checkingUpdate) "Checking…" else "Check for Updates",
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        updateInfo?.takeIf { it.isUpdateAvailable }?.let { info ->
+                            Button(
+                                onClick = { uriHandler.openUri(info.apkUrl.ifBlank { info.releaseUrl }) },
+                                modifier = Modifier.weight(1f).height(34.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text("Download v${info.latestVersion}", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    updateStatus?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (updateIsError) JellyDanger else if (updateInfo?.isUpdateAvailable == true) JellyAccent else JellyMuted,
+                        )
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = { uriHandler.openUri(repoUrl) },

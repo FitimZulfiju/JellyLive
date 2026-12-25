@@ -1,8 +1,15 @@
 package dev.jellylive.app.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -83,6 +90,9 @@ fun HomeScreen(
     onSwitchToJellyLive: () -> Unit,
     onSwitchToJellyfin: () -> Unit,
     onChangeServer: () -> Unit,
+    onPlayingStateChanged: (Boolean) -> Unit = {},
+    inPipMode: Boolean = false,
+    onEnterPip: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val jfClient = remember(jellyfinSession?.deviceId) {
@@ -167,8 +177,22 @@ fun HomeScreen(
     var stagePosMs by remember { mutableLongStateOf(0L) }
     var stageDurMs by remember { mutableLongStateOf(0L) }
 
+    val scope = rememberCoroutineScope()
+
+    val inlineHttpFactory = remember(context) {
+        androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("JellyLive/2.0")
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(25_000)
+    }
+
     val inlinePlayer = remember(context) {
-        ExoPlayer.Builder(context).build().apply { playWhenReady = true }
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(inlineHttpFactory)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply { playWhenReady = true }
     }
 
     DisposableEffect(inlinePlayer) {
@@ -176,19 +200,60 @@ fun HomeScreen(
             override fun onIsPlayingChanged(playing: Boolean) { stagePlaying = playing }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 stageBuffering = playbackState == Player.STATE_BUFFERING
-                if (playbackState == Player.STATE_READY && inlinePlayer.duration > 0L) {
-                    stageDurMs = inlinePlayer.duration
+                if (playbackState == Player.STATE_READY) {
+                    val trackSummary = inlinePlayer.currentTracks.groups.joinToString(",") { g ->
+                        val fmt = if (g.length > 0) g.getTrackFormat(0) else null
+                        "${g.type}:${fmt?.sampleMimeType}:${g.isSelected}:${if (g.length > 0) g.isTrackSupported(0) else false}"
+                    }
+                    android.util.Log.d(
+                        "JellyLive",
+                        "Inline STATE_READY isLive=${stageTarget?.isLive} mime=$stageMime dur=${inlinePlayer.duration} size=${inlinePlayer.videoSize.width}x${inlinePlayer.videoSize.height} playing=${inlinePlayer.isPlaying} tracks=[$trackSummary]",
+                    )
+                    if (inlinePlayer.videoSize.width == 0 && inlinePlayer.videoSize.height == 0) {
+                        val unsupportedVideo = inlinePlayer.currentTracks.groups
+                            .firstOrNull { g -> g.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && g.length > 0 && !g.isTrackSupported(0) }
+                            ?.getTrackFormat(0)?.sampleMimeType
+                        if (!unsupportedVideo.isNullOrBlank()) {
+                            stageBuffering = false
+                            stageError = "Unsupported codec ($unsupportedVideo) — try External Player (VLC / mpv)."
+                        }
+                    }
+                    if (inlinePlayer.duration > 0L) stageDurMs = inlinePlayer.duration
+                } else if (playbackState == Player.STATE_ENDED) {
+                    android.util.Log.d("JellyLive", "Inline STATE_ENDED isLive=${stageTarget?.isLive} pos=${inlinePlayer.currentPosition}")
                 }
+            }
+            override fun onRenderedFirstFrame() {
+                android.util.Log.d("JellyLive", "Inline player onRenderedFirstFrame size=${inlinePlayer.videoSize.width}x${inlinePlayer.videoSize.height}")
             }
             override fun onPlayerError(error: PlaybackException) {
                 val t = stageTarget
-                if (t != null && t.isLive && !stageTriedTs && stageMime == MimeTypes.APPLICATION_M3U8) {
+                val effectiveMime = stageMime ?: t?.let { JellyLiveApiClient.initialMimeType(it) }
+                if (t != null && t.isLive && !stageTriedTs && effectiveMime == MimeTypes.APPLICATION_M3U8) {
                     stageTriedTs = true
                     stageMime = MimeTypes.VIDEO_MP2T
                     return
                 }
+                android.util.Log.w("JellyLive", "Inline player error code=${error.errorCodeName} mime=$effectiveMime cause=${error.cause?.javaClass?.simpleName}")
                 stageBuffering = false
-                stageError = "Stream unavailable (${error.errorCodeName})"
+                stageError = "Diagnosing stream error (${error.errorCodeName})…"
+                if (t != null && client != null && t.directUrl == null) {
+                    scope.launch {
+                        val diag = runCatching { client.diagnose(t) }.getOrNull()
+                        if (diag != null && stageTarget == t) {
+                            val meta = listOfNotNull(
+                                diag.host.takeIf { it.isNotBlank() },
+                                diag.httpStatus?.let { "HTTP $it" },
+                                diag.detectedFormat.takeIf { it.isNotBlank() && it != "unknown" },
+                            ).joinToString(" · ")
+                            stageError = if (meta.isNotBlank()) "${diag.friendlyMessage}\n$meta" else diag.friendlyMessage
+                        } else if (stageTarget == t) {
+                            stageError = "Stream unavailable (${error.errorCodeName})"
+                        }
+                    }
+                } else {
+                    stageError = "Stream unavailable (${error.errorCodeName})"
+                }
             }
         }
         inlinePlayer.addListener(listener)
@@ -196,6 +261,16 @@ fun HomeScreen(
             inlinePlayer.removeListener(listener)
             inlinePlayer.release()
         }
+    }
+
+    val mediaSessionHelper = remember(context, inlinePlayer) {
+        MediaSessionHelper(context.applicationContext, inlinePlayer)
+    }
+    DisposableEffect(mediaSessionHelper) {
+        onDispose { mediaSessionHelper.release() }
+    }
+    LaunchedEffect(stageTarget) {
+        mediaSessionHelper.updateTarget(stageTarget)
     }
 
     LaunchedEffect(inlinePlayer, stageTarget) {
@@ -217,9 +292,26 @@ fun HomeScreen(
             stagePlaying = false; stageBuffering = false; stageError = null
             return@LaunchedEffect
         }
-        val url = t.directUrl ?: client?.buildStreamUrl(t, audioAac = false).orEmpty()
-        if (url.isBlank()) return@LaunchedEffect
         stageBuffering = true; stageError = null
+        val url = t.directUrl ?: runCatching { client?.resolveStreamUrl(t, audioAac = false).orEmpty() }
+            .onFailure { ex ->
+                android.util.Log.w("JellyLive", "resolveStreamUrl failed: ${ex.javaClass.simpleName}: ${ex.message?.replace(Regex("https?://\\S+"), "<URL>")}")
+                stageBuffering = false
+                stageError = ex.message ?: "Could not resolve stream URL."
+            }
+            .getOrDefault("")
+        if (url.isBlank()) {
+            stageBuffering = false
+            return@LaunchedEffect
+        }
+        val headers = client?.getStreamHeaders(t.sourceId).orEmpty()
+        if (headers.isNotEmpty()) {
+            headers["User-Agent"]?.let { inlineHttpFactory.setUserAgent(it) }
+            inlineHttpFactory.setDefaultRequestProperties(headers)
+        } else {
+            inlineHttpFactory.setUserAgent("JellyLive/2.0")
+            inlineHttpFactory.setDefaultRequestProperties(emptyMap())
+        }
         val builder = MediaItem.Builder().setUri(url)
         val mime = stageMime ?: JellyLiveApiClient.initialMimeType(t)
         if (!mime.isNullOrBlank()) builder.setMimeType(mime)
@@ -229,6 +321,7 @@ fun HomeScreen(
     }
 
     LaunchedEffect(stageMuted) { inlinePlayer.volume = if (stageMuted) 0f else 1f }
+    LaunchedEffect(stagePlaying, stageTarget) { onPlayingStateChanged(stagePlaying && stageTarget != null) }
 
     fun playInline(target: PlaybackTarget, queue: List<PlaybackTarget>, seriesId: String? = null) {
         onPushRecent(if (target.kind == "episode" && !seriesId.isNullOrBlank()) seriesId else target.itemId)
@@ -262,17 +355,33 @@ fun HomeScreen(
         onPlay(t, q)
     }
 
-    val scope = rememberCoroutineScope()
-
     fun loadTab(source: SourceDto, targetTab: HomeTab, force: Boolean = false) {
         val normTab = if (targetTab == HomeTab.EPG) HomeTab.LIVE else targetTab
         val sourceChanged = cachedSourceId != source.id
         if (sourceChanged) {
             cachedSourceId = source.id
+            stopInlineStage()
+            stageQueue = emptyList()
+            stageMime = null
+            stageTriedTs = false
             channels = emptyList()
             movies = emptyList()
             seriesList = emptyList()
             loadedTabs = emptySet()
+            activeSeriesId = null
+            activeSeries = null
+            lastSeriesInfo = null
+            seriesError = null
+            search = ""
+            showSearch = false
+            showPaneSearch = false
+            seriesLimit = 60
+            liveGuideEntries = emptyList()
+            liveGuideError = null
+            showLiveGuideSheet = false
+            showVodDetailsDialog = false
+            showCategoryPopover = false
+            showVodPopover = false
         }
         error = null
         selectedCategory = null
@@ -405,12 +514,26 @@ fun HomeScreen(
     val canPrev = stageIdx > 0
     val canNext = stageIdx in 0 until stageQueue.lastIndex
 
+    val isLivePlaying = stagePlaying && stageTarget?.isLive == true
+    val isVodPlaying = stagePlaying && stageTarget?.isLive == false
     val indicatorColor = when {
+        isLivePlaying -> Color(0xFFEF4444)
+        isVodPlaying -> Color(0xFF22C55E)
         stageError != null -> JellyDanger
-        stagePlaying -> Color(0xFF22C55E)
         stageBuffering && stageTarget != null -> JellyWarn
-        else -> JellyMuted.copy(alpha = 0.45f)
+        else -> Color(0xFF94A3B8).copy(alpha = 0.45f)
     }
+    val pulseTransition = rememberInfiniteTransition(label = "livePulse")
+    val livePulseAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "livePulseAlpha",
+    )
+    val effectiveIndicatorColor = if (isLivePlaying || isVodPlaying) indicatorColor.copy(alpha = livePulseAlpha) else indicatorColor
 
     Box(
         modifier = Modifier
@@ -425,15 +548,7 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Image(
-                    painter = painterResource(R.drawable.jellylive_logo),
-                    contentDescription = "JellyLive",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
-                )
-                Box(Modifier.size(9.dp).clip(CircleShape).background(indicatorColor))
-            }
+            HomeHeaderLogo(effectiveIndicatorColor)
 
             if (showSearch) {
                 val topSearchFocus = remember { FocusRequester() }
@@ -527,7 +642,13 @@ fun HomeScreen(
                     sources.forEach { s ->
                         DropdownMenuItem(
                             text = { Text((if (activeSource?.id == s.id) "✓ " else "") + s.name, color = if (activeSource?.id == s.id) JellyAccent else JellyText) },
-                            onClick = { activeSource = s; onSourceSelected(s.id); showSourceMenu = false; loadTab(s, tab) },
+                            onClick = {
+                                val changed = activeSource?.id != s.id
+                                activeSource = s
+                                onSourceSelected(s.id)
+                                showSourceMenu = false
+                                loadTab(s, tab, force = changed)
+                            },
                         )
                     }
                     if (jellyfinSession == null) {
@@ -1136,13 +1257,15 @@ fun HomeScreen(
                         }
                     } else when (tab) {
                         HomeTab.LIVE -> {
-                            val queue = filteredLive.map { c ->
-                                PlaybackTarget(
-                                    sourceId = src.id, sourceName = src.name, kind = "live", itemId = c.id,
-                                    title = c.name, subtitle = c.categoryName,
-                                    ext = if (src.type.equals("xtream", true)) "ts" else null, isLive = true,
-                                    directUrl = if (jellyfinSession != null && jfClient != null) jfClient.buildPlaybackUrl(jellyfinSession, c.id, true) else null,
-                                )
+                            val queue = remember(filteredLive, src.id, src.name, src.type, jellyfinSession) {
+                                filteredLive.map { c ->
+                                    PlaybackTarget(
+                                        sourceId = src.id, sourceName = src.name, kind = "live", itemId = c.id,
+                                        title = c.name, subtitle = c.categoryName,
+                                        ext = if (src.type.equals("xtream", true)) "ts" else null, isLive = true,
+                                        directUrl = if (jellyfinSession != null && jfClient != null) jfClient.buildPlaybackUrl(jellyfinSession, c.id, true) else null,
+                                    )
+                                }
                             }
                             val shownLive = filteredLive.take(liveLimit)
                             if (viewMode == 0) {
@@ -1669,6 +1792,32 @@ fun HomeScreen(
             recentCount = recents.size,
             isJellyfinMode = jellyfinSession != null,
             savedJellyfinLabel = savedJellyfinLabel,
+            sources = sources,
+            activeSourceId = activeSource?.id.orEmpty(),
+            onDeleteSource = if (client is dev.jellylive.app.data.local.LocalJellyLiveClient) { srcToDelete ->
+                scope.launch {
+                    client.deleteSource(srcToDelete.id)
+                    val remaining = runCatching { client.getSources() }.getOrDefault(emptyList())
+                    sources = remaining
+                    if (activeSource?.id == srcToDelete.id) {
+                        stopInlineStage()
+                        channels = emptyList()
+                        movies = emptyList()
+                        seriesList = emptyList()
+                        loadedTabs = emptySet()
+                        val next = remaining.firstOrNull()
+                        activeSource = next
+                        if (next != null) {
+                            onSourceSelected(next.id)
+                            loadTab(next, tab, force = true)
+                        } else {
+                            onSourceSelected("")
+                            showSettingsModal = false
+                            onRequireAddSource()
+                        }
+                    }
+                }
+            } else null,
             onSave = { updated ->
                 onSaveSettings(updated)
                 showSettingsModal = false
@@ -1933,6 +2082,41 @@ fun HomeScreen(
                 }
             }
         }
+        if (inPipMode && stageTarget != null) {
+            PipVideoOverlay(inlinePlayer)
+        }
+    }
+}
+
+@Composable
+private fun HomeHeaderLogo(indicatorColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .border(2.dp, indicatorColor, RoundedCornerShape(10.dp))
+                .padding(3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.jellylive_logo),
+                contentDescription = "JellyLive",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)),
+            )
+        }
+        Box(Modifier.size(9.dp).clip(CircleShape).background(indicatorColor))
+    }
+}
+
+@Composable
+private fun PipVideoOverlay(player: ExoPlayer) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player } },
+            update = { view -> view.player = player },
+        )
     }
 }
 
@@ -2216,42 +2400,45 @@ private fun ChannelCard(
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                 )
-                if (!logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = logoUrl,
-                        contentDescription = title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(width = 58.dp, height = 36.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(JellySurfaceHigh)
-                            .padding(2.dp),
-                    )
-                } else {
-                    Box(
-                        Modifier
-                            .size(width = 58.dp, height = 36.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(JellySurfaceHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Tv, null, tint = JellyAccent, modifier = Modifier.size(18.dp))
+                val logoBorderColor = when {
+                    isPlaying -> Color(0xFFEF4444)
+                    active -> JellyAccent
+                    else -> Color.Transparent
+                }
+                Box(
+                    modifier = Modifier
+                        .size(width = 58.dp, height = 36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(JellySurfaceHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!logoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(3.dp),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Tv, null, tint = if (isPlaying) Color(0xFFEF4444) else JellyAccent, modifier = Modifier.size(18.dp))
+                    }
+                    if (isPlaying || active) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .border(2.5.dp, logoBorderColor, RoundedCornerShape(6.dp)),
+                        )
                     }
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isPlaying) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF22C55E)))
-                    }
-                    Text(
-                        text = title,
-                        color = if (active) JellyAccent else JellyText,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = title,
+                    color = if (active) JellyAccent else JellyText,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (!category.isNullOrBlank()) {
                     Text(category, style = MaterialTheme.typography.labelSmall, color = JellyMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -2298,40 +2485,44 @@ private fun VodListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(width = 38.dp, height = 52.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(JellySurfaceHigh),
-                )
-            } else {
-                Box(
-                    Modifier
-                        .size(width = 38.dp, height = 52.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(JellySurfaceHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Movie, null, tint = JellyMuted, modifier = Modifier.size(18.dp))
+            val posterBorderColor = when {
+                isPlaying -> Color(0xFF22C55E)
+                active -> JellyAccent
+                else -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .size(width = 38.dp, height = 52.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(JellySurfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!imageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(Icons.Rounded.Movie, null, tint = if (isPlaying) Color(0xFF22C55E) else JellyMuted, modifier = Modifier.size(18.dp))
+                }
+                if (isPlaying || active) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .border(2.5.dp, posterBorderColor, RoundedCornerShape(6.dp)),
+                    )
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isPlaying) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF22C55E)))
-                    }
-                    Text(
-                        text = title,
-                        color = if (active) JellyAccent else JellyText,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = title,
+                    color = if (active) JellyAccent else JellyText,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!rating.isNullOrBlank()) {
                         Text("★ $rating", style = MaterialTheme.typography.labelSmall, color = JellyWarn, fontWeight = FontWeight.SemiBold)
@@ -2360,36 +2551,48 @@ private fun PosterCard(
     onToggleFav: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val posterBorderColor = when {
+        isPlaying -> Color(0xFF22C55E)
+        active -> JellyAccent
+        else -> Color.Transparent
+    }
     Surface(
         color = if (active) JellyAccentSoft else Color.Transparent,
         shape = RoundedCornerShape(10.dp),
-        border = if (active) BorderStroke(1.5.dp, JellyAccent) else null,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.68f).clip(RoundedCornerShape(8.dp)).background(JellySurfaceHigh)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.68f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(JellySurfaceHigh),
+            ) {
                 if (!imageUrl.isNullOrBlank()) AsyncImage(imageUrl, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Rounded.Movie, null, tint = JellyMuted, modifier = Modifier.align(Alignment.Center).size(28.dp))
+                else Icon(Icons.Rounded.Movie, null, tint = if (isPlaying) Color(0xFF22C55E) else JellyMuted, modifier = Modifier.align(Alignment.Center).size(28.dp))
                 Box(Modifier.fillMaxWidth().height(38.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
                 if (!rating.isNullOrBlank()) {
                     Surface(color = Color(0xCC101010), shape = RoundedCornerShape(6.dp), modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)) {
                         Text("★ $rating", style = MaterialTheme.typography.labelSmall, color = JellyWarn, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
                     }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (isPlaying) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+                if (isPlaying || active) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .border(2.5.dp, posterBorderColor, RoundedCornerShape(8.dp)),
+                    )
                 }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (active) JellyAccent else JellyText,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) JellyAccent else JellyText,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(meta, style = MaterialTheme.typography.labelSmall, color = JellyMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(

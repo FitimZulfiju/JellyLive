@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-class JellyLiveApiClient(rawBaseUrl: String) {
+open class JellyLiveApiClient(rawBaseUrl: String) {
     val baseUrl: String = normalizeBaseUrl(rawBaseUrl)
 
     private val http = OkHttpClient.Builder()
@@ -19,7 +19,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    suspend fun getInfo(): ServerInfo = withContext(Dispatchers.IO) {
+    open suspend fun getInfo(): ServerInfo = withContext(Dispatchers.IO) {
         val json = getJson("$baseUrl/api/info")
         val caps = json.optJSONObject("capabilities") ?: JSONObject()
         ServerInfo(
@@ -32,7 +32,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    suspend fun getSources(): List<SourceDto> = withContext(Dispatchers.IO) {
+    open suspend fun getSources(): List<SourceDto> = withContext(Dispatchers.IO) {
         val json = getJson("$baseUrl/api/sources")
         val arr = json.optJSONArray("sources") ?: JSONArray()
         buildList {
@@ -52,7 +52,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         }
     }
 
-    suspend fun getLiveChannels(sourceId: String): List<ChannelDto> = withContext(Dispatchers.IO) {
+    open suspend fun getLiveChannels(sourceId: String): List<ChannelDto> = withContext(Dispatchers.IO) {
         val json = getJson("$baseUrl/api/sources/${enc(sourceId)}/live/channels")
         val arr = json.optJSONArray("channels") ?: JSONArray()
         buildList {
@@ -72,15 +72,15 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         }
     }
 
-    suspend fun getVodItems(sourceId: String): List<VodItemDto> = withContext(Dispatchers.IO) {
+    open suspend fun getVodItems(sourceId: String): List<VodItemDto> = withContext(Dispatchers.IO) {
         parseVodList(getJson("$baseUrl/api/sources/${enc(sourceId)}/vod/items"))
     }
 
-    suspend fun getSeriesItems(sourceId: String): List<VodItemDto> = withContext(Dispatchers.IO) {
+    open suspend fun getSeriesItems(sourceId: String): List<VodItemDto> = withContext(Dispatchers.IO) {
         parseVodList(getJson("$baseUrl/api/sources/${enc(sourceId)}/series/items"))
     }
 
-    suspend fun getSeriesInfo(sourceId: String, seriesId: String): SeriesInfoDto = withContext(Dispatchers.IO) {
+    open suspend fun getSeriesInfo(sourceId: String, seriesId: String): SeriesInfoDto = withContext(Dispatchers.IO) {
         val o = getJson("$baseUrl/api/sources/${enc(sourceId)}/series/${enc(seriesId)}")
         val seasonsArr = o.optJSONArray("seasons") ?: JSONArray()
         val seasons = buildList {
@@ -120,7 +120,12 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    fun buildStreamUrl(target: PlaybackTarget, audioAac: Boolean = false): String {
+    open fun getStreamHeaders(sourceId: String): Map<String, String> = emptyMap()
+
+    open suspend fun resolveStreamUrl(target: PlaybackTarget, audioAac: Boolean = false): String =
+        withContext(Dispatchers.IO) { buildStreamUrl(target, audioAac) }
+
+    open fun buildStreamUrl(target: PlaybackTarget, audioAac: Boolean = false): String {
         val params = mutableListOf<String>()
         if (!target.ext.isNullOrBlank()) params += "ext=${enc(target.ext)}"
         if (audioAac && !target.isLive) params += "audio=aac"
@@ -128,7 +133,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         return "$baseUrl/api/stream/${enc(target.sourceId)}/${enc(target.kind)}/${enc(target.itemId)}$query"
     }
 
-    suspend fun diagnose(target: PlaybackTarget): DiagnosticDto = withContext(Dispatchers.IO) {
+    open suspend fun diagnose(target: PlaybackTarget): DiagnosticDto = withContext(Dispatchers.IO) {
         val query = if (!target.ext.isNullOrBlank()) "?ext=${enc(target.ext)}" else ""
         val o = getJson("$baseUrl/api/stream/${enc(target.sourceId)}/${enc(target.kind)}/${enc(target.itemId)}/diagnose$query")
         DiagnosticDto(
@@ -142,14 +147,14 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    suspend fun getDurationSeconds(target: PlaybackTarget): Double? = withContext(Dispatchers.IO) {
+    open suspend fun getDurationSeconds(target: PlaybackTarget): Double? = withContext(Dispatchers.IO) {
         runCatching {
             val o = getJson("$baseUrl/api/stream/${enc(target.sourceId)}/${enc(target.kind)}/${enc(target.itemId)}/duration")
             if (o.isNull("duration")) null else o.optDouble("duration").takeIf { it.isFinite() && it > 0.0 }
         }.getOrNull()
     }
 
-    suspend fun detectSource(raw: String): SourceDetectResult = withContext(Dispatchers.IO) {
+    open suspend fun detectSource(raw: String): SourceDetectResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("raw", raw)
         val o = postJson("$baseUrl/api/sources/detect", body)
         SourceDetectResult(
@@ -163,7 +168,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    suspend fun testSource(req: SourceSaveRequest): SourceTestResult = withContext(Dispatchers.IO) {
+    open suspend fun testSource(req: SourceSaveRequest): SourceTestResult = withContext(Dispatchers.IO) {
         val o = postJson("$baseUrl/api/sources/test", sourcePayloadJson(req))
         SourceTestResult(
             ok = o.optBoolean("ok", o.optBoolean("success", false)),
@@ -171,12 +176,16 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    suspend fun saveSource(req: SourceSaveRequest): String = withContext(Dispatchers.IO) {
+    open suspend fun saveSource(req: SourceSaveRequest): String = withContext(Dispatchers.IO) {
         val o = postJson("$baseUrl/api/sources", sourcePayloadJson(req))
         o.optString("id", "")
     }
 
-    suspend fun getRawCategories(sourceId: String, kind: String): RawCategoriesResponse = withContext(Dispatchers.IO) {
+    open suspend fun deleteSource(sourceId: String): Boolean = false
+
+    open suspend fun getSourceDetails(sourceId: String): SourceSaveRequest? = null
+
+    open suspend fun getRawCategories(sourceId: String, kind: String): RawCategoriesResponse = withContext(Dispatchers.IO) {
         val o = getJson("$baseUrl/api/sources/${enc(sourceId)}/raw-categories?kind=${enc(kind)}")
         val catsArr = o.optJSONArray("categories") ?: JSONArray()
         val cats = buildList {
@@ -196,7 +205,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         )
     }
 
-    suspend fun getRawItems(sourceId: String, kind: String, categoryId: String): List<RawItemDto> = withContext(Dispatchers.IO) {
+    open suspend fun getRawItems(sourceId: String, kind: String, categoryId: String): List<RawItemDto> = withContext(Dispatchers.IO) {
         val o = getJson("$baseUrl/api/sources/${enc(sourceId)}/raw-items?kind=${enc(kind)}&categoryId=${enc(categoryId)}")
         val arr = o.optJSONArray("items") ?: JSONArray()
         buildList {
@@ -207,7 +216,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         }
     }
 
-    suspend fun saveFilters(
+    open suspend fun saveFilters(
         sourceId: String,
         disabledCategoryIds: Set<String>,
         disabledItemIds: Set<String>,
@@ -228,7 +237,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
             }
         }
 
-    suspend fun updateFilterPin(currentPin: String?, newPin: String): Boolean = withContext(Dispatchers.IO) {
+    open suspend fun updateFilterPin(currentPin: String?, newPin: String): Boolean = withContext(Dispatchers.IO) {
         val payload = JSONObject()
             .put("currentPin", currentPin ?: "")
             .put("pin", newPin.trim())
@@ -246,7 +255,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         }
     }
 
-    suspend fun verifyFilterPin(pin: String): Boolean = withContext(Dispatchers.IO) {
+    open suspend fun verifyFilterPin(pin: String): Boolean = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("pin", pin.trim())
         val req = Request.Builder()
             .url("$baseUrl/api/sources/filters/pin/verify")
@@ -255,7 +264,7 @@ class JellyLiveApiClient(rawBaseUrl: String) {
         http.newCall(req).execute().use { resp -> resp.isSuccessful }
     }
 
-    suspend fun getChannelEpg(sourceId: String, channelId: String, limit: Int = 12): List<EpgEntryDto> =
+    open suspend fun getChannelEpg(sourceId: String, channelId: String, limit: Int = 12): List<EpgEntryDto> =
         withContext(Dispatchers.IO) {
             val o = getJson("$baseUrl/api/sources/${enc(sourceId)}/epg/${enc(channelId)}?limit=$limit")
             val arr = o.optJSONArray("entries") ?: JSONArray()

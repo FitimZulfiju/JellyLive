@@ -26,6 +26,9 @@ JellyLive/
 ├── JellyLive.Server/                     # Standalone HTTP/JSON + stream proxy + HDHomeRun backend (.NET 10)
 ├── JellyLive.Server.Tests/               # Server API/contract xUnit tests (5 tests)
 ├── clients/android/                      # Native Kotlin + Jetpack Compose + Media3 APK (dev.jellylive.app)
+│   ├── app/src/main/java/dev/jellylive/app/data/
+│   │   ├── local/                        # Built-in On Device mode (M3U, Xtream, Stalker, Auto-Detect, store)
+│   │   └── UpdateChecker.kt              # GitHub Releases APK update checker (jellylive-android-v*.apk)
 │   └── CHANGELOG.md                      # Auto-updated by release.yml when Android changes ship
 ├── tests/                                # Node.js unit/contract tests (26 tests) & Playwright E2E smoke
 └── docs/                                 # Tabbed documentation (PLUGIN, ANDROID, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)

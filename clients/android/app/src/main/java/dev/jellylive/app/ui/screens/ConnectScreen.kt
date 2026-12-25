@@ -32,6 +32,7 @@ import dev.jellylive.app.data.ServerMode
 import dev.jellylive.app.ui.theme.*
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectScreen(
     initialMode: ServerMode,
@@ -39,13 +40,14 @@ fun ConnectScreen(
     initialJellyfinUrl: String,
     initialJellyfinUser: String,
     deviceId: String,
+    onConnectedLocal: () -> Unit,
     onConnectedServer: (JellyLiveApiClient, ServerInfo) -> Unit,
     onConnectedJellyfin: (JellyfinSession) -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     var mode by remember { mutableStateOf(initialMode) }
-    var serverUrl by remember { mutableStateOf(initialUrl.ifBlank { "http://192.168.1.4:8080" }) }
-    var jfUrl by remember { mutableStateOf(initialJellyfinUrl.ifBlank { "http://192.168.1.4:8097" }) }
+    var serverUrl by remember { mutableStateOf(initialUrl) }
+    var jfUrl by remember { mutableStateOf(initialJellyfinUrl) }
     var jfUser by remember { mutableStateOf(initialJellyfinUser) }
     var jfPassword by remember { mutableStateOf("") }
 
@@ -55,6 +57,10 @@ fun ConnectScreen(
 
     fun connect() {
         error = null
+        if (mode == ServerMode.LOCAL) {
+            onConnectedLocal()
+            return
+        }
         if (mode == ServerMode.JELLYLIVE) {
             val cleaned = serverUrl.trim()
             if (cleaned.isBlank()) {
@@ -139,7 +145,11 @@ fun ConnectScreen(
                             color = JellyText,
                         )
                         Text(
-                            text = if (mode == ServerMode.JELLYFIN) "Sign in to Jellyfin" else "Connect to JellyLive.Server",
+                            text = when (mode) {
+                                ServerMode.LOCAL -> "Use built-in on-device server (no external host)"
+                                ServerMode.JELLYFIN -> "Sign in to Jellyfin"
+                                ServerMode.JELLYLIVE -> "Connect to JellyLive.Server"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = JellyMuted,
                         )
@@ -147,26 +157,58 @@ fun ConnectScreen(
                 }
 
                 // Server mode switcher
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     ServerMode.entries.forEach { m ->
-                        val icon = if (m == ServerMode.JELLYFIN) Icons.Rounded.LiveTv else Icons.Rounded.Dns
+                        val icon = when (m) {
+                            ServerMode.LOCAL -> Icons.Rounded.PhoneAndroid
+                            ServerMode.JELLYFIN -> Icons.Rounded.LiveTv
+                            ServerMode.JELLYLIVE -> Icons.Rounded.Dns
+                        }
                         FilterChip(
                             selected = mode == m,
                             onClick = { mode = m; error = null },
-                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(m.label) },
+                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            label = { Text(m.label, maxLines = 1) },
                         )
                     }
                 }
 
-                if (mode == ServerMode.JELLYLIVE) {
+                if (mode == ServerMode.LOCAL) {
+                    Surface(
+                        color = JellyBg,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, JellyBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Built-in standalone mode",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = JellyText,
+                            )
+                            Text(
+                                text = "Runs M3U, Xtream Codes, and Stalker Portal directly on this phone or TV — no external PC or Jellyfin server needed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = JellyMuted,
+                            )
+                        }
+                    }
+                } else if (mode == ServerMode.JELLYLIVE) {
                     OutlinedTextField(
                         value = serverUrl,
                         onValueChange = { serverUrl = it; error = null },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = JellyMuted, modifier = Modifier.size(18.dp)) },
                         label = { Text("Server URL") },
-                        placeholder = { Text("http://192.168.1.4:8080") },
+                        placeholder = { Text("http://192.168.1.x:8080") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         keyboardOptions = KeyboardOptions(
@@ -182,7 +224,7 @@ fun ConnectScreen(
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = JellyMuted, modifier = Modifier.size(18.dp)) },
                         label = { Text("Jellyfin Server URL") },
-                        placeholder = { Text("http://192.168.1.4:8097") },
+                        placeholder = { Text("http://192.168.1.x:8097") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
@@ -258,13 +300,21 @@ fun ConnectScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = if (mode == ServerMode.JELLYFIN) Icons.AutoMirrored.Rounded.Login else Icons.Rounded.Bolt,
+                                imageVector = when (mode) {
+                                    ServerMode.LOCAL -> Icons.Rounded.PhoneAndroid
+                                    ServerMode.JELLYFIN -> Icons.AutoMirrored.Rounded.Login
+                                    ServerMode.JELLYLIVE -> Icons.Rounded.Bolt
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (mode == ServerMode.JELLYFIN) "Sign In" else "Connect",
+                                text = when (mode) {
+                                    ServerMode.LOCAL -> "Use On Device"
+                                    ServerMode.JELLYFIN -> "Sign In"
+                                    ServerMode.JELLYLIVE -> "Connect"
+                                },
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }

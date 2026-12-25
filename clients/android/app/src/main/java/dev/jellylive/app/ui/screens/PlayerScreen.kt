@@ -76,6 +76,9 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onPrev: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
+    onPlayingStateChanged: (Boolean) -> Unit = {},
+    inPipMode: Boolean = false,
+    onEnterPip: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -85,17 +88,16 @@ fun PlayerScreen(
 
     // External player mode: launch VLC / MX Player / mpv / Just Player via Android Intent.
     if (playerMode == PlayerMode.EXTERNAL) {
-        val streamUrl = remember(target) {
-            target.directUrl ?: client?.buildStreamUrl(target, audioAac = false).orEmpty()
-        }
-        var launched by remember(streamUrl) { mutableStateOf(false) }
-        var launchError by remember(streamUrl) { mutableStateOf<String?>(null) }
+        var streamUrl by remember(target) { mutableStateOf(target.directUrl.orEmpty()) }
+        var launched by remember(target) { mutableStateOf(false) }
+        var launchError by remember(target) { mutableStateOf<String?>(null) }
 
-        fun openExternal() {
+        fun openExternal(url: String = streamUrl) {
+            if (url.isBlank()) return
             runCatching {
                 val mime = JellyLiveApiClient.initialMimeType(target) ?: "video/*"
                 val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.parse(streamUrl), mime)
+                    setDataAndType(Uri.parse(url), mime)
                     putExtra("title", target.title)
                 }
                 val chooser = Intent.createChooser(intent, "Open with player")
@@ -107,7 +109,13 @@ fun PlayerScreen(
             }
         }
 
-        LaunchedEffect(streamUrl) { openExternal() }
+        LaunchedEffect(target) {
+            val resolved = target.directUrl ?: runCatching { client?.resolveStreamUrl(target, audioAac = false).orEmpty() }
+                .onFailure { ex -> launchError = ex.message ?: "Could not resolve stream URL." }
+                .getOrDefault("")
+            streamUrl = resolved
+            if (resolved.isNotBlank()) openExternal(resolved)
+        }
 
         Box(
             modifier = Modifier.fillMaxSize().background(JellyBg).padding(24.dp),
@@ -160,14 +168,22 @@ fun PlayerScreen(
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var streamInfoText by remember { mutableStateOf("") }
 
-    val streamUrl = remember(target, audioAac, retryNonce) {
-        target.directUrl ?: client?.buildStreamUrl(target, audioAac = audioAac).orEmpty()
+    var streamUrl by remember(target, audioAac, retryNonce) { mutableStateOf(target.directUrl.orEmpty()) }
+
+    val playerHttpFactory = remember(context) {
+        androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("JellyLive/2.0")
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(25_000)
     }
 
     val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context).build().apply {
-            playWhenReady = true
-        }
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(playerHttpFactory)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply { playWhenReady = true }
     }
 
     // Keep screen on & hide system bars while in player; restore on exit.
@@ -282,11 +298,38 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(streamUrl, mimeOverride) {
+    LaunchedEffect(target, audioAac, retryNonce, mimeOverride) {
         isBuffering = true
         diagnostic = null
         rawError = null
-        val itemBuilder = MediaItem.Builder().setUri(streamUrl)
+        val resolved = if (streamUrl.isNotBlank()) streamUrl else {
+            runCatching { target.directUrl ?: client?.resolveStreamUrl(target, audioAac = audioAac).orEmpty() }
+                .onFailure { ex ->
+                    isBuffering = false
+                    rawError = "RESOLVE_ERROR"
+                    diagnostic = DiagnosticDto(
+                        host = "on-device",
+                        reachable = false,
+                        httpStatus = null,
+                        contentType = "",
+                        detectedFormat = "unknown",
+                        errorKind = "resolve_error",
+                        friendlyMessage = ex.message ?: "Could not resolve stream URL.",
+                    )
+                }
+                .getOrDefault("")
+        }
+        if (resolved.isBlank()) return@LaunchedEffect
+        streamUrl = resolved
+        val headers = client?.getStreamHeaders(target.sourceId).orEmpty()
+        if (headers.isNotEmpty()) {
+            headers["User-Agent"]?.let { playerHttpFactory.setUserAgent(it) }
+            playerHttpFactory.setDefaultRequestProperties(headers)
+        } else {
+            playerHttpFactory.setUserAgent("JellyLive/2.0")
+            playerHttpFactory.setDefaultRequestProperties(emptyMap())
+        }
+        val itemBuilder = MediaItem.Builder().setUri(resolved)
         if (!mimeOverride.isNullOrBlank()) {
             itemBuilder.setMimeType(mimeOverride)
         }
@@ -302,6 +345,7 @@ fun PlayerScreen(
     LaunchedEffect(speed) {
         exoPlayer.setPlaybackSpeed(speed)
     }
+    LaunchedEffect(isPlaying) { onPlayingStateChanged(isPlaying) }
 
     // Poll steady duration fallback from /api/stream/.../duration
     LaunchedEffect(target) {

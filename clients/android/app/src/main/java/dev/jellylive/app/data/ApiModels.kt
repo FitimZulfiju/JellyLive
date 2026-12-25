@@ -120,9 +120,11 @@ data class SourceSaveRequest(
     val password: String = "",
     val macAddress: String = "",
     val enabled: Boolean = true,
+    val id: String = "",
 )
 
 enum class ServerMode(val key: String, val label: String) {
+    LOCAL("local", "On Device"),
     JELLYLIVE("jellylive", "JellyLive.Server"),
     JELLYFIN("jellyfin", "Jellyfin Server");
 

@@ -7,13 +7,13 @@
   <a href="DEVELOPMENT.md">Development</a>
 </p>
 
-# JellyLive — Android App (`v1.1`)
+# JellyLive — Android App (`v1.0`)
 
 The **JellyLive Android App** is a native **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** client (`dev.jellylive.app`) designed for phones and Android TV.
 
-It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyLive.Core` with the plugin) or directly to a **Jellyfin** server — with zero duplicated IPTV parsing or portal logic.
+It works in **three modes** — **On Device** (built-in native Kotlin support for M3U, Xtream Codes & Stalker Portal with zero external server required), **`JellyLive.Server`** (standalone backend sharing `JellyLive.Core` with the plugin), or directly against a **Jellyfin** server.
 
-> **Active Development:** `v1.1` is our latest Android release. We are continuing to add new features, Android TV D-pad refinements, in-app source management, and support for additional platforms.
+> **Active Development:** `v1.0` is our latest Android release. We are continuing to add new features, Android TV D-pad refinements, and support for additional platforms.
 
 ## Screenshots
 
@@ -32,7 +32,10 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 
 ## Features
 
-- **Dual Backend Support:** Switch smoothly between **JellyLive.Server** (`http://<lan-ip>:8080`) and **Jellyfin** from Settings or the Connect screen.
+- **Triple Backend Support (On Device + Server + Jellyfin):** Choose **On Device** (built-in M3U, Xtream Codes, Stalker Portal, Auto-Detect & short EPG — no PC/server needed), **`JellyLive.Server`** (`http://<lan-ip>:8080`), or **Jellyfin** directly from the Connect screen or Settings.
+- **In-App Source Management (Add / Edit / Delete):** Manage saved sources directly inside **+ Add Source** (auto-detect on paste, edit in place, delete) and view/delete them in **Settings → Server & Sources**. Clean source switching stops playback and resets filters/search/EPG state automatically.
+- **Real On-Device Stream Diagnostics:** When a stream fails, probes headers and the first bytes (`Range: bytes=0-2047`) to display `host · HTTP status · detected format` (`hls`, `mpegts`, `mp4`, `mkv`, `html`, `empty`) plus unsupported-codec detection (e.g. `video/mpeg2`).
+- **Automatic Update Checker:** Silently checks GitHub Releases (`jellylive-android-v*.apk`) once on startup and adds a manual **Check for Updates** button inside **Settings → About JellyLive** with direct APK download.
 - **Unified Live TV, Movies, Series & EPG Tabs:** Source switcher, category filter chips, `60`-item pagination (`Show more` / `Show all`) across Live TV, Movies, Series, and the EPG Guide.
 - **Grouped Favorites & Recent:** Live TV, Movies, and Series grouped under compact centered headers inside **Favorites** and **Recent**, accessible from any tab.
 - **Media3 (ExoPlayer) Player & Single-Row Controls:** Native HLS, MPEG-TS, MP4, and MKV playback with icon-only single-row controls matching the plugin:
@@ -43,7 +46,7 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 - **Consistent Rating & Year Handling:** Normalized 1-decimal ratings (`7.0`, `7.2`, etc.) and smart year extraction/sorting (handles both ISO dates and years embedded in titles).
 - **Inline Search & Dirty-State Badges:** Top toolbar search expands inline (hiding Refresh & Filter while open, collapsing on `Enter`/Search while keeping the query active), with dot badges on active Search, Filter, and Sort buttons.
 - **Manage Categories with PIN Lock:** Show/hide categories and individual items per source, with optional PIN lock prompting before opening the filter screen.
-- **Compact Settings & About Popup:** Theme picker (matching plugin themes), Player mode selector, EPG Guide Window (`6/12/24h`), Server & Sources quick actions, a **50/50 split EPG Data & History** section (**Refresh EPG** / **Clear Recents**), and a clickable `v1.0 · About` pill opening the **About JellyLive** dialog (GitHub, Releases, Issues, MIT license).
+- **Compact Settings & About Popup:** Theme picker (matching plugin themes, persisted synchronously on Save), Player mode selector, EPG Guide Window (`6/12/24h`), Server & Sources quick actions, a **50/50 split EPG Data & History** section (**Refresh EPG** / **Clear Recents**), and a clickable `v1.0 · About` pill opening the **About JellyLive** dialog (**Check for Updates**, GitHub, Releases, Issues, MIT license).
 - **Phone + Android TV Ready:** `leanback` and `touchscreen` are optional in `AndroidManifest.xml`, so the same APK installs on both phones and Android TV devices.
 
 ## Tech Stack
@@ -54,9 +57,9 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 
 ## Download (Ready-to-Install APK)
 
-Download the latest **`jellylive-android-v1.1.apk`** directly from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** — no zip extraction or build required.
+Download the latest **`jellylive-android-v1.0.apk`** directly from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** — no zip extraction or build required.
 
-- **Direct APK (`v1.1`):** https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.2/jellylive-android-v1.1.apk
+- **Direct APK (`v1.0`):** https://github.com/FitimZulfiju/JellyLive/releases/latest
 - Install directly on your Android phone or Android TV (enable *Install unknown apps* if prompted).
 
 ## Build & Install
@@ -81,7 +84,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Planned Next
 
-- Full in-app **Manage Sources** screen on Android
 - Enhanced **Android TV** D-pad focus polish
 - Continued feature parity with the [Jellyfin Plugin](PLUGIN.md)
 - Expansion to additional platforms (e.g. **LG webOS**)

@@ -8,7 +8,7 @@ class ServerPrefs(context: Context) {
 
     var serverMode: ServerMode
         get() = ServerMode.fromKey(prefs.getString(KEY_SERVER_MODE, ServerMode.JELLYLIVE.key))
-        set(value) = prefs.edit().putString(KEY_SERVER_MODE, value.key).apply()
+        set(value) { prefs.edit().putString(KEY_SERVER_MODE, value.key).commit() }
 
     var serverUrl: String
         get() = prefs.getString(KEY_SERVER_URL, "") ?: ""
@@ -98,7 +98,7 @@ class ServerPrefs(context: Context) {
 
     var themeKey: String
         get() = prefs.getString(KEY_THEME, "default") ?: "default"
-        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+        set(value) { prefs.edit().putString(KEY_THEME, value).commit() }
 
     var defaultTab: String
         get() = prefs.getString(KEY_DEFAULT_TAB, "live") ?: "live"

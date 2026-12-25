@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.jellylive.app.data.JellyLiveApiClient
+import dev.jellylive.app.data.SourceDto
 import dev.jellylive.app.data.SourceSaveRequest
+import dev.jellylive.app.data.local.LocalJellyLiveClient
 import dev.jellylive.app.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,14 +43,77 @@ fun AddSourceScreen(
     var password by remember { mutableStateOf("") }
     var macAddress by remember { mutableStateOf("") }
 
+    var editingSourceId by remember { mutableStateOf("") }
+    var savedSources by remember { mutableStateOf<List<SourceDto>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var detectMessage by remember { mutableStateOf<String?>(null) }
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
+    val isLocal = client is LocalJellyLiveClient
+
+    fun reloadSources() {
+        scope.launch {
+            savedSources = runCatching { client.getSources() }.getOrDefault(emptyList())
+        }
+    }
+
+    LaunchedEffect(client) { reloadSources() }
+
+    fun clearForm() {
+        editingSourceId = ""
+        pasteInput = ""
+        lastAutoDetected = ""
+        name = ""
+        sourceType = 0
+        url = ""
+        username = ""
+        password = ""
+        macAddress = ""
+        detectMessage = null
+        statusMessage = null
+        statusOk = null
+    }
+
+    fun startEdit(src: SourceDto) {
+        scope.launch {
+            val details = client.getSourceDetails(src.id)
+            if (details != null) {
+                editingSourceId = details.id
+                name = details.name
+                sourceType = details.type
+                url = details.url
+                username = details.username
+                password = details.password
+                macAddress = details.macAddress
+                detectMessage = null
+                statusOk = null
+                statusMessage = null
+            } else {
+                statusOk = false
+                statusMessage = "Edit details are only available for On-Device sources."
+            }
+        }
+    }
+
+    fun deleteSourceItem(src: SourceDto) {
+        scope.launch {
+            val ok = runCatching { client.deleteSource(src.id) }.getOrDefault(false)
+            if (ok) {
+                if (editingSourceId == src.id) clearForm()
+                statusOk = true
+                statusMessage = "Deleted \"${src.name}\"."
+                reloadSources()
+            } else {
+                statusOk = false
+                statusMessage = "Could not delete \"${src.name}\"."
+            }
+        }
+    }
 
     fun currentRequest() = SourceSaveRequest(
+        id = editingSourceId,
         name = name.ifBlank {
             runCatching { java.net.URI(url.trim()).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "IPTV Source"
         },
@@ -166,12 +231,16 @@ fun AddSourceScreen(
                         Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = JellyAccent, modifier = Modifier.size(22.dp))
                         Column {
                             Text(
-                                text = if (isFirstSource) "Add Your First Source" else "Add IPTV Source",
+                                text = when {
+                                    editingSourceId.isNotBlank() -> "Edit IPTV Source"
+                                    isFirstSource -> "Add Your First Source"
+                                    else -> "Add IPTV Source"
+                                },
                                 fontWeight = FontWeight.Bold,
                                 color = JellyText,
                             )
                             Text(
-                                text = "Saved directly on JellyLive.Server",
+                                text = if (isLocal) "Saved locally on this device" else "Saved directly on JellyLive.Server",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = JellyMuted,
                             )
@@ -406,7 +475,92 @@ fun AddSourceScreen(
                             } else {
                                 Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Save & Open", fontWeight = FontWeight.SemiBold)
+                                Text(if (editingSourceId.isNotBlank()) "Update Source" else "Save & Open", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    if (editingSourceId.isNotBlank()) {
+                        TextButton(
+                            onClick = ::clearForm,
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cancel Edit")
+                        }
+                    }
+                }
+            }
+
+            if (savedSources.isNotEmpty()) {
+                Surface(
+                    color = JellySurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, JellyBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = JellyAccent, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Saved Sources (${savedSources.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = JellyText,
+                            )
+                        }
+                        savedSources.forEach { src ->
+                            val isEditing = src.id == editingSourceId
+                            Surface(
+                                color = if (isEditing) JellyAccentSoft else JellySurfaceHigh,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (isEditing) JellyAccentBorder else JellyBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            src.type.equals("Xtream", true) -> Icons.Rounded.LiveTv
+                                            src.type.equals("Stalker", true) -> Icons.Rounded.Router
+                                            else -> Icons.AutoMirrored.Rounded.PlaylistPlay
+                                        },
+                                        contentDescription = null,
+                                        tint = if (isEditing) JellyAccent else JellyMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = src.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = JellyText,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = src.type,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = JellyMuted,
+                                        )
+                                    }
+                                    if (isLocal) {
+                                        IconButton(onClick = { startEdit(src) }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit source", tint = JellyAccent, modifier = Modifier.size(18.dp))
+                                        }
+                                        IconButton(onClick = { deleteSourceItem(src) }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete source", tint = JellyDanger, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

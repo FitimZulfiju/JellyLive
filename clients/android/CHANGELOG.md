@@ -2,16 +2,17 @@
 
 All notable releases of the **JellyLive Android App** (`dev.jellylive.app`).
 
-## v1.1 (2026-12-25)
-
-- chore(release): v2.6.0.2 — auto Android bump/changelog, screenshots & unified docs (abc4fc1)
-
 ## v1.0 (2026-12-25)
 
-- Initial public release of the native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones and Android TV.
-- Dual backend support (**JellyLive.Server** and **Jellyfin**) with inline auto-detect when pasting source URLs or MAC addresses.
-- Unified **Live TV, Movies, Series & EPG Guide** tabs with `60`-item pagination (`Show more` / `Show all`) and grouped **Favorites & Recent**.
-- Single-row icon-only player controls, metadata subtitle under player (`Movie · 1966 · ★ 5.9`), top horizontal Season selector chips, clean `E01 · Title` episodes with expandable descriptions, and auto-sizing mobile Episodes sheet.
-- Inline expanding header search (collapses on `Enter` while keeping the filter active) with dirty-state dot indicators across Search, Filter, and Sort.
-- **Manage Categories** with optional PIN lock and icons across both PIN dialogs.
-- Compact **Settings** modal with **50/50 split EPG Data & History** (**Refresh EPG** / **Clear Recents**) and clickable `v1.0 · About` popup with repository & release links.
+- Added built-in **On Device** mode (`ServerMode.LOCAL`): native Kotlin M3U, Xtream Codes, Stalker Portal, Auto-Detect, and short EPG clients — works completely standalone with no external server required.
+- Kept **JellyLive.Server** and **Jellyfin Server** modes alongside **On Device**; removed hardcoded `192.168.1.4` URL prefills in `ConnectScreen`.
+- Added `FlowRow` wrapping for the 3 server mode chips on narrow phone screens.
+- Added **Saved Sources** list with **Edit** and **Delete** directly inside **+ Add Source**.
+- Added real **on-device stream diagnostics** (`Range: bytes=0-2047`, HTTP status, format sniffing for `hls`/`mpegts`/`mp4`/`mkv`/`html`/`empty`, and unsupported codec detection).
+- Added **in-app GitHub Release update checker** (`UpdateChecker.kt`): automatic check on startup + manual **Check for Updates** button in **Settings → About JellyLive**.
+- Added Spotify-style **MediaSession / Media Notification** controls (Play / Pause / Prev / Next / Stop in notification shade, lock screen, and top island).
+- Polished **logo status ring + status dot** (pulsing red Live TV, pulsing green VOD) and matching **solid borders** around channel logos and VOD posters.
+- Fixed `NetworkOnMainThreadException` on Stalker `create_link`, added `get_profile`, `Referer`, `Accept: */*`, `&mac=`, `auto http://...` fallback, 15s link cache, `CachedEpisodeCmd` series episodes, and per-source ExoPlayer headers.
+- Fixed `OutOfMemoryError` on large Xtream catalogs (`remember`ed live queue + `android:largeHeap="true"`).
+- Fixed clean source switching (stops player, resets filters/search/EPG/series state) and synchronous persistence (`commit()`) for theme and server mode.
+- Initial native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones and Android TV.

@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/JellyLive?label=plugin" alt="Latest Release" /></a>
-  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/badge/Android-v1.1-3DDC84?logo=android&logoColor=white" alt="Android v1.1" /></a>
+  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/badge/Android-v1.0-3DDC84?logo=android&logoColor=white" alt="Android v1.0" /></a>
   <img src="https://img.shields.io/badge/Jellyfin-12.4.0%2B-00A4DC?logo=jellyfin&logoColor=white" alt="Jellyfin 12.4.0+" />
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10.0" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/JellyLive" alt="License" /></a>
@@ -47,7 +47,7 @@
 | Project | Description | Status | Docs |
 | --- | --- | --- | --- |
 | **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.2`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
-| **[Android App](docs/ANDROID.md)** | Native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones & Android TV. Connects to **JellyLive.Server** or **Jellyfin**. | Active (`v1.0`) | [docs/ANDROID.md](docs/ANDROID.md) |
+| **[Android App](docs/ANDROID.md)** | Native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones & Android TV. Works standalone (**On Device**) or connects to **JellyLive.Server** / **Jellyfin**. | Active (`v1.0`) | [docs/ANDROID.md](docs/ANDROID.md) |
 | **`JellyLive.Server`** | Standalone `.NET 10` HTTP/JSON API + stream proxy + HDHomeRun backend shared by native clients. | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | **`JellyLive.Core`** | Shared pure IPTV/proxy source library (zero Jellyfin dependencies). | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 
@@ -67,9 +67,10 @@
 
 See the full **[Jellyfin Plugin Documentation](docs/PLUGIN.md)**.
 
-### Android App (`v1.1`)
-1. Download the ready-to-install APK from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** (`jellylive-android-v1.1.apk`), or build from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
-2. Connect to your **JellyLive.Server** (`http://<lan-ip>:8080`) or your **Jellyfin** server.
+### Android App (`v1.0`)
+1. Download the ready-to-install APK from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** (`jellylive-android-v1.0.apk`), or build from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
+2. Choose **On Device** to add M3U, Xtream Codes, or Stalker sources directly on your phone/TV — or connect to **JellyLive.Server** (`http://<lan-ip>:8080`) or your **Jellyfin** server.
+3. The app checks GitHub Releases automatically for new Android APK versions (also available manually under **Settings → About JellyLive → Check for Updates**).
 
 See the full **[Android App Documentation](docs/ANDROID.md)**.
 
@@ -79,7 +80,6 @@ We are actively building out new features and bringing JellyLive to more screens
 
 - Continued feature parity and polish across **Jellyfin Plugin** and **Android App**
 - **Android TV** D-pad focus polish and living-room navigation refinements
-- **In-app Source Management** on Android
 - Expanded **platform support** (including **LG webOS** and additional client targets)
 
 ## Feedback & Contributing

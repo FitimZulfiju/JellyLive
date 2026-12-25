@@ -6,7 +6,7 @@
 
 # JellyLive Android Client (`v1.0`)
 
-Native **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** APK client (`dev.jellylive.app`) for **JellyLive.Server** and **Jellyfin**.
+Native **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** APK client (`dev.jellylive.app`) with built-in **On Device** mode (M3U, Xtream Codes, Stalker Portal), plus optional **JellyLive.Server** and **Jellyfin** modes.
 
 For full feature documentation, screenshots, architecture details, and roadmap, see **[docs/ANDROID.md](../../docs/ANDROID.md)**.
 
