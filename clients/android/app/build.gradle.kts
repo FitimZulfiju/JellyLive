@@ -12,8 +12,8 @@ android {
         applicationId = "dev.jellylive.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (project.findProperty("androidVersionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("androidVersionName") as String?) ?: "1.0"
     }
 
     buildTypes {

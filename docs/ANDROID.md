@@ -15,6 +15,21 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 
 > **Active Development:** `v1.0` is our baseline Android release. We are continuing to add new features, Android TV D-pad refinements, in-app source management, and support for additional platforms.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="../assets/android/live-tv.jpg" alt="Live TV" width="240" /><br /><sub><strong>Live TV</strong></sub></td>
+    <td align="center"><img src="../assets/android/series.jpg" alt="Series" width="240" /><br /><sub><strong>Series &amp; VOD</strong></sub></td>
+    <td align="center"><img src="../assets/android/episodes.jpg" alt="Episodes" width="240" /><br /><sub><strong>Episodes Sheet</strong></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="../assets/android/categories.jpg" alt="Categories" width="240" /><br /><sub><strong>Categories &amp; Favorites</strong></sub></td>
+    <td align="center"><img src="../assets/android/settings.jpg" alt="Settings" width="240" /><br /><sub><strong>Settings &amp; Themes</strong></sub></td>
+    <td align="center"><img src="../assets/android/add-source.jpg" alt="Add Source" width="240" /><br /><sub><strong>Add Source (Auto Detect)</strong></sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Dual Backend Support:** Switch smoothly between **JellyLive.Server** (`http://<lan-ip>:8080`) and **Jellyfin** from Settings or the Connect screen.

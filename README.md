@@ -30,11 +30,23 @@
 
 ![JellyLive demo - Live TV, VOD and EPG Guide](assets/demo.gif)
 
+### Android App Preview
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/android/live-tv.jpg" alt="JellyLive Android Live TV" width="220" /><br /><sub><strong>Live TV</strong></sub></td>
+    <td align="center"><img src="assets/android/series.jpg" alt="JellyLive Android Series" width="220" /><br /><sub><strong>Series &amp; VOD</strong></sub></td>
+    <td align="center"><img src="assets/android/settings.jpg" alt="JellyLive Android Settings" width="220" /><br /><sub><strong>Settings &amp; Themes</strong></sub></td>
+  </tr>
+</table>
+
+<p align="center"><a href="docs/ANDROID.md#screenshots">View all Android screenshots →</a></p>
+
 ## Projects in This Repository
 
 | Project | Description | Status | Docs |
 | --- | --- | --- | --- |
-| **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.1`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
+| **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.2`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
 | **[Android App](docs/ANDROID.md)** | Native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones & Android TV. Connects to **JellyLive.Server** or **Jellyfin**. | Active (`v1.0`) | [docs/ANDROID.md](docs/ANDROID.md) |
 | **`JellyLive.Server`** | Standalone `.NET 10` HTTP/JSON API + stream proxy + HDHomeRun backend shared by native clients. | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | **`JellyLive.Core`** | Shared pure IPTV/proxy source library (zero Jellyfin dependencies). | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |

@@ -1,6 +1,15 @@
+<p align="center">
+  <a href="../README.md">Overview</a> &nbsp;·&nbsp;
+  <a href="PLUGIN.md">Jellyfin Plugin</a> &nbsp;·&nbsp;
+  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
+  <strong>User Guide</strong> &nbsp;·&nbsp;
+  <a href="ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
+  <a href="DEVELOPMENT.md">Development</a>
+</p>
+
 # JellyLive User Guide
 
-Everything viewers need to watch **Live TV**, **Movies**, **Series**, and the **EPG Guide** inside JellyLive.
+Everything viewers need to watch **Live TV**, **Movies**, **Series**, and the **EPG Guide** inside JellyLive (applies to the **Jellyfin Plugin** and mirrored closely in the **[Android App](ANDROID.md)**).
 
 ---
 
@@ -68,8 +77,8 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 | **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate unless you choose **All** or **Custom library names**. |
 | **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
 | **EPG Guide Window** | `12 hours` | Choose `6`, `12`, or `24` hours for the timeline grid. |
-| **Refresh EPG** | — | Triggers Jellyfin's `Refresh Guide` task (admins), refreshes XMLTV feeds, and reloads EPG views. |
-| **Clear Recently Watched** | — | Clears saved recently watched channels. |
+| **EPG Data / History** | — | Split 50/50 row: **Refresh EPG** (reloads EPG listings) and **Clear Recents** (removes saved watch history). |
+| **About** | — | Clickable footer version pill (`vX.Y.Z · About`) opening the **About JellyLive** popup with GitHub, Releases, Issues & MIT license links. |
 
 ---
 

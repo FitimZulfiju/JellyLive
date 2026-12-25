@@ -2,7 +2,7 @@
 
 Run JellyLive's core IPTV engine (`M3U`, `Xtream Codes`, `Stalker Portal`) **outside Jellyfin** as a lightweight Docker service and installable PWA - with built-in **HDHomeRun tuner emulation** for **Plex** and **Emby**, plus a standard **M3U playlist export** for VLC, Kodi, Threadfin, and Dispatcharr.
 
-> Uses the exact same core source files as `Jellyfin.Plugin.JellyLive` via MSBuild source links (single source of truth, zero duplication, plugin packaging untouched).
+> Shares the exact same core source files as `Jellyfin.Plugin.JellyLive` via the `JellyLive.Core` shared project (`.projitems`) — single source of truth, zero duplication, single-DLL plugin packaging untouched.
 
 ## Quick Start (Docker)
 

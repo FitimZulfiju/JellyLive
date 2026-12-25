@@ -6,15 +6,19 @@ Thanks for helping improve **JellyLive**!
 
 ### Prerequisites
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (or newer)
-- Node.js 20+ (optional, for `node --check` syntax validation on `Web/app.js`)
+- Node.js 22+ (for JS syntax check and Node tests)
+- JDK 17+ & Android SDK (`compileSdk 35`) if working on `clients/android/`
 - A local or test Jellyfin `12.4.0+` server with the **File Transformation** plugin installed
 
 ### Building & Testing Locally
 ```bash
-node --check Jellyfin.Plugin.JellyLive/Web/app.js
+# JS syntax check (concatenated Web/js/*.js)
+tmp=$(mktemp --suffix=.js) && for f in $(ls Jellyfin.Plugin.JellyLive/Web/js/*.js | LC_ALL=C sort); do cat "$f" >> "$tmp"; printf '\n' >> "$tmp"; done && node --check "$tmp" && rm -f "$tmp"
+
 node --test tests/app.test.js
 node tests/e2e/smoke.spec.mjs
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
+dotnet test JellyLive.Server.Tests/JellyLive.Server.Tests.csproj -c Release
 dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj -c Release
 ```
 
@@ -36,6 +40,6 @@ Jellyfin.Plugin.JellyLive/bin/Release/net10.0/Jellyfin.Plugin.JellyLive.dll
 - **Clean stream teardown:** Any playback path must release `ActiveEncodings` and `LiveStreamId` on switch, close, or unload.
 
 ## Releasing (Maintainers)
-1. Bump `<Version>`, `<AssemblyVersion>`, and `<FileVersion>` in `Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj` (and `version` in `build.yaml`).
-2. Commit to `main` and push a tag `vX.Y.Z` (e.g. `git tag v2.0.0 && git push origin v2.0.0`).
-3. The `Release Plugin` GitHub Actions workflow builds the `.zip`, calculates its MD5 checksum, creates the GitHub Release, and updates `manifest.json` automatically.
+1. Bump `<Version>`, `<AssemblyVersion>`, and `<FileVersion>` in `Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj` (and `version` + `changelog` in `build.yaml`).
+2. Commit to `main` and push a tag `vX.Y.Z.W` (e.g. `git tag -a v2.6.0.2 -m "JellyLive v2.6.0.2" && git push origin v2.6.0.2`).
+3. The `Release Plugin` workflow builds `jellylive_<ver>.zip`, auto-bumps and builds `jellylive-android-v<androidVer>.apk` when `clients/android/` or `JellyLive.Core/` changed, publishes both to the GitHub Release with split changelogs, and updates `manifest.json` + docs + `clients/android/CHANGELOG.md` (via commit or PR).

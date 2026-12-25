@@ -8,7 +8,12 @@
 
 Native **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** APK client (`dev.jellylive.app`) for **JellyLive.Server** and **Jellyfin**.
 
-For full feature documentation, architecture details, and roadmap, see **[docs/ANDROID.md](../../docs/ANDROID.md)**.
+For full feature documentation, screenshots, architecture details, and roadmap, see **[docs/ANDROID.md](../../docs/ANDROID.md)**.
+
+## Download & Changelog
+
+- **Latest APK:** [GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest) (`jellylive-android-v1.0.apk`)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Quick Build
 
