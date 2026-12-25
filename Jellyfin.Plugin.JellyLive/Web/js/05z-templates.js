@@ -55,6 +55,7 @@
           <button type="button" id="lf-btn-refresh" class="lf-btn lf-btn-icon" title="Refresh Live TV" aria-label="Refresh Live TV">${ICONS.refresh}</button>
           <button type="button" id="lf-btn-filter" class="lf-btn lf-btn-icon" title="Manage categories & channels" aria-label="Manage categories & channels" hidden style="position:relative;">${ICONS.filter}<span class="lf-sort-dot lf-filter-dot" hidden></span></button>
           <select id="lf-source-select" class="lf-source-select" aria-label="IPTV Source" hidden></select>
+          <button type="button" id="lf-topbar-update-btn" class="lf-topbar-update-btn" title="New version available" aria-label="New version available" hidden>${ICONS.download}<span id="lf-topbar-update-label">Update</span></button>
           <button type="button" id="lf-btn-settings" class="lf-btn lf-btn-icon" title="Settings" aria-label="Settings">${ICONS.settings}</button>
         </div>
       </header>
@@ -337,10 +338,15 @@
             </div>
           </div>
           <p class="lf-about-desc">Fast Live TV, EPG &amp; VOD client for Jellyfin and direct IPTV sources.</p>
+          <div id="lf-about-update-status" class="lf-about-update-status" hidden></div>
+          <div class="lf-about-update-row" hidden>
+            <button type="button" id="lf-about-download-update" class="lf-btn lf-btn-primary" hidden>${ICONS.download}<span>Update</span></button>
+            <button type="button" id="lf-about-restart-jf" class="lf-btn" hidden>${ICONS.refresh}<span>Restart Jellyfin</span></button>
+          </div>
           <div class="lf-about-links">
-            <a class="lf-btn lf-btn-primary" href="${repo}" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a class="lf-btn" href="${repo}/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-            <a class="lf-btn" href="${repo}/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
+            <a class="lf-btn lf-btn-primary" href="${repo}" target="_blank" rel="noopener noreferrer">${ICONS.github}<span>GitHub</span></a>
+            <a class="lf-btn" href="${repo}/releases" target="_blank" rel="noopener noreferrer">${ICONS.tag}<span>Releases</span></a>
+            <a class="lf-btn" href="${repo}/issues" target="_blank" rel="noopener noreferrer">${ICONS.bug}<span>Report Issue</span></a>
           </div>
         </div>
         <div class="lf-settings-footer">

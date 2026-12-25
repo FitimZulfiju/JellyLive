@@ -723,7 +723,7 @@
 .lf-ep-list {
   display: flex;
   flex-direction: column;
-  gap: 0.3125rem;
+  gap: 0;
 }
 
 .lf-ep-item {
@@ -731,20 +731,30 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.625rem;
-  padding: 0.4375rem 0.625rem;
-  border-radius: 0.4375rem;
-  background: var(--lf-surface-2);
-  border: 0.0625rem solid var(--lf-border);
+  padding: 0.5rem 0.625rem;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-left: 0.1875rem solid transparent;
+  border-bottom: 0.0625rem solid var(--lf-border);
   color: var(--lf-text);
   font-size: 0.82rem;
   cursor: pointer;
   text-align: left;
+  transition: background 120ms ease, border-left-color 120ms ease;
 }
 
-.lf-ep-item:hover,
+.lf-ep-item:last-child {
+  border-bottom: 0;
+}
+
+.lf-ep-item:hover {
+  background: var(--lf-surface-2);
+}
+
 .lf-ep-item.active {
   background: var(--lf-accent-soft);
-  border-color: var(--lf-accent-border);
+  border-left-color: var(--lf-accent);
 }
 
 html.jellylive-active .mainDrawer,

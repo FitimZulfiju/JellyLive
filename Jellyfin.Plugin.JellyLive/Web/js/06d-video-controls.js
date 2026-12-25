@@ -833,12 +833,15 @@
       syncFsBtn();
       fsBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
+        fsBtn.blur();
         toggleFullscreen(video);
         syncFsBtn();
       });
       document.addEventListener("fullscreenchange", () => {
         if (!getFullscreenElement() && !document.querySelector(".lf-fake-fullscreen")) {
           document.body.classList.remove("lf-fs-lock");
+        } else {
+          poke();
         }
         syncFsBtn();
       });
@@ -1070,14 +1073,6 @@
       }
 
       video.addEventListener("click", () => {
-        const isCoarse = window.matchMedia?.("(pointer: coarse)").matches;
-        if (isCoarse && !video.paused && !video.ended && !box.classList.contains("lf-vctl-active")) {
-          // On touch screens, first tap reveals controls instead of pausing unexpectedly
-          poke();
-          return;
-        }
-        if (video.paused || video.ended) void video.play().catch(() => {});
-        else video.pause();
         poke();
       });
       const seekFlashEl = document.createElement("div");
@@ -1159,6 +1154,8 @@
       video.addEventListener("loadedmetadata", syncTime);
 
       box.addEventListener("mousemove", poke);
+      box.addEventListener("pointermove", poke);
+      box.addEventListener("touchstart", () => poke(), { passive: true });
       box.addEventListener("mouseenter", poke);
       box.addEventListener("mouseleave", () => {
         window.clearTimeout(idleTimer);
@@ -1220,7 +1217,22 @@
         return;
       }
       const tag = (document.activeElement?.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea") return;
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (ev.key === " " || ev.code === "Space") {
+        if (tag === "button" || tag === "a") return;
+        const activeVideo = rootEl.querySelector(state.activeTab === TAB_LIVE ? "#lf-video" : "#lf-vod-video");
+        if (activeVideo && (activeVideo.currentSrc || activeVideo.src)) {
+          ev.preventDefault();
+          if (activeVideo.paused || activeVideo.ended) void activeVideo.play().catch(() => {});
+          else activeVideo.pause();
+          const box = activeVideo.closest(".lf-player-box");
+          if (box) {
+            box.classList.add("lf-vctl-active");
+            box.classList.remove("lf-vctl-idle");
+          }
+        }
+        return;
+      }
       if (ev.key === "/") {
         ev.preventDefault();
         rootEl.querySelector("#lf-search")?.focus();
@@ -1230,8 +1242,9 @@
       } else if (state.activeTab === TAB_LIVE && ev.key === "ArrowDown") {
         ev.preventDefault();
         zap(1);
-      } else if (state.activeTab === TAB_LIVE && ev.key.toLowerCase() === "f") {
-        rootEl.querySelector("#lf-btn-fs")?.click();
+      } else if (ev.key.toLowerCase() === "f") {
+        const fsBtnEl = rootEl.querySelector(state.activeTab === TAB_LIVE ? "#lf-btn-fs" : "#lf-vod-btn-fs");
+        fsBtnEl?.click();
       }
     });
 

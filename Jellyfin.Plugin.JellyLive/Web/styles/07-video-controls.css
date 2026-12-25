@@ -24,7 +24,7 @@
   pointer-events: auto;
 }
 
-.lf-player-box.lf-vctl-idle .lf-vctl {
+.lf-player-box.lf-vctl-idle:not(:focus-within):not(.lf-vctl-paused):not(.lf-vctl-active) .lf-vctl {
   opacity: 0;
   pointer-events: none;
 }
@@ -202,9 +202,23 @@
   color: #fff;
 }
 
+.lf-player-box:fullscreen .lf-vctl,
+.lf-player-box:-webkit-full-screen .lf-vctl,
+.lf-player-box.lf-fake-fullscreen .lf-vctl {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100001;
+  padding: 1.5rem calc(1rem + env(safe-area-inset-right, 0px)) calc(0.875rem + env(safe-area-inset-bottom, 0px)) calc(1rem + env(safe-area-inset-left, 0px));
+  background: linear-gradient(transparent, rgba(15, 20, 30, 0.78) 45%, rgba(15, 20, 30, 0.94));
+  border-top: 0.0625rem solid rgba(255, 255, 255, 0.08);
+}
+
 .lf-player-box:fullscreen .lf-vctl-settings,
 .lf-player-box:-webkit-full-screen .lf-vctl-settings,
 .lf-player-box.lf-fake-fullscreen .lf-vctl-settings {
+  z-index: 100002;
   justify-content: flex-start;
   gap: 0.75rem;
   padding: 1rem 1.125rem;
@@ -491,6 +505,20 @@
 
 .lf-ep-mobile-trigger:not([hidden]) {
   display: inline-flex;
+}
+
+@media (min-width: 769px) {
+  #lf-ep-mobile-trigger:not([hidden]) {
+    width: auto !important;
+    min-width: auto !important;
+    padding: 0 0.625rem !important;
+    gap: 0.375rem !important;
+  }
+
+  #lf-ep-mobile-trigger #lf-ep-mobile-label {
+    display: inline !important;
+    white-space: nowrap;
+  }
 }
 
 @property --lf-ep-angle {

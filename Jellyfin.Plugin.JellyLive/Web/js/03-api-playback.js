@@ -657,8 +657,17 @@
           void diagnoseAndShow(reason, ext);
           return false;
         };
-        const playWithMpegts = async (hlsReason = "") => {
+        let mpegtsRetries = 0;
+        let mpegtsReconnectTimer = null;
+        const clearMpegtsTimer = () => {
+          if (mpegtsReconnectTimer) {
+            window.clearTimeout(mpegtsReconnectTimer);
+            mpegtsReconnectTimer = null;
+          }
+        };
+        const playWithMpegts = async (hlsReason = "", isReconnect = false) => {
           if (isStale()) return;
+          clearMpegtsTimer();
           // Destroy HLS first so max-1 providers never see 2 concurrent connections
           // and audio cannot keep playing behind an error overlay.
           destroyDirectHls();
@@ -691,22 +700,57 @@
             { type: "mpegts", isLive: true, url: tsUrl },
             {
               enableWorker: false,
+              enableStashBuffer: true,
+              stashInitialSize: 128 * 1024,
               lazyLoad: false,
               autoCleanupSourceBuffer: true,
-              autoCleanupMaxBackwardDuration: 15,
-              autoCleanupMinBackwardDuration: 8,
+              autoCleanupMaxBackwardDuration: 30,
+              autoCleanupMinBackwardDuration: 15,
               fixAudioTimestampGap: true,
             }
           );
           state.mpegts = player;
           player.attachMediaElement(videoEl);
           player.load();
-          player.on(mpegts.Events.ERROR, (errType, errDetail) => {
+          let stableTimer = window.setTimeout(() => {
+            if (!isStale() && !videoEl.paused && !videoEl.ended) mpegtsRetries = 0;
+          }, 20000);
+          const scheduleMpegtsReconnect = (reasonText) => {
+            window.clearTimeout(stableTimer);
+            if (isStale() || videoEl.paused) return;
+            if (mpegtsRetries < 5) {
+              mpegtsRetries++;
+              const delayMs = 600 * mpegtsRetries;
+              setPlayerStatus(`Reconnecting ${channel.Name}… (${mpegtsRetries}/5)`);
+              mpegtsReconnectTimer = window.setTimeout(() => {
+                if (!isStale() && !videoEl.paused) void playWithMpegts(hlsReason, true);
+              }, delayMs);
+              return;
+            }
+            void diagnoseAndShow(reasonText, "ts");
+          };
+          player.on(mpegts.Events.LOADING_COMPLETE, () => {
             if (isStale()) return;
-            void diagnoseAndShow(`Stream failed (MPEG-TS ${errDetail || errType || "error"}).`, "ts");
+            scheduleMpegtsReconnect("Stream ended unexpectedly by the provider.");
           });
+          player.on(mpegts.Events.ERROR, (errType, errDetail, info) => {
+            if (isStale()) return;
+            window.clearTimeout(stableTimer);
+            const code = Number(info?.code || 0);
+            const isHardBlock = code === 401 || code === 403 || code === 404 || code === 409 || code === 429 || code === 451 || code === 456 || code === 460 || code === 461;
+            const detail = `Stream failed (MPEG-TS ${errDetail || errType || "error"}).`;
+            if (isHardBlock) {
+              void diagnoseAndShow(detail, "ts");
+              return;
+            }
+            scheduleMpegtsReconnect(detail);
+          });
+          abort.signal.addEventListener("abort", () => {
+            window.clearTimeout(stableTimer);
+            clearMpegtsTimer();
+          }, { once: true });
           videoEl.play().catch(() => {});
-          setPlayerStatus("");
+          if (!isReconnect) setPlayerStatus("");
         };
         const HlsCtor = await ensureHlsJs();
         if (isStale()) return;
