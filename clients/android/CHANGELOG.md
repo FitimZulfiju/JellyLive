@@ -2,6 +2,10 @@
 
 All notable releases of the **JellyLive Android App** (`dev.jellylive.app`).
 
+## v1.1 (2026-12-25)
+
+- feat(android): v1.0 — On Device mode, Edit/Delete sources, diagnostics, update checker & media controls (3c5db91)
+
 ## v1.0 (2026-12-25)
 
 - Added built-in **On Device** mode (`ServerMode.LOCAL`): native Kotlin M3U, Xtream Codes, Stalker Portal, Auto-Detect, and short EPG clients — works completely standalone with no external server required.
