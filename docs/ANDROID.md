@@ -37,6 +37,13 @@ It connects either to **`JellyLive.Server`** (standalone backend sharing `JellyL
 - **Media Playback:** AndroidX Media3 (ExoPlayer — HLS, MPEG-TS, MP4, MKV)
 - **SDK:** `minSdk 24`, `targetSdk 35`, `compileSdk 35`, JDK 17+
 
+## Download (Ready-to-Install APK)
+
+Download the latest **`jellylive-android-v1.0.apk`** directly from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** — no zip extraction or build required.
+
+- **Direct APK (`v1.0`):** https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.1/jellylive-android-v1.0.apk
+- Install directly on your Android phone or Android TV (enable *Install unknown apps* if prompted).
+
 ## Build & Install
 
 ### Android Studio

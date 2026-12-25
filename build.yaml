@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.6.0.0"
+version: "2.6.0.1"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -15,7 +15,7 @@ description: >
   Watched.
 owner: "FitimZulfiju"
 category: "Live TV"
-imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/jellyfin-plugin-jellylive/main/assets/logo.png"
+imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.6.0.0: Added grouped Favorites/Recent across Live TV, Movies & Series with 60-item pagination, inline expanding header search (collapses on Enter) with dirty-state dot indicators across Search/Filter/Sort, single-row icon-only player controls, top Season selector chips with expandable per-episode descriptions, auto-sizing mobile Episodes sheet, request-coalesced caching & parallel Stalker paging, 50/50 split EPG Data & History in Settings, themed About/Filter/PIN modals, updated tabbed documentation, and JellyLive Android v1.0 companion release."
+changelog: "v2.6.0.1: Renamed repository to FitimZulfiju/JellyLive, updated all repo/source/doc links (with GitHub redirects preserving existing plugin installs), and automated Android APK builds and release attachments in release.yml."

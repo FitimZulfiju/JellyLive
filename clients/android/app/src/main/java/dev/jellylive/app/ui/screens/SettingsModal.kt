@@ -389,7 +389,7 @@ private fun AboutDialog(
     onDismiss: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    val repoUrl = "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive"
+    val repoUrl = "https://github.com/FitimZulfiju/JellyLive"
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(

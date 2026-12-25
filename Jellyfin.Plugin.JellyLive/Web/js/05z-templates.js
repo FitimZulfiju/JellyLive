@@ -321,7 +321,7 @@
   }
 
   function renderAboutModalHtml() {
-    const repo = "https://github.com/FitimZulfiju/jellyfin-plugin-jellylive";
+    const repo = "https://github.com/FitimZulfiju/JellyLive";
     return `
       <div class="lf-modal lf-about-modal" role="dialog" aria-modal="true" aria-labelledby="lf-about-heading">
         <div class="lf-settings-header">

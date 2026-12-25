@@ -14,12 +14,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/jellyfin-plugin-jellylive?label=plugin" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Android-v1.0-3DDC84?logo=android&logoColor=white" alt="Android v1.0" />
+  <a href="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/JellyLive?label=plugin" alt="Latest Release" /></a>
+  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/badge/Android-v1.0-3DDC84?logo=android&logoColor=white" alt="Android v1.0" /></a>
   <img src="https://img.shields.io/badge/Jellyfin-12.4.0%2B-00A4DC?logo=jellyfin&logoColor=white" alt="Jellyfin 12.4.0+" />
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10.0" />
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/jellyfin-plugin-jellylive" alt="License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/JellyLive" alt="License" /></a>
 </p>
 
 **JellyLive** is a fast, modern **Live TV, EPG Guide, and VOD (Movies & Series)** suite supporting **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources — available both as a native **Jellyfin Plugin** and as a standalone **Android App**.
@@ -34,7 +34,7 @@
 
 | Project | Description | Status | Docs |
 | --- | --- | --- | --- |
-| **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.0`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
+| **[Jellyfin Plugin](docs/PLUGIN.md)** | Single-DLL `.NET 10` plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive Live TV, EPG & VOD experience. | Active (`v2.6.0.1`) | [docs/PLUGIN.md](docs/PLUGIN.md) |
 | **[Android App](docs/ANDROID.md)** | Native Kotlin + Jetpack Compose + Media3 (ExoPlayer) client for phones & Android TV. Connects to **JellyLive.Server** or **Jellyfin**. | Active (`v1.0`) | [docs/ANDROID.md](docs/ANDROID.md) |
 | **`JellyLive.Server`** | Standalone `.NET 10` HTTP/JSON API + stream proxy + HDHomeRun backend shared by native clients. | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | **`JellyLive.Core`** | Shared pure IPTV/proxy source library (zero Jellyfin dependencies). | Active | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
@@ -56,7 +56,7 @@
 See the full **[Jellyfin Plugin Documentation](docs/PLUGIN.md)**.
 
 ### Android App (`v1.0`)
-1. Build or install the APK from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
+1. Download the ready-to-install APK from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** (`jellylive-android-v1.0.apk`), or build from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
 2. Connect to your **JellyLive.Server** (`http://<lan-ip>:8080`) or your **Jellyfin** server.
 
 See the full **[Android App Documentation](docs/ANDROID.md)**.
@@ -72,8 +72,8 @@ We are actively building out new features and bringing JellyLive to more screens
 
 ## Feedback & Contributing
 
-- Bugs & feature requests: https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/issues
-- Discussions: https://github.com/FitimZulfiju/jellyfin-plugin-jellylive/discussions
+- Bugs & feature requests: https://github.com/FitimZulfiju/JellyLive/issues
+- Discussions: https://github.com/FitimZulfiju/JellyLive/discussions
 - Contributing guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
