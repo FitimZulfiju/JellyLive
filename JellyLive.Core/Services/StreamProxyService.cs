@@ -7,6 +7,9 @@ public sealed partial class StreamProxyService
     private readonly ConcurrentDictionary<string, TokenEntry> _tokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ProbeCacheEntry> _audioProbeCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, double> _streamDurations = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HlsRemuxSession> _hlsSessionsByToken = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _hlsTokenByKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _hlsLock = new(1, 1);
     private readonly byte[] _hmacKey = RandomNumberGenerator.GetBytes(32);
 
     private const int MaxRedirects = 5;
@@ -14,6 +17,7 @@ public sealed partial class StreamProxyService
     private const string ProxyUserAgent = "VLC/3.0.20 LibVLC/3.0.20";
     private static readonly TimeSpan TokenTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan HlsIdleTimeout = TimeSpan.FromSeconds(45);
     private static readonly HashSet<string> IncompatibleAudioCodecs = new(StringComparer.OrdinalIgnoreCase)
     {
         "ac3", "eac3", "ec3", "ac4", "dts", "dca", "truehd", "mlp", "lpcm",
@@ -718,6 +722,283 @@ public sealed partial class StreamProxyService
     }
 
     private sealed record TokenEntry(string Url, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders, DateTimeOffset ExpiresAt);
+
+    private sealed class HlsRemuxSession
+    {
+        public required string Token { get; init; }
+        public required string Key { get; init; }
+        public required string Directory { get; init; }
+        public required System.Diagnostics.Process Process { get; init; }
+        public DateTimeOffset LastAccessUtc { get; set; } = DateTimeOffset.UtcNow;
+
+        public bool IsAlive
+        {
+            get
+            {
+                try { return !Process.HasExited; }
+                catch { return false; }
+            }
+        }
+
+        public void DisposeSafe()
+        {
+            try
+            {
+                if (!Process.HasExited)
+                {
+                    Process.Kill(entireProcessTree: true);
+                }
+            }
+            catch { /* best effort */ }
+            try { Process.Dispose(); } catch { /* best effort */ }
+            try
+            {
+                if (System.IO.Directory.Exists(Directory))
+                {
+                    System.IO.Directory.Delete(Directory, recursive: true);
+                }
+            }
+            catch { /* best effort */ }
+        }
+    }
+
+    private void PruneHlsSessions()
+    {
+        var cutoff = DateTimeOffset.UtcNow - HlsIdleTimeout;
+        foreach (var (token, sess) in _hlsSessionsByToken)
+        {
+            if (sess.LastAccessUtc < cutoff || !sess.IsAlive)
+            {
+                if (_hlsSessionsByToken.TryRemove(token, out var removed))
+                {
+                    if (_hlsTokenByKey.TryGetValue(removed.Key, out var cur) && string.Equals(cur, token, StringComparison.Ordinal))
+                    {
+                        _hlsTokenByKey.TryRemove(removed.Key, out _);
+                    }
+                    removed.DisposeSafe();
+                }
+            }
+        }
+    }
+
+    public async Task<(string? Playlist, string? Error)> GetOrStartHlsRemuxPlaylistAsync(
+        string sessionKey,
+        string targetUrl,
+        string? userAgent,
+        string segmentBasePath,
+        CancellationToken cancellationToken)
+    {
+        PruneHlsSessions();
+        var ffmpegPath = FindToolPath("ffmpeg");
+        if (string.IsNullOrEmpty(ffmpegPath))
+        {
+            return (null, "FFmpeg is not available on the Jellyfin server.");
+        }
+
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return (null, "Unsupported stream URL scheme.");
+        }
+
+        HlsRemuxSession? sess = null;
+        await _hlsLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            PruneHlsSessions();
+            if (_hlsTokenByKey.TryGetValue(sessionKey, out var existingToken)
+                && _hlsSessionsByToken.TryGetValue(existingToken, out var existing)
+                && existing.IsAlive)
+            {
+                existing.LastAccessUtc = DateTimeOffset.UtcNow;
+                sess = existing;
+            }
+            else
+            {
+                var token = Guid.NewGuid().ToString("N");
+                var dir = Path.Combine(Path.GetTempPath(), "jellylive-hls", token);
+                Directory.CreateDirectory(dir);
+                var playlistPath = Path.Combine(dir, "live.m3u8");
+                var segPattern = Path.Combine(dir, "seg%05d.ts");
+                var ua = EffectiveUserAgent(userAgent);
+
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = ffmpegPath,
+                    RedirectStandardOutput = false,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("-hide_banner");
+                psi.ArgumentList.Add("-loglevel");
+                psi.ArgumentList.Add("warning");
+                psi.ArgumentList.Add("-user_agent");
+                psi.ArgumentList.Add(ua);
+                psi.ArgumentList.Add("-reconnect");
+                psi.ArgumentList.Add("1");
+                psi.ArgumentList.Add("-reconnect_streamed");
+                psi.ArgumentList.Add("1");
+                psi.ArgumentList.Add("-reconnect_delay_max");
+                psi.ArgumentList.Add("2");
+                psi.ArgumentList.Add("-fflags");
+                psi.ArgumentList.Add("+genpts+discardcorrupt");
+                psi.ArgumentList.Add("-i");
+                psi.ArgumentList.Add(targetUrl);
+                psi.ArgumentList.Add("-map");
+                psi.ArgumentList.Add("0:v:0");
+                psi.ArgumentList.Add("-map");
+                psi.ArgumentList.Add("0:a:0?");
+                psi.ArgumentList.Add("-c:v");
+                psi.ArgumentList.Add("copy");
+                psi.ArgumentList.Add("-c:a");
+                psi.ArgumentList.Add("aac");
+                psi.ArgumentList.Add("-b:a");
+                psi.ArgumentList.Add("128k");
+                psi.ArgumentList.Add("-ac");
+                psi.ArgumentList.Add("2");
+                psi.ArgumentList.Add("-f");
+                psi.ArgumentList.Add("hls");
+                psi.ArgumentList.Add("-hls_time");
+                psi.ArgumentList.Add("2");
+                psi.ArgumentList.Add("-hls_list_size");
+                psi.ArgumentList.Add("6");
+                psi.ArgumentList.Add("-hls_flags");
+                psi.ArgumentList.Add("delete_segments+append_list+independent_segments");
+                psi.ArgumentList.Add("-hls_segment_filename");
+                psi.ArgumentList.Add(segPattern);
+                psi.ArgumentList.Add(playlistPath);
+
+                var proc = System.Diagnostics.Process.Start(psi);
+                if (proc is null)
+                {
+                    try { Directory.Delete(dir, recursive: true); } catch { /* best effort */ }
+                    return (null, "Failed to start FFmpeg remux process.");
+                }
+
+                // Drain stderr asynchronously so ffmpeg never blocks on pipe buffer
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var err = await proc.StandardError.ReadToEndAsync().ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(err))
+                        {
+                            _logger?.LogWarning("JellyLive HLS remux stderr ({Key}): {Err}", sessionKey, err.Length > 400 ? err[..400] : err);
+                        }
+                    }
+                    catch { /* ignore */ }
+                });
+
+                sess = new HlsRemuxSession
+                {
+                    Token = token,
+                    Key = sessionKey,
+                    Directory = dir,
+                    Process = proc,
+                    LastAccessUtc = DateTimeOffset.UtcNow
+                };
+                _hlsSessionsByToken[token] = sess;
+                _hlsTokenByKey[sessionKey] = token;
+            }
+        }
+        finally
+        {
+            _hlsLock.Release();
+        }
+
+        // Wait up to 14s for live.m3u8 to contain at least one .ts segment
+        var m3u8Path = Path.Combine(sess.Directory, "live.m3u8");
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(14);
+        string? rawPlaylist = null;
+        while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+        {
+            sess.LastAccessUtc = DateTimeOffset.UtcNow;
+            if (File.Exists(m3u8Path))
+            {
+                try
+                {
+                    var text = await File.ReadAllTextAsync(m3u8Path, cancellationToken).ConfigureAwait(false);
+                    if (text.Contains(".ts", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rawPlaylist = text;
+                        break;
+                    }
+                }
+                catch (IOException)
+                {
+                    // Being written by ffmpeg right now; retry
+                }
+            }
+            if (!sess.IsAlive)
+            {
+                break;
+            }
+            await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (string.IsNullOrEmpty(rawPlaylist))
+        {
+            if (!sess.IsAlive)
+            {
+                PruneHlsSessions();
+                return (null, "FFmpeg exited before producing HLS segments.");
+            }
+            return (null, "Timed out waiting for HLS segments from FFmpeg.");
+        }
+
+        var prefix = $"{segmentBasePath.TrimEnd('/')}/{sess.Token}/";
+        var lines = rawPlaylist.Split('\n');
+        var sb = new StringBuilder(rawPlaylist.Length + 256);
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length > 0 && !line.StartsWith('#') && line.EndsWith(".ts", StringComparison.OrdinalIgnoreCase))
+            {
+                var safeName = Path.GetFileName(line);
+                sb.Append(prefix).Append(safeName).Append('\n');
+            }
+            else if (line.Length > 0)
+            {
+                sb.Append(line).Append('\n');
+            }
+        }
+        return (sb.ToString(), null);
+    }
+
+    public bool TryGetHlsSegmentPath(string token, string fileName, out string fullPath, out string contentType)
+    {
+        fullPath = string.Empty;
+        contentType = "video/mp2t";
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(fileName))
+        {
+            return false;
+        }
+        if (!_hlsSessionsByToken.TryGetValue(token, out var sess))
+        {
+            return false;
+        }
+        var safeName = Path.GetFileName(fileName);
+        if (!string.Equals(safeName, fileName, StringComparison.Ordinal)
+            || (!HlsSegmentFileRegex().IsMatch(safeName) && !string.Equals(safeName, "live.m3u8", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        var candidate = Path.Combine(sess.Directory, safeName);
+        if (!File.Exists(candidate))
+        {
+            return false;
+        }
+        sess.LastAccessUtc = DateTimeOffset.UtcNow;
+        fullPath = candidate;
+        contentType = safeName.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            ? "application/vnd.apple.mpegurl"
+            : "video/mp2t";
+        return true;
+    }
+
+    [GeneratedRegex(@"^seg\d+\.ts$", RegexOptions.IgnoreCase)]
+    private static partial Regex HlsSegmentFileRegex();
 
     public static double? ParseFfmpegDurationSeconds(string? text)
     {

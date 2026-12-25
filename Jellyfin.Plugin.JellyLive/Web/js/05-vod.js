@@ -606,7 +606,8 @@
       const diagMime = String(d?.contentType ?? d?.ContentType ?? "").toLowerCase();
       const diagFmt = String(d?.detectedFormat ?? d?.DetectedFormat ?? "").toLowerCase();
       const isAlreadyRemuxed = expectedSrc.includes("audio=aac");
-      if (!isAlreadyRemuxed && diagKind === "ok" && (diagFmt === "mkv" || diagMime.includes("matroska") || diagMime.includes("x-msvideo"))) {
+      const isAlreadyHlsRemux = expectedSrc.includes("/hls/live.m3u8");
+      if (!isAlreadyRemuxed && !isAlreadyHlsRemux && diagKind === "ok" && (diagFmt === "mkv" || diagMime.includes("matroska") || diagMime.includes("x-msvideo"))) {
         const sep = expectedSrc.includes("?") ? "&" : "?";
         const remuxUrl = `${expectedSrc}${sep}audio=aac`;
         videoEl.dataset.lfAacBaseUrl = remuxUrl;
@@ -620,6 +621,23 @@
         setVodStatus("");
         setActivity("audio-fix", "Remuxing MKV → MP4", "Browser cannot play MKV directly — remuxing to MP4/AAC.");
         window.setTimeout(() => clearActivity("audio-fix", "Remuxing MKV → MP4", "ok", 2500), 1500);
+        return;
+      }
+      if (isAlreadyRemuxed && !isAlreadyHlsRemux && diagKind === "ok" && videoEl.canPlayType?.("application/vnd.apple.mpegurl")) {
+        const api = getApi();
+        const token = api?.accessToken?.() || "";
+        const hlsUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/hls/live.m3u8`,
+          ext ? { ApiKey: token, ext } : { ApiKey: token }
+        );
+        videoEl.src = hlsUrl;
+        videoEl.load();
+        videoEl.addEventListener("error", () => {
+          void diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, hlsUrl, onRetry);
+        }, { once: true });
+        videoEl.play().catch(() => {});
+        setVodStatus("Converting to HLS for iOS…");
+        videoEl.addEventListener("playing", () => setVodStatus(""), { once: true });
         return;
       }
       showPlayerDiagnosticCard({ Name: label }, d, fallbackMsg, "Direct VOD", {

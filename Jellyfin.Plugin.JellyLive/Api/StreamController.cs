@@ -238,6 +238,65 @@ public sealed class StreamController : ControllerBase
         return (targetUrl, effectiveUa, null);
     }
 
+    [HttpGet("{sourceId}/{kind}/{itemId}/hls/live.m3u8")]
+    [Authorize]
+    public async Task<IActionResult> ProxyHlsRemux(
+        string sourceId,
+        string kind,
+        string itemId,
+        [FromQuery] string? ext,
+        CancellationToken cancellationToken)
+    {
+        string? targetUrl;
+        string? userAgent;
+        try
+        {
+            (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            return StatusCode(ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : StatusCodes.Status502BadGateway);
+        }
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return NotFound();
+        }
+
+        var normKind = kind.Trim().ToLowerInvariant();
+        var sessionKey = $"{CurrentUserId() ?? "anon"}|{sourceId}|{normKind}|{itemId}|{ext ?? ""}";
+        var basePath = $"{Request.PathBase}/JellyLive/stream/hls-seg";
+        var (playlist, error) = await _proxy.GetOrStartHlsRemuxPlaylistAsync(
+            sessionKey, targetUrl, userAgent, basePath, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(playlist))
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = error ?? "Failed to start HLS remux." });
+        }
+
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        return Content(playlist, "application/vnd.apple.mpegurl", Encoding.UTF8);
+    }
+
+    [HttpGet("hls-seg/{token}/{fileName}")]
+    [HttpHead("hls-seg/{token}/{fileName}")]
+    [AllowAnonymous]
+    public async Task ProxyHlsRemuxSegment(string token, string fileName, CancellationToken cancellationToken)
+    {
+        if (!_proxy.TryGetHlsSegmentPath(token, fileName, out var fullPath, out var contentType))
+        {
+            Response.StatusCode = 404;
+            return;
+        }
+
+        Response.ContentType = contentType;
+        Response.Headers.CacheControl = "no-store, no-cache";
+        if (HttpMethods.IsHead(Request.Method))
+        {
+            Response.ContentLength = new FileInfo(fullPath).Length;
+            return;
+        }
+        await Response.SendFileAsync(fullPath, cancellationToken).ConfigureAwait(false);
+    }
+
     [HttpGet("seg/{token}")]
     [HttpHead("seg/{token}")]
     [AllowAnonymous]

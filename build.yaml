@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.6.0.3"
+version: "2.6.0.4"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.6.0.3: Fixed fullscreen Fit OSD visibility & auto-hide on desktop and mobile; restored desktop Episodes button label; simplified episode list rows (divider lines + colored left border); added Space play/pause, F fullscreen, and click-to-reveal controls; added Live TV MPEG-TS auto-reconnect (1/5 to 5/5) with visible status; added About dialog icons, status-colored admin-only Catalog update checker, topbar update pill/mobile icon, direct Catalog install, and Restart Jellyfin button."
+changelog: "v2.6.0.4: Fixed iOS Live TV & VOD playback (Issue #29) — added direct native HLS fallback with error diagnostics and webkit-playsinline, plus on-demand server-side FFmpeg copy-remux to HLS for raw MPEG-TS Live TV and MKV VOD/Series (auto-cleaned after 45s idle); verified on iPhone 13 mini (iOS 26.5) across HLS Live, MPEG-TS Live, and MKV VOD. Improved update checker with hyphen/case-insensitive GUID matching, name fallback, and direct GitHub manifest.json fallback when missing from Jellyfin's Packages catalog."

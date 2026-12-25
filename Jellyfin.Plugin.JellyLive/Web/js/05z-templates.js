@@ -94,7 +94,7 @@
           <main id="lf-live-stage" class="lf-stage lf-series-mode">
             <div class="lf-stage-top">
               <div class="lf-player-box">
-                <video id="lf-video" class="lf-video" playsinline></video>
+                <video id="lf-video" class="lf-video" playsinline webkit-playsinline></video>
                 <div id="lf-player-status" class="lf-player-status">Pick a channel from the list to start watching live.</div>
               </div>
             </div>
@@ -169,7 +169,7 @@
           <main id="lf-vod-stage" class="lf-stage lf-series-mode">
             <div class="lf-stage-top">
               <div class="lf-player-box">
-                <video id="lf-vod-video" class="lf-video" playsinline></video>
+                <video id="lf-vod-video" class="lf-video" playsinline webkit-playsinline></video>
                 <div id="lf-vod-status" class="lf-player-status">Pick a movie or series from the list to start watching.</div>
               </div>
             </div>

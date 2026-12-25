@@ -646,12 +646,49 @@
           if (!isStale()) showPlayerDiagnosticCard(channel, null, fallbackMsg, playerLabel);
         };
 
-        const tryNativeVideoFallback = (reason, ext = "") => {
+        const hlsRemuxUrl = api.getUrl(
+          `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}/hls/live.m3u8`,
+          { ApiKey: token }
+        );
+        const tryNativeVideoFallback = (reason, ext = "", useRemux = false) => {
           if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
             destroyDirectHls();
-            videoEl.src = streamUrl;
-            videoEl.play().catch(() => {});
-            setPlayerStatus("");
+            const nativeUrl = useRemux ? hlsRemuxUrl : (ext === "ts" ? tsUrl : streamUrl);
+            const onNativeError = () => {
+              if (isStale()) return;
+              if (!useRemux) {
+                setPlayerStatus(`Converting ${channel.Name} to HLS for iOS…`);
+                tryNativeVideoFallback(reason, ext, true);
+                return;
+              }
+              const code = videoEl.error?.code || 0;
+              const msg = videoEl.error?.message || reason || `Native playback error (code ${code || "unknown"}).`;
+              void diagnoseAndShow(msg, ext);
+            };
+            const onNativeReady = () => {
+              if (isStale()) return;
+              const p = videoEl.play();
+              if (p && typeof p.catch === "function") {
+                p.catch((err) => {
+                  if (isStale()) return;
+                  if (err?.name === "NotAllowedError") {
+                    setPlayerStatus("Tap Play to start playback.");
+                  } else if (err?.name !== "AbortError") {
+                    if (!useRemux) {
+                      setPlayerStatus(`Converting ${channel.Name} to HLS for iOS…`);
+                      tryNativeVideoFallback(`Playback blocked (${err?.message || err?.name || "error"}).`, ext, true);
+                      return;
+                    }
+                    void diagnoseAndShow(`Playback blocked (${err?.message || err?.name || "error"}).`, ext);
+                  }
+                });
+              }
+            };
+            videoEl.addEventListener("error", onNativeError, { once: true, signal: abort.signal });
+            videoEl.addEventListener("loadedmetadata", onNativeReady, { once: true, signal: abort.signal });
+            videoEl.src = nativeUrl;
+            videoEl.load();
+            onNativeReady();
             return true;
           }
           void diagnoseAndShow(reason, ext);
@@ -819,6 +856,9 @@
           videoEl.addEventListener("play", onDirectResume, { signal: abort.signal });
           hls.loadSource(streamUrl);
           hls.attachMedia(videoEl);
+        } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+          // iOS Safari / WKWebView: go straight to native HLS instead of loading mpegts.js first
+          tryNativeVideoFallback("Browser does not support native HLS playback for this stream.");
         } else {
           await playWithMpegts("");
         }

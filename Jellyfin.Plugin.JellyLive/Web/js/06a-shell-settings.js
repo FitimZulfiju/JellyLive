@@ -157,14 +157,35 @@
       }
       try {
         const JELLYLIVE_GUID = "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90";
-        const packages = await apiJson("Packages");
-        const pkg = Array.isArray(packages)
-          ? packages.find((p) => String(p?.guid || "").toLowerCase() === JELLYLIVE_GUID)
+        const MANIFEST_FALLBACK_URL = "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/manifest.json";
+        const normGuid = (g) => String(g || "").toLowerCase().replace(/-/g, "");
+        const findJellyLivePkg = (list) => Array.isArray(list)
+          ? list.find((p) => normGuid(p?.guid ?? p?.Guid) === normGuid(JELLYLIVE_GUID))
+            || list.find((p) => String(p?.name ?? p?.Name ?? "").trim().toLowerCase() === "jellylive")
           : null;
-        const versions = Array.isArray(pkg?.versions) ? pkg.versions : [];
+        let fromCatalog = true;
+        let pkg = null;
+        try {
+          const packages = await apiJson("Packages");
+          pkg = findJellyLivePkg(packages);
+        } catch {
+          pkg = null;
+        }
+        if (!pkg) {
+          fromCatalog = false;
+          try {
+            const res = await fetch(MANIFEST_FALLBACK_URL, { cache: "no-store" });
+            if (res.ok) {
+              pkg = findJellyLivePkg(await res.json());
+            }
+          } catch {
+            pkg = null;
+          }
+        }
+        const versions = Array.isArray(pkg?.versions ?? pkg?.Versions) ? (pkg.versions ?? pkg.Versions) : [];
         let latestVer = "";
         for (const v of versions) {
-          const ver = String(v?.version || "").trim();
+          const ver = String(v?.version ?? v?.Version ?? "").trim();
           if (ver && (!latestVer || comparePluginVersions(ver, latestVer) > 0)) {
             latestVer = ver;
           }
@@ -173,17 +194,21 @@
         const isNewer = Boolean(latestVer && currentVer && comparePluginVersions(latestVer, currentVer) > 0);
         if (isNewer) {
           const label = `v${latestVer}`;
-          pendingUpdateInfo = { name: String(pkg?.name || "JellyLive"), guid: JELLYLIVE_GUID, version: latestVer };
+          pendingUpdateInfo = fromCatalog
+            ? { name: String(pkg?.name ?? pkg?.Name ?? "JellyLive"), guid: JELLYLIVE_GUID, version: latestVer }
+            : null;
           setUpdateBadge(label);
           if (dlBtn) {
             dlBtn.disabled = false;
             const dlLbl = dlBtn.querySelector("span");
             if (dlLbl) dlLbl.textContent = `Update to ${label}`;
-            dlBtn.hidden = false;
+            dlBtn.hidden = !fromCatalog;
           }
           if (updateRow) updateRow.hidden = false;
           if (statusEl) {
-            statusEl.textContent = `Update available in Catalog: ${label} (installed: v${currentVer})`;
+            statusEl.textContent = fromCatalog
+              ? `Update available in Catalog: ${label} (installed: v${currentVer})`
+              : `Update available on GitHub: ${label} (installed: v${currentVer}) — run Update Plugins in Dashboard to install.`;
             statusEl.dataset.state = "update";
             statusEl.hidden = false;
           }
@@ -199,7 +224,7 @@
             } else {
               statusEl.textContent = currentVer
                 ? `You're up to date (v${currentVer}).`
-                : `Latest in Catalog: v${latestVer}`;
+                : `Latest available: v${latestVer}`;
               statusEl.dataset.state = "ok";
             }
             statusEl.hidden = false;
