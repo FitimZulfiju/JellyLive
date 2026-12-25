@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml"><img src="https://github.com/FitimZulfiju/JellyLive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/github/v/release/FitimZulfiju/JellyLive?label=plugin" alt="Latest Release" /></a>
-  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/badge/Android-v1.0-3DDC84?logo=android&logoColor=white" alt="Android v1.0" /></a>
+  <a href="https://github.com/FitimZulfiju/JellyLive/releases/latest"><img src="https://img.shields.io/badge/Android-v1.1-3DDC84?logo=android&logoColor=white" alt="Android v1.1" /></a>
   <img src="https://img.shields.io/badge/Jellyfin-12.4.0%2B-00A4DC?logo=jellyfin&logoColor=white" alt="Jellyfin 12.4.0+" />
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10.0" />
   <a href="LICENSE"><img src="https://img.shields.io/github/license/FitimZulfiju/JellyLive" alt="License" /></a>
@@ -67,8 +67,8 @@
 
 See the full **[Jellyfin Plugin Documentation](docs/PLUGIN.md)**.
 
-### Android App (`v1.0`)
-1. Download the ready-to-install APK from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** (`jellylive-android-v1.0.apk`), or build from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
+### Android App (`v1.1`)
+1. Download the ready-to-install APK from **[GitHub Releases](https://github.com/FitimZulfiju/JellyLive/releases/latest)** (`jellylive-android-v1.1.apk`), or build from `clients/android/` (JDK 17+ and Android SDK `compileSdk 35`).
 2. Connect to your **JellyLive.Server** (`http://<lan-ip>:8080`) or your **Jellyfin** server.
 
 See the full **[Android App Documentation](docs/ANDROID.md)**.

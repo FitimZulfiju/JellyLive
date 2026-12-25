@@ -63,7 +63,7 @@ fun SettingsModal(
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
-            ?: "1.0"
+            ?: "1.1"
     }
 
     Dialog(

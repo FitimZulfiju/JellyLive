@@ -175,7 +175,7 @@ class JellyfinClient(private val deviceId: String) {
                 "Client=\"JellyLive\"",
                 "Device=\"Android\"",
                 "DeviceId=\"$deviceId\"",
-                "Version=\"1.0\"",
+                "Version=\"1.1\"",
             )
             if (!token.isNullOrBlank()) parts += "Token=\"$token\""
             return "MediaBrowser ${parts.joinToString(", ")}"
