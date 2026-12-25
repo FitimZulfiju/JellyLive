@@ -129,16 +129,19 @@ jobs:
           echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 21
+        if: steps.ver.outputs.android_bumped == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "21"
 
       - name: Setup Gradle
+        if: steps.ver.outputs.android_bumped == 'true'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Android APK
         id: android
+        if: steps.ver.outputs.android_bumped == 'true'
         working-directory: clients/android
         run: |
           ANDROID_CODE="${{ steps.ver.outputs.android_code }}"
@@ -165,7 +168,7 @@ jobs:
           ANDROID_PREV_VER: ${{ steps.ver.outputs.android_prev_name }}
           ANDROID_BUMPED: ${{ steps.ver.outputs.android_bumped }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
-          APK_NAME: ${{ steps.android.outputs.apk_name }}
+          APK_NAME: ${{ steps.android.outputs.apk_name || format('jellylive-android-v{0}.apk', steps.ver.outputs.android_name) }}
           RELEASE_DATE: ${{ steps.ver.outputs.date }}
         run: |
           python3 - <<'PY'
@@ -223,9 +226,12 @@ jobs:
               "| Asset | Version | Download |",
               "| :--- | :--- | :--- |",
               f"| **Jellyfin Plugin** | `v{plugin_ver}` | [{zip_name}]({dl_base}/{zip_name}) |",
-              f"| **Android App** | `v{android_ver}` | [{apk_name}]({dl_base}/{apk_name}) |",
-              "",
           ]
+          if android_bumped:
+              lines.append(f"| **Android App** | `v{android_ver}` | [{apk_name}]({dl_base}/{apk_name}) |")
+          else:
+              lines.append(f"| **Android App** | `v{android_ver}` | Unchanged (see previous release) |")
+          lines.append("")
 
           if summary:
               lines += ["### Summary", summary, ""]
@@ -272,10 +278,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: JellyLive ${{ steps.ver.outputs.tag }} (Android v${{ steps.ver.outputs.android_name }})
+          name: ${{ steps.ver.outputs.android_bumped == 'true' && format('JellyLive {0} (Android v{1})', steps.ver.outputs.tag, steps.ver.outputs.android_name) || format('JellyLive {0}', steps.ver.outputs.tag) }}
           files: |
             dist/${{ steps.pkg.outputs.zip_name }}
-            dist/${{ steps.android.outputs.apk_name }}
+            ${{ steps.ver.outputs.android_bumped == 'true' && format('dist/{0}', steps.android.outputs.apk_name) || '' }}
           body_path: dist/release-notes.md
 
       - name: Update manifest.json & Android version on main
@@ -289,7 +295,7 @@ jobs:
           ANDROID_PREV_VER: ${{ steps.ver.outputs.android_prev_name }}
           ANDROID_BUMPED: ${{ steps.ver.outputs.android_bumped }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
-          APK_NAME: ${{ steps.android.outputs.apk_name }}
+          APK_NAME: ${{ steps.android.outputs.apk_name || format('jellylive-android-v{0}.apk', steps.ver.outputs.android_name) }}
           CHECKSUM: ${{ steps.pkg.outputs.checksum }}
           TIMESTAMP: ${{ steps.ver.outputs.timestamp }}
         run: |
@@ -386,24 +392,25 @@ jobs:
 
           readme_path.write_text(readme, encoding="utf-8")
 
-          # 7. Update docs/ANDROID.md direct APK link (and title if bumped)
-          android_doc_path = pathlib.Path("docs/ANDROID.md")
-          adoc = android_doc_path.read_text(encoding="utf-8")
-          adoc = re.sub(
-              r'https://github\.com/' + re.escape(repo) + r'/releases/download/[^/]+/jellylive-android-v[0-9.]+\.apk',
-              f'https://github.com/{repo}/releases/download/{tag}/{apk_name}',
-              adoc,
-          )
+          # 7. Update docs/ANDROID.md direct APK link & title only when Android was bumped
           if android_bumped:
+              android_doc_path = pathlib.Path("docs/ANDROID.md")
+              adoc = android_doc_path.read_text(encoding="utf-8")
+              adoc = re.sub(
+                  r'https://github\.com/' + re.escape(repo) + r'/releases/download/[^/]+/jellylive-android-v[0-9.]+\.apk',
+                  f'https://github.com/{repo}/releases/download/{tag}/{apk_name}',
+                  adoc,
+              )
               adoc = re.sub(r'# JellyLive — Android App \(`v[0-9.]+`\)', f'# JellyLive — Android App (`v{android_ver}`)', adoc)
               adoc = re.sub(r'\*\*`jellylive-android-v[0-9.]+\.apk`\*\*', f'**`{apk_name}`**', adoc)
               adoc = re.sub(r'\*\*Direct APK \(`v[0-9.]+`\):\*\*', f'**Direct APK (`v{android_ver}`):**', adoc)
               adoc = re.sub(r'`v[0-9.]+` is our baseline', f'`v{android_ver}` is our latest', adoc)
-          android_doc_path.write_text(adoc, encoding="utf-8")
+              android_doc_path.write_text(adoc, encoding="utf-8")
           PY
-          git add manifest.json README.md docs/ANDROID.md
+          git add manifest.json README.md
           if [ "${ANDROID_BUMPED}" = "true" ]; then
-            git add clients/android/app/build.gradle.kts \
+            git add docs/ANDROID.md \
+              clients/android/app/build.gradle.kts \
               clients/android/app/src/main/java/dev/jellylive/app/data/JellyfinClient.kt \
               clients/android/app/src/main/java/dev/jellylive/app/ui/screens/SettingsModal.kt \
               clients/android/app/src/test/java/dev/jellylive/app/data/JellyLiveApiClientTest.kt \
