@@ -21,23 +21,98 @@ builder.Services.AddCors(options =>
 });
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<ServerConfigStore>();
+builder.Services.AddSingleton<JellyLiveDb>();
 builder.Services.AddSingleton<M3uSourceClient>();
 builder.Services.AddSingleton<XtreamClient>();
 builder.Services.AddSingleton<StalkerClient>();
 builder.Services.AddSingleton<StreamProxyService>();
 
 var app = builder.Build();
+var db = app.Services.GetRequiredService<JellyLiveDb>();
+db.EnsureSeedAdminFromEnv();
 app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 var adminToken = Environment.GetEnvironmentVariable("JELLYLIVE_ADMIN_TOKEN");
-bool IsAuthorizedAdmin(HttpRequest req)
+
+bool IsAuthEnabled() => !string.IsNullOrWhiteSpace(adminToken) || db.HasAnyUsers();
+
+static string? ExtractToken(HttpRequest req)
 {
-    if (string.IsNullOrWhiteSpace(adminToken)) return true;
-    var header = req.Headers["X-JellyLive-Token"].FirstOrDefault()
-        ?? req.Headers.Authorization.FirstOrDefault()?.Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase);
-    return string.Equals(header, adminToken, StringComparison.Ordinal);
+    var header = req.Headers["X-JellyLive-Token"].FirstOrDefault();
+    if (!string.IsNullOrWhiteSpace(header)) return header.Trim();
+
+    var auth = req.Headers.Authorization.FirstOrDefault();
+    if (!string.IsNullOrWhiteSpace(auth) && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        return auth["Bearer ".Length..].Trim();
+
+    var q = req.Query["token"].FirstOrDefault();
+    if (!string.IsNullOrWhiteSpace(q)) return q.Trim();
+
+    return null;
+}
+
+AuthPrincipal? GetPrincipal(HttpRequest req)
+{
+    var token = ExtractToken(req);
+    if (string.IsNullOrWhiteSpace(token)) return null;
+
+    if (!string.IsNullOrWhiteSpace(adminToken))
+    {
+        var a = Encoding.UTF8.GetBytes(adminToken);
+        var b = Encoding.UTF8.GetBytes(token);
+        if (a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b))
+            return new AuthPrincipal("env-admin", "admin", UserRoles.Admin, IsEnvToken: true);
+    }
+
+    return db.ResolveSession(token);
+}
+
+bool TryAuthorizeUser(HttpRequest req, out AuthPrincipal? principal)
+{
+    principal = GetPrincipal(req);
+    if (principal is not null) return true;
+    return !IsAuthEnabled();
+}
+
+bool TryAuthorizeRole(HttpRequest req, Func<string, bool> roleCheck, out AuthPrincipal? principal, out bool isForbidden)
+{
+    isForbidden = false;
+    principal = GetPrincipal(req);
+    if (principal is not null)
+    {
+        if (roleCheck(principal.Role)) return true;
+        isForbidden = true;
+        return false;
+    }
+    return !IsAuthEnabled();
+}
+
+bool IsAuthorizedAdmin(HttpRequest req) =>
+    TryAuthorizeRole(req, UserRoles.CanManageSources, out _, out _);
+
+bool IsAuthorizedFilterManager(HttpRequest req, out bool isForbidden) =>
+    TryAuthorizeRole(req, UserRoles.CanManageFilters, out _, out isForbidden);
+
+bool IsSourceAllowedForUser(IptvSourceConfig src, AuthPrincipal? principal, out SourceViewConfig? userView)
+{
+    userView = null;
+    if (principal is null || principal.Role is UserRoles.Admin or UserRoles.Manager) return true;
+
+    var access = db.GetUserSourceAccess(principal.UserId);
+    if (access.Count == 0) return true;
+
+    var match = access.FirstOrDefault(a => string.Equals(a.SourceId, src.Id, StringComparison.OrdinalIgnoreCase));
+    if (match is null) return false;
+
+    userView = new SourceViewConfig
+    {
+        SourceId = match.SourceId,
+        DisabledCategoryIds = match.DisabledCategoryIds,
+        DisabledItemIds = match.DisabledItemIds
+    };
+    return true;
 }
 
 static string BaseUrl(HttpRequest req) => $"{req.Scheme}://{req.Host}";
@@ -95,9 +170,216 @@ app.MapGet("/api/info", () => Results.Ok(new
         autoRemux = true,
         audioTranscode = true,
         hdHomeRun = true,
-        m3uExport = true
+        m3uExport = true,
+        auth = true,
+        multiUser = true,
+        roles = UserRoles.All
     }
 }));
+
+// ── Authentication & Multi-User RBAC (SQLite) ────────────────────────────────
+app.MapGet("/api/auth/status", () =>
+{
+    var userCount = db.CountUsers();
+    var hasEnvToken = !string.IsNullOrWhiteSpace(adminToken);
+    return Results.Ok(new
+    {
+        initialized = userCount > 0 || hasEnvToken,
+        authRequired = userCount > 0 || hasEnvToken,
+        allowBootstrap = userCount == 0,
+        userCount,
+        roles = UserRoles.All
+    });
+});
+
+app.MapPost("/api/auth/setup", (AuthSetupRequest req) =>
+{
+    if (db.HasAnyUsers())
+        return Results.Conflict(new { error = "Server is already initialized. Sign in instead." });
+
+    var username = (req.Username ?? string.Empty).Trim();
+    var password = req.Password ?? string.Empty;
+    if (username.Length < 2 || username.Length > 64)
+        return Results.BadRequest(new { error = "Username must be 2–64 characters." });
+    if (password.Length < 8)
+        return Results.BadRequest(new { error = "Password must be at least 8 characters." });
+
+    try
+    {
+        var user = db.CreateUser(username, password, UserRoles.Admin);
+        var session = db.CreateSession(user, req.DeviceName);
+        return Results.Ok(session);
+    }
+    catch (Exception ex) when (ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Conflict(new { error = "Username already exists." });
+    }
+});
+
+app.MapPost("/api/auth/login", (AuthLoginRequest req) =>
+{
+    var user = db.VerifyCredentials(req.Username ?? string.Empty, req.Password ?? string.Empty);
+    if (user is null)
+        return Results.Json(new { error = "Invalid username or password." }, statusCode: 401);
+
+    var session = db.CreateSession(user, req.DeviceName);
+    return Results.Ok(session);
+});
+
+app.MapPost("/api/auth/logout", (HttpRequest req) =>
+{
+    var token = ExtractToken(req);
+    if (!string.IsNullOrWhiteSpace(token))
+        db.RevokeSession(token);
+    return Results.Ok(new { ok = true });
+});
+
+app.MapGet("/api/auth/me", (HttpRequest req) =>
+{
+    var principal = GetPrincipal(req);
+    if (principal is null)
+        return Results.Unauthorized();
+
+    var assigned = principal.IsEnvToken
+        ? []
+        : db.GetUserSourceAccess(principal.UserId);
+    return Results.Ok(new
+    {
+        user = new
+        {
+            id = principal.UserId,
+            username = principal.Username,
+            role = principal.Role,
+            isEnvToken = principal.IsEnvToken
+        },
+        assignedSources = assigned
+    });
+});
+
+app.MapPut("/api/auth/password", (HttpRequest req, ChangePasswordRequest body) =>
+{
+    var principal = GetPrincipal(req);
+    if (principal is null) return Results.Unauthorized();
+    if (principal.IsEnvToken) return Results.BadRequest(new { error = "Env-token admin password cannot be changed here." });
+
+    var next = body.NewPassword ?? string.Empty;
+    if (next.Length < 8)
+        return Results.BadRequest(new { error = "New password must be at least 8 characters." });
+
+    var ok = db.ChangePassword(principal.UserId, body.CurrentPassword ?? string.Empty, next);
+    return ok ? Results.Ok(new { ok = true }) : Results.Json(new { error = "Current password is incorrect." }, statusCode: 403);
+});
+
+app.MapGet("/api/roles", (HttpRequest req) =>
+{
+    if (!TryAuthorizeUser(req, out _)) return Results.Unauthorized();
+    return Results.Ok(new { roles = db.ListRoles() });
+});
+
+app.MapGet("/api/users", (HttpRequest req) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+    return Results.Ok(new { users = db.ListUsers(), roles = db.ListRoles() });
+});
+
+app.MapPost("/api/users", (HttpRequest req, CreateUserRequest body) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+
+    var username = (body.Username ?? string.Empty).Trim();
+    var password = body.Password ?? string.Empty;
+    if (username.Length < 2 || username.Length > 64)
+        return Results.BadRequest(new { error = "Username must be 2–64 characters." });
+    if (password.Length < 8)
+        return Results.BadRequest(new { error = "Password must be at least 8 characters." });
+    if (!UserRoles.IsValid(body.Role))
+        return Results.BadRequest(new { error = $"Role must be one of: {string.Join(", ", UserRoles.All)}." });
+
+    try
+    {
+        var created = db.CreateUser(username, password, body.Role!);
+        return Results.Ok(new { ok = true, user = created });
+    }
+    catch (Exception ex) when (ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Conflict(new { error = "Username already exists." });
+    }
+});
+
+app.MapPut("/api/users/{userId}", (HttpRequest req, string userId, UpdateUserRequest body) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+
+    if (body.Role is not null && !UserRoles.IsValid(body.Role))
+        return Results.BadRequest(new { error = $"Role must be one of: {string.Join(", ", UserRoles.All)}." });
+    if (body.Password is not null && body.Password.Length < 8)
+        return Results.BadRequest(new { error = "Password must be at least 8 characters." });
+
+    try
+    {
+        var updated = db.UpdateUser(userId, body.Role, body.IsActive, body.Password);
+        return updated ? Results.Ok(new { ok = true, user = db.GetUserById(userId) }) : Results.NotFound();
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.MapDelete("/api/users/{userId}", (HttpRequest req, string userId) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+
+    try
+    {
+        var deleted = db.DeleteUser(userId);
+        return deleted ? Results.Ok(new { ok = true }) : Results.NotFound();
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.MapGet("/api/users/{userId}/sources", (HttpRequest req, string userId) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+
+    if (db.GetUserById(userId) is null) return Results.NotFound();
+    return Results.Ok(new { sources = db.GetUserSourceAccess(userId) });
+});
+
+app.MapPut("/api/users/{userId}/sources", (HttpRequest req, string userId, SetUserSourcesRequest body) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageUsers, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+
+    if (db.GetUserById(userId) is null) return Results.NotFound();
+    db.SetUserSourceAccess(userId, body.Sources ?? []);
+    return Results.Ok(new { ok = true, sources = db.GetUserSourceAccess(userId) });
+});
+
+app.MapGet("/api/user/state", (HttpRequest req) =>
+{
+    var principal = GetPrincipal(req);
+    if (principal is null) return Results.Unauthorized();
+    if (principal.IsEnvToken) return Results.Ok(new UserStateDto([], [], new Dictionary<string, JsonElement>()));
+    return Results.Ok(db.GetUserState(principal.UserId));
+});
+
+app.MapPut("/api/user/state", (HttpRequest req, UserStateDto body) =>
+{
+    var principal = GetPrincipal(req);
+    if (principal is null) return Results.Unauthorized();
+    if (!principal.IsEnvToken)
+        db.SaveUserState(principal.UserId, body);
+    return Results.Ok(new { ok = true });
+});
 
 // ── Plex / Emby HDHomeRun Emulation ──────────────────────────────────────────
 app.MapGet("/discover.json", (HttpRequest req, ServerConfigStore store) =>
@@ -187,17 +469,20 @@ app.MapGet("/playlist.m3u", async (
 });
 
 // ── Standalone Sources REST API ──────────────────────────────────────────────
-app.MapGet("/api/sources", (ServerConfigStore store) =>
+app.MapGet("/api/sources", (HttpRequest req, ServerConfigStore store) =>
 {
-    var pub = store.Current.Sources.Select(s => new
-    {
-        s.Id,
-        s.Name,
-        Type = s.Type.ToString().ToLowerInvariant(),
-        s.Enabled,
-        SupportsVod = s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker,
-        SupportsSeries = s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker
-    });
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
+    var pub = store.Current.Sources
+        .Where(s => IsSourceAllowedForUser(s, principal, out _))
+        .Select(s => new
+        {
+            s.Id,
+            s.Name,
+            Type = s.Type.ToString().ToLowerInvariant(),
+            s.Enabled,
+            SupportsVod = s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker,
+            SupportsSeries = s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker
+        });
     return Results.Ok(new { sources = pub });
 });
 
@@ -254,12 +539,14 @@ app.MapPost("/api/sources", (HttpRequest req, IptvSourceConfig input, ServerConf
 
 app.MapDelete("/api/sources/{sourceId}", (HttpRequest req, string sourceId, ServerConfigStore store) =>
 {
-    if (!IsAuthorizedAdmin(req)) return Results.Unauthorized();
+    if (!TryAuthorizeRole(req, UserRoles.CanManageSources, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
     store.Save(cfg =>
     {
         cfg.Sources.RemoveAll(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
         cfg.SourceViews.RemoveAll(v => string.Equals(v.SourceId, sourceId, StringComparison.OrdinalIgnoreCase));
     });
+    db.DeleteSourceAccessBySourceId(sourceId);
     return Results.Ok(new { ok = true });
 });
 
@@ -292,6 +579,7 @@ async Task<Dictionary<string, string>> BuildCategoryMapAsync(
 }
 
 app.MapGet("/api/sources/{sourceId}/live/channels", async (
+    HttpRequest req,
     string sourceId,
     ServerConfigStore store,
     M3uSourceClient m3u,
@@ -299,11 +587,13 @@ app.MapGet("/api/sources/{sourceId}/live/channels", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
+    if (!IsSourceAllowedForUser(src, principal, out var userView)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
     var raw = await FetchChannelsAsync(src, m3u, xt, st, ct).ConfigureAwait(false);
     var catMap = await BuildCategoryMapAsync(src, "live", m3u, xt, st, ct).ConfigureAwait(false);
-    var safe = ApplyFilters(raw, src, null).Select(c => new
+    var safe = ApplyFilters(raw, src, userView).Select(c => new
     {
         c.Id,
         c.Name,
@@ -318,6 +608,7 @@ app.MapGet("/api/sources/{sourceId}/live/channels", async (
 });
 
 app.MapGet("/api/sources/{sourceId}/vod/items", async (
+    HttpRequest req,
     string sourceId,
     ServerConfigStore store,
     M3uSourceClient m3u,
@@ -325,8 +616,10 @@ app.MapGet("/api/sources/{sourceId}/vod/items", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
+    if (!IsSourceAllowedForUser(src, principal, out var userView)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
     IReadOnlyList<SourceVodItemDto> items = src.Type switch
     {
         IptvSourceType.Xtream => await xt.GetVodStreamsAsync(src, null, ct).ConfigureAwait(false),
@@ -335,7 +628,9 @@ app.MapGet("/api/sources/{sourceId}/vod/items", async (
     };
     var catMap = await BuildCategoryMapAsync(src, "vod", m3u, xt, st, ct).ConfigureAwait(false);
     var disCats = new HashSet<string>(src.DisabledCategoryIds ?? [], StringComparer.OrdinalIgnoreCase);
+    foreach (var c in userView?.DisabledCategoryIds ?? []) disCats.Add(c);
     var disItems = new HashSet<string>(src.DisabledItemIds ?? [], StringComparer.OrdinalIgnoreCase);
+    foreach (var i in userView?.DisabledItemIds ?? []) disItems.Add(i);
     var safe = items
         .Where(i => !disCats.Contains($"vod:{i.CategoryId}") && !disCats.Contains(i.CategoryId) && !disItems.Contains($"vod:{i.Id}") && !disItems.Contains(i.Id))
         .Select(i => new
@@ -356,6 +651,7 @@ app.MapGet("/api/sources/{sourceId}/vod/items", async (
 });
 
 app.MapGet("/api/sources/{sourceId}/series/items", async (
+    HttpRequest req,
     string sourceId,
     ServerConfigStore store,
     M3uSourceClient m3u,
@@ -363,8 +659,10 @@ app.MapGet("/api/sources/{sourceId}/series/items", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
+    if (!IsSourceAllowedForUser(src, principal, out var userView)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
     IReadOnlyList<SourceVodItemDto> items = src.Type switch
     {
         IptvSourceType.Xtream => await xt.GetSeriesAsync(src, null, ct).ConfigureAwait(false),
@@ -373,7 +671,9 @@ app.MapGet("/api/sources/{sourceId}/series/items", async (
     };
     var catMap = await BuildCategoryMapAsync(src, "series", m3u, xt, st, ct).ConfigureAwait(false);
     var disCats = new HashSet<string>(src.DisabledCategoryIds ?? [], StringComparer.OrdinalIgnoreCase);
+    foreach (var c in userView?.DisabledCategoryIds ?? []) disCats.Add(c);
     var disItems = new HashSet<string>(src.DisabledItemIds ?? [], StringComparer.OrdinalIgnoreCase);
+    foreach (var i in userView?.DisabledItemIds ?? []) disItems.Add(i);
     var safe = items
         .Where(i => !disCats.Contains($"series:{i.CategoryId}") && !disCats.Contains(i.CategoryId) && !disItems.Contains($"series:{i.Id}") && !disItems.Contains(i.Id))
         .Select(i => new
@@ -394,6 +694,7 @@ app.MapGet("/api/sources/{sourceId}/series/items", async (
 });
 
 app.MapGet("/api/sources/{sourceId}/raw-categories", async (
+    HttpRequest req,
     string sourceId,
     string? kind,
     ServerConfigStore store,
@@ -402,6 +703,8 @@ app.MapGet("/api/sources/{sourceId}/raw-categories", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!IsAuthorizedFilterManager(req, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
     var normKind = (kind ?? "live").Trim().ToLowerInvariant();
@@ -423,6 +726,7 @@ app.MapGet("/api/sources/{sourceId}/raw-categories", async (
 });
 
 app.MapGet("/api/sources/{sourceId}/raw-items", async (
+    HttpRequest req,
     string sourceId,
     string? kind,
     string? categoryId,
@@ -432,6 +736,8 @@ app.MapGet("/api/sources/{sourceId}/raw-items", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!IsAuthorizedFilterManager(req, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
     var normKind = (kind ?? "live").Trim().ToLowerInvariant();
@@ -467,7 +773,8 @@ app.MapPut("/api/sources/{sourceId}/filters", (
     FilterUpdateRequest body,
     ServerConfigStore store) =>
 {
-    if (!IsAuthorizedAdmin(req)) return Results.Unauthorized();
+    if (!IsAuthorizedFilterManager(req, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
     var pinHash = store.Current.FilterPinHash;
     if (!string.IsNullOrEmpty(pinHash) && !VerifyFilterPin(pinHash, body.Pin))
         return Results.Json(new { error = "Filter PIN required or incorrect." }, statusCode: 403);
@@ -527,6 +834,7 @@ static bool VerifyFilterPin(string storedHash, string? candidate)
 }
 
 app.MapGet("/api/sources/{sourceId}/epg/{channelId}", async (
+    HttpRequest req,
     string sourceId,
     string channelId,
     int? limit,
@@ -534,8 +842,10 @@ app.MapGet("/api/sources/{sourceId}/epg/{channelId}", async (
     XtreamClient xt,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
+    if (!IsSourceAllowedForUser(src, principal, out _)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
     var take = Math.Clamp(limit ?? 12, 1, 50);
     IReadOnlyList<SourceEpgEntryDto> entries = src.Type switch
     {
@@ -546,6 +856,7 @@ app.MapGet("/api/sources/{sourceId}/epg/{channelId}", async (
 });
 
 app.MapGet("/api/sources/{sourceId}/series/{seriesId}", async (
+    HttpRequest req,
     string sourceId,
     string seriesId,
     ServerConfigStore store,
@@ -553,8 +864,10 @@ app.MapGet("/api/sources/{sourceId}/series/{seriesId}", async (
     StalkerClient st,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) return Results.NotFound();
+    if (!IsSourceAllowedForUser(src, principal, out _)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
     SourceSeriesInfoDto? info = src.Type switch
     {
         IptvSourceType.Xtream => await xt.GetSeriesInfoAsync(src, seriesId, ct).ConfigureAwait(false),
@@ -630,6 +943,7 @@ async Task<(string? TargetUrl, string? UserAgent)> ResolveStreamTargetAsync(
 }
 
 app.MapGet("/api/stream/{sourceId}/{kind}/{itemId}/diagnose", async (
+    HttpRequest req,
     string sourceId,
     string kind,
     string itemId,
@@ -641,9 +955,11 @@ app.MapGet("/api/stream/{sourceId}/{kind}/{itemId}/diagnose", async (
     StreamProxyService proxy,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(req, out var principal)) return Results.Unauthorized();
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null)
         return Results.NotFound(new { reachable = false, errorKind = "not_found", friendlyMessage = "Source not found or disabled." });
+    if (!IsSourceAllowedForUser(src, principal, out _)) return Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden);
 
     string? targetUrl;
     string? userAgent;
@@ -689,11 +1005,13 @@ app.MapGet("/api/stream/{sourceId}/{kind}/{itemId}/diagnose", async (
 });
 
 app.MapGet("/api/stream/{sourceId}/{kind}/{itemId}/duration", (
+    HttpRequest req,
     string sourceId,
     string kind,
     string itemId,
     StreamProxyService proxy) =>
 {
+    if (!TryAuthorizeUser(req, out _)) return Results.Unauthorized();
     var normKind = kind.Trim().ToLowerInvariant();
     var duration = proxy.GetCachedStreamDuration($"{sourceId}|{normKind}|{itemId}");
     return Results.Ok(new { duration });
@@ -714,8 +1032,10 @@ app.MapMethods("/api/stream/{sourceId}/{kind}/{itemId}", ["GET", "HEAD"], async 
     StreamProxyService proxy,
     CancellationToken ct) =>
 {
+    if (!TryAuthorizeUser(ctx.Request, out var principal)) { ctx.Response.StatusCode = 401; return; }
     var src = store.Current.Sources.FirstOrDefault(s => s.Enabled && string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
     if (src is null) { ctx.Response.StatusCode = 404; return; }
+    if (!IsSourceAllowedForUser(src, principal, out _)) { ctx.Response.StatusCode = 403; return; }
 
     string? targetUrl;
     string? userAgent;
@@ -761,5 +1081,11 @@ sealed record DetectRequest(string? Raw);
 sealed record FilterUpdateRequest(List<string>? DisabledCategoryIds, List<string>? DisabledItemIds, string? Pin = null);
 sealed record FilterPinRequest(string? CurrentPin, string? Pin);
 sealed record FilterPinVerifyRequest(string? Pin);
+sealed record AuthSetupRequest(string? Username, string? Password, string? DeviceName = null);
+sealed record AuthLoginRequest(string? Username, string? Password, string? DeviceName = null);
+sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+sealed record CreateUserRequest(string? Username, string? Password, string? Role);
+sealed record UpdateUserRequest(string? Role = null, bool? IsActive = null, string? Password = null);
+sealed record SetUserSourcesRequest(List<UserSourceAccessDto>? Sources);
 
 public partial class Program { }
