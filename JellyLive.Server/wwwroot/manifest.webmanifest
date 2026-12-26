@@ -5,5 +5,13 @@
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#00a4dc",
-  "description": "Standalone IPTV player and Plex/Emby HDHomeRun proxy powered by JellyLive core."
+  "description": "Standalone IPTV player and Plex/Emby HDHomeRun proxy powered by JellyLive core.",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

@@ -5,6 +5,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>JellyLive Server</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#00a4dc" />
   <style>
@@ -247,15 +249,178 @@
       gap: 8px;
       margin-top: 10px;
     }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: contain;
+      flex: none;
+    }
+
+    #auth-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at top, rgba(0, 164, 220, 0.14), transparent 52%), var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    #auth-screen[hidden] {
+      display: none !important;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 26px 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .auth-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .auth-brand img {
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
+      object-fit: contain;
+    }
+
+    .auth-brand h2 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    .auth-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .auth-field label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .auth-field input {
+      width: 100%;
+      padding: 10px 12px;
+    }
+
+    .role-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+
+    .role-pill.admin {
+      background: rgba(0, 164, 220, 0.22);
+      color: #7dd3fc;
+    }
+
+    .role-pill.manager {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+    }
+
+    .role-pill.kid {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none !important;
+    }
   </style>
 </head>
 
 <body>
+  <div id="auth-screen" hidden>
+    <form class="auth-card" id="auth-form" onsubmit="submitAuthForm(event)">
+      <div class="auth-brand">
+        <img src="/logo.png" alt="JellyLive" />
+        <h2 id="auth-title">JellyLive Server</h2>
+        <div id="auth-subtitle" class="muted">Sign in to access your IPTV sources.</div>
+      </div>
+      <div class="auth-field">
+        <label for="auth-user">Username</label>
+        <input id="auth-user" autocomplete="username" placeholder="admin" required />
+      </div>
+      <div class="auth-field">
+        <label for="auth-pass">Password</label>
+        <input id="auth-pass" type="password" autocomplete="current-password" placeholder="••••••••" required />
+      </div>
+      <div id="auth-msg" class="muted err" hidden></div>
+      <button type="submit" id="auth-submit" style="width:100%;padding:10px 14px;">Sign In</button>
+    </form>
+  </div>
+
+  <div id="pw-modal" class="modal-backdrop" hidden onclick="if(event.target===this)closePasswordModal()">
+    <form class="auth-card" style="max-width:360px;" onsubmit="submitPasswordChange(event)">
+      <h2 style="margin:0;font-size:1.05rem;">Change Password</h2>
+      <div class="auth-field">
+        <label for="pw-current">Current Password</label>
+        <input id="pw-current" type="password" autocomplete="current-password" required />
+      </div>
+      <div class="auth-field">
+        <label for="pw-new">New Password (min 8 characters)</label>
+        <input id="pw-new" type="password" autocomplete="new-password" minlength="8" required />
+      </div>
+      <div id="pw-msg" class="muted" hidden></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" class="sec sm" onclick="closePasswordModal()">Cancel</button>
+        <button type="submit" class="sm">Update Password</button>
+      </div>
+    </form>
+  </div>
+
   <header>
-    <h1><span class="dot"></span> JellyLive Server <span class="badge">SMART AUTO-DETECT</span></h1>
-    <span class="muted">Plex / Emby HDHomeRun &amp; PWA</span>
+    <h1><img class="brand-logo" src="/logo.png" alt="JellyLive" /> JellyLive Server <span class="badge">SMART AUTO-DETECT</span></h1>
+    <div class="row" id="header-user" style="gap:8px;">
+      <span class="muted" id="header-subtitle">Plex / Emby HDHomeRun &amp; PWA</span>
+      <span id="user-chip" class="row" hidden style="gap:6px;">
+        <span id="user-name" class="muted" style="color:var(--text);font-weight:600;"></span>
+        <span id="user-role" class="role-pill"></span>
+        <button class="sec sm" id="btn-change-pw" onclick="openPasswordModal()" title="Change Password">Password</button>
+        <button class="sec sm" onclick="logout()">Logout</button>
+      </span>
+    </div>
   </header>
-  <main>
+  <main id="app-main" hidden>
     <div class="card">
       <h2><span style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Plex / Emby / M3U Integration URLs</span></h2>
       <div class="grid">
@@ -277,7 +442,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="add-source-card">
       <h2>
         <span style="display:inline-flex;align-items:center;gap:7px;"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add IPTV Source</span>
         <span id="detect-badge" class="badge" hidden></span>
@@ -427,6 +592,189 @@
     document.getElementById("url-m3u").textContent = origin + "/playlist.m3u";
 
     let detectTimer = null, hls = null, mts = null, activeSource = null, activeKind = "live", loadedItems = [];
+    const TOKEN_KEY = "jellylive_token";
+    let authState = { required: false, initialized: false, user: null };
+
+    function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+    function setToken(tok) { try { tok ? localStorage.setItem(TOKEN_KEY, tok) : localStorage.removeItem(TOKEN_KEY); } catch { } }
+    function withToken(url) {
+      const tok = getToken();
+      if (!tok) return url;
+      return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(tok);
+    }
+    async function apiFetch(url, opts = {}) {
+      const headers = new Headers(opts.headers || {});
+      const tok = getToken();
+      if (tok) headers.set("Authorization", "Bearer " + tok);
+      const r = await fetch(url, { ...opts, headers });
+      if (r.status === 401 && authState.required && !url.includes("/api/auth/login") && !url.includes("/api/auth/setup")) {
+        setToken("");
+        authState.user = null;
+        showAuthScreen(false);
+      }
+      return r;
+    }
+
+    function applyUserUi() {
+      const u = authState.user;
+      const chip = document.getElementById("user-chip");
+      const sub = document.getElementById("header-subtitle");
+      const addCard = document.getElementById("add-source-card");
+      if (u) {
+        chip.hidden = false;
+        sub.hidden = true;
+        document.getElementById("user-name").textContent = u.username || "user";
+        const roleEl = document.getElementById("user-role");
+        const role = String(u.role || "viewer").toLowerCase();
+        roleEl.textContent = role;
+        roleEl.className = "role-pill " + role;
+        document.getElementById("btn-change-pw").hidden = Boolean(u.isEnvToken);
+        if (addCard) addCard.hidden = role !== "admin";
+      } else {
+        chip.hidden = true;
+        sub.hidden = false;
+        if (addCard) addCard.hidden = authState.required;
+      }
+    }
+
+    function showAuthScreen(isSetup) {
+      stopPlayer();
+      document.getElementById("app-main").hidden = true;
+      document.getElementById("browse-card").hidden = true;
+      document.getElementById("auth-screen").hidden = false;
+      document.getElementById("auth-title").textContent = isSetup ? "Create Admin Account" : "JellyLive Server";
+      document.getElementById("auth-subtitle").textContent = isSetup
+        ? "First-time setup — create your administrator account."
+        : "Sign in to access your IPTV sources.";
+      document.getElementById("auth-submit").textContent = isSetup ? "Create Admin & Sign In" : "Sign In";
+      document.getElementById("auth-pass").autocomplete = isSetup ? "new-password" : "current-password";
+      document.getElementById("auth-form").dataset.mode = isSetup ? "setup" : "login";
+      const msg = document.getElementById("auth-msg");
+      msg.hidden = true;
+      msg.textContent = "";
+      applyUserUi();
+      setTimeout(() => document.getElementById("auth-user")?.focus(), 50);
+    }
+
+    function unlockApp() {
+      document.getElementById("auth-screen").hidden = true;
+      document.getElementById("app-main").hidden = false;
+      applyUserUi();
+      loadSources();
+    }
+
+    async function submitAuthForm(ev) {
+      ev.preventDefault();
+      const mode = document.getElementById("auth-form").dataset.mode || "login";
+      const username = document.getElementById("auth-user").value.trim();
+      const password = document.getElementById("auth-pass").value;
+      const msg = document.getElementById("auth-msg");
+      const btn = document.getElementById("auth-submit");
+      msg.hidden = true;
+      btn.disabled = true;
+      try {
+        const endpoint = mode === "setup" ? "/api/auth/setup" : "/api/auth/login";
+        const r = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password, deviceName: "web-browser" })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.token) {
+          msg.textContent = d.error || "Sign in failed.";
+          msg.hidden = false;
+          return;
+        }
+        setToken(d.token);
+        authState.required = true;
+        authState.initialized = true;
+        authState.user = d.user || { username, role: "viewer" };
+        document.getElementById("auth-pass").value = "";
+        unlockApp();
+      } catch {
+        msg.textContent = "Could not reach JellyLive server.";
+        msg.hidden = false;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logout() {
+      try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { }
+      setToken("");
+      authState.user = null;
+      loadedItems = [];
+      activeSource = null;
+      showAuthScreen(false);
+    }
+
+    function openPasswordModal() {
+      document.getElementById("pw-current").value = "";
+      document.getElementById("pw-new").value = "";
+      const msg = document.getElementById("pw-msg");
+      msg.hidden = true; msg.textContent = "";
+      document.getElementById("pw-modal").hidden = false;
+    }
+    function closePasswordModal() {
+      document.getElementById("pw-modal").hidden = true;
+    }
+    async function submitPasswordChange(ev) {
+      ev.preventDefault();
+      const msg = document.getElementById("pw-msg");
+      msg.hidden = false; msg.className = "muted"; msg.textContent = "Updating...";
+      const r = await apiFetch("/api/auth/password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: document.getElementById("pw-current").value,
+          newPassword: document.getElementById("pw-new").value
+        })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        msg.className = "muted ok"; msg.textContent = "Password updated!";
+        setTimeout(closePasswordModal, 600);
+      } else {
+        msg.className = "muted err"; msg.textContent = d.error || "Failed to update password.";
+      }
+    }
+
+    async function boot() {
+      syncTypeFields();
+      try {
+        const sr = await fetch("/api/auth/status", { cache: "no-store" });
+        const status = sr.ok ? await sr.json() : { initialized: false, authRequired: false };
+        authState.required = Boolean(status.authRequired);
+        authState.initialized = Boolean(status.initialized);
+      } catch {
+        authState.required = false;
+      }
+
+      if (!authState.required) {
+        unlockApp();
+        return;
+      }
+      if (!authState.initialized) {
+        showAuthScreen(true);
+        return;
+      }
+      const tok = getToken();
+      if (!tok) {
+        showAuthScreen(false);
+        return;
+      }
+      try {
+        const mr = await fetch("/api/auth/me", { headers: { Authorization: "Bearer " + tok }, cache: "no-store" });
+        if (mr.ok) {
+          const me = await mr.json();
+          authState.user = me.user || null;
+          unlockApp();
+          return;
+        }
+      } catch { }
+      setToken("");
+      showAuthScreen(false);
+    }
 
     function copyTxt(id, btn) {
       navigator.clipboard?.writeText(document.getElementById(id).textContent);
@@ -505,7 +853,7 @@
     async function testSrc() {
       const m = document.getElementById("s-msg");
       m.className = "muted"; m.textContent = "Testing connection...";
-      const r = await fetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
+      const r = await apiFetch("/api/sources/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
       const d = await r.json();
       m.className = d.ok ? "muted ok" : "muted err";
       m.textContent = d.message || (d.ok ? "Connected" : "Failed");
@@ -513,7 +861,7 @@
 
     async function saveSrc() {
       const m = document.getElementById("s-msg");
-      const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
+      const r = await apiFetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
       const d = await r.json();
       m.className = r.ok ? "muted ok" : "muted err";
       m.textContent = r.ok ? "Saved!" : (d.error || "Error saving source");
@@ -521,7 +869,7 @@
     }
 
     async function delSrc(id) {
-      await fetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
+      await apiFetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
       if (activeSource?.id === id) { document.getElementById("browse-card").hidden = true; stopPlayer(); }
       loadSources();
     }
@@ -598,7 +946,7 @@
       const wrap = document.getElementById("items");
       wrap.innerHTML = "<div class='muted'>Loading...</div>";
       const ep = kind === "live" ? "live/channels" : (kind === "vod" ? "vod/items" : "series/items");
-      const r = await fetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/" + ep);
+      const r = await apiFetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/" + ep);
       const d = await r.json();
       loadedItems = kind === "live" ? (d.channels || []) : (d.items || []);
       document.getElementById("browse-title").textContent = activeSource.name + " · " + loadedItems.length + " " + kind;
@@ -612,7 +960,7 @@
       list.innerHTML = "<div class='muted'>Loading seasons &amp; episodes...</div>";
       panel.hidden = false;
       try {
-        const r = await fetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/series/" + encodeURIComponent(seriesId));
+        const r = await apiFetch("/api/sources/" + encodeURIComponent(activeSource.id) + "/series/" + encodeURIComponent(seriesId));
         if (!r.ok) throw new Error("HTTP " + r.status);
         const info = await r.json();
         document.getElementById("ep-title").textContent = info.name || seriesName;
@@ -630,7 +978,7 @@
             const label = document.createElement("span");
             label.textContent = "S" + String(ep.seasonNumber).padStart(2, "0") + "E" + String(ep.episodeNumber).padStart(2, "0") + " · " + (ep.title || ("Episode " + ep.episodeNumber));
             const ext = ep.containerExtension ? ("?ext=" + encodeURIComponent(ep.containerExtension)) : "";
-            const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/episode/" + encodeURIComponent(ep.id) + ext;
+            const streamUrl = withToken("/api/stream/" + encodeURIComponent(activeSource.id) + "/episode/" + encodeURIComponent(ep.id) + ext);
             const btn = document.createElement("button"); btn.className = "sm"; btn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span>';
             btn.onclick = () => playStream(streamUrl, (info.name || seriesName) + " - " + label.textContent);
             row.append(label, btn);
@@ -656,7 +1004,7 @@
         const act = document.createElement("div"); act.className = "row";
         if (activeKind !== "series") {
           const ext = it.containerExtension ? ("?ext=" + encodeURIComponent(it.containerExtension)) : "";
-          const streamUrl = "/api/stream/" + encodeURIComponent(activeSource.id) + "/" + activeKind + "/" + encodeURIComponent(it.id) + ext;
+          const streamUrl = withToken("/api/stream/" + encodeURIComponent(activeSource.id) + "/" + activeKind + "/" + encodeURIComponent(it.id) + ext);
           const playBtn = document.createElement("button"); playBtn.className = "sm"; playBtn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span>';
           playBtn.onclick = () => playStream(streamUrl, it.name || "Stream");
           act.append(playBtn);
@@ -670,12 +1018,16 @@
     }
 
     async function loadSources() {
-      const r = await fetch("/api/sources");
+      const r = await apiFetch("/api/sources");
+      if (!r.ok) return;
       const d = await r.json();
       const list = d.sources || [];
       document.getElementById("src-count").textContent = String(list.length);
       const wrap = document.getElementById("sources"); wrap.innerHTML = "";
       if (!list.length) { wrap.innerHTML = "<div class='muted'>No sources configured yet. Paste any M3U, Xtream, or Stalker info above!</div>"; return; }
+      const role = authState.user ? String(authState.user.role || "viewer").toLowerCase() : "admin";
+      const canFilter = role === "admin" || role === "manager";
+      const canDelete = role === "admin";
       list.forEach(s => {
         const div = document.createElement("div"); div.className = "item";
         const info = document.createElement("span");
@@ -684,9 +1036,16 @@
         info.querySelector(".badge").textContent = s.type.toUpperCase();
         const act = document.createElement("div"); act.className = "row";
         const bOpen = document.createElement("button"); bOpen.className = "sm"; bOpen.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Open</span>'; bOpen.onclick = () => openSource(s);
-        const bFilt = document.createElement("button"); bFilt.className = "sec sm"; bFilt.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Filter</span>'; bFilt.onclick = () => openFilterModal(s);
-        const bDel = document.createElement("button"); bDel.className = "sec sm"; bDel.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Remove</span>'; bDel.onclick = () => delSrc(s.id);
-        act.append(bOpen, bFilt, bDel); div.append(info, act); wrap.appendChild(div);
+        act.append(bOpen);
+        if (canFilter) {
+          const bFilt = document.createElement("button"); bFilt.className = "sec sm"; bFilt.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Filter</span>'; bFilt.onclick = () => openFilterModal(s);
+          act.append(bFilt);
+        }
+        if (canDelete) {
+          const bDel = document.createElement("button"); bDel.className = "sec sm"; bDel.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Remove</span>'; bDel.onclick = () => delSrc(s.id);
+          act.append(bDel);
+        }
+        div.append(info, act); wrap.appendChild(div);
       });
     }
 
@@ -712,7 +1071,7 @@
       document.querySelectorAll("[data-fm-kind]").forEach(b => b.classList.toggle("active", b.dataset.fmKind === kind));
       document.getElementById("fm-cats").innerHTML = "<div class='muted'>Loading...</div>";
       renderFmItems();
-      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-categories?kind=" + encodeURIComponent(kind));
+      const r = await apiFetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-categories?kind=" + encodeURIComponent(kind));
       const d = await r.json();
       fm.cats = d.categories || [];
       if (!fm.loaded) {
@@ -742,7 +1101,7 @@
       fm.selCat = catId; renderFmCats();
       document.getElementById("fm-item-title").textContent = catName;
       document.getElementById("fm-items").innerHTML = "<div class='muted'>Loading items...</div>";
-      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-items?kind=" + encodeURIComponent(fm.kind) + "&categoryId=" + encodeURIComponent(catId));
+      const r = await apiFetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/raw-items?kind=" + encodeURIComponent(fm.kind) + "&categoryId=" + encodeURIComponent(catId));
       const d = await r.json(); fm.items = d.items || []; renderFmItems();
     }
     function renderFmItems() {
@@ -774,7 +1133,7 @@
     }
     async function saveFilterModal() {
       const msg = document.getElementById("fm-msg"); msg.textContent = "Saving...";
-      const r = await fetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/filters", {
+      const r = await apiFetch("/api/sources/" + encodeURIComponent(fm.srcId) + "/filters", {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disabledCategoryIds: [...fm.disCats], disabledItemIds: [...fm.disItems] })
       });
@@ -790,8 +1149,7 @@
       bar.ondblclick = () => split.style.setProperty("--fm-left", "38%");
     })();
 
-    syncTypeFields();
-    loadSources();
+    boot();
   </script>
 </body>
 
