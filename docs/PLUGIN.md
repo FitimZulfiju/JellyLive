@@ -1,13 +1,12 @@
 <p align="center">
   <a href="../README.md">Overview</a> &nbsp;·&nbsp;
   <strong>Jellyfin Plugin</strong> &nbsp;·&nbsp;
-  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
   <a href="USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
   <a href="ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
   <a href="DEVELOPMENT.md">Development</a>
 </p>
 
-# JellyLive — Jellyfin Plugin (`v2.6.0.2`)
+# JellyLive — Jellyfin Plugin (`v2.6.0.4`)
 
 **JellyLive** is a compiled single-DLL C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
 
@@ -15,7 +14,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 > **Compatibility:** Requires **Jellyfin Server `12.4.0+` (`.NET 10`)** and the **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin.
 
-> **Active Development:** We continue adding features, performance improvements, and parity updates alongside the [Android App](ANDROID.md) and future platforms.
+> **Note:** Standalone server, web PWA, and Android client development has moved to the separate **ChannelGrid** project. This repository contains only the **Jellyfin Plugin**.
 
 ## Key Features
 

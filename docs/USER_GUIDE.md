@@ -1,7 +1,6 @@
 <p align="center">
   <a href="../README.md">Overview</a> &nbsp;·&nbsp;
   <a href="PLUGIN.md">Jellyfin Plugin</a> &nbsp;·&nbsp;
-  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
   <strong>User Guide</strong> &nbsp;·&nbsp;
   <a href="ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
   <a href="DEVELOPMENT.md">Development</a>
@@ -9,7 +8,7 @@
 
 # JellyLive User Guide
 
-Everything viewers need to watch **Live TV**, **Movies**, **Series**, and the **EPG Guide** inside JellyLive (applies to the **Jellyfin Plugin** and mirrored closely in the **[Android App](ANDROID.md)**).
+Everything viewers need to watch **Live TV**, **Movies**, **Series**, and the **EPG Guide** inside the **JellyLive** Jellyfin plugin.
 
 ---
 

@@ -1,7 +1,6 @@
 <p align="center">
   <a href="../README.md">Overview</a> &nbsp;·&nbsp;
   <a href="PLUGIN.md">Jellyfin Plugin</a> &nbsp;·&nbsp;
-  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
   <a href="USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
   <strong>Admin Guide</strong> &nbsp;·&nbsp;
   <a href="DEVELOPMENT.md">Development</a>

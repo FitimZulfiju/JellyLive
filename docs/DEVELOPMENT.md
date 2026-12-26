@@ -1,7 +1,6 @@
 <p align="center">
   <a href="../README.md">Overview</a> &nbsp;·&nbsp;
   <a href="PLUGIN.md">Jellyfin Plugin</a> &nbsp;·&nbsp;
-  <a href="ANDROID.md">Android App</a> &nbsp;·&nbsp;
   <a href="USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
   <a href="ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
   <strong>Development</strong>
@@ -13,7 +12,7 @@ Architecture, local build, sideloading, testing, and CI reference for contributo
 
 ---
 
-## Monorepo Layout
+## Repository Layout
 
 ```text
 JellyLive/
@@ -23,15 +22,8 @@ JellyLive/
 │                                         # SourceFilterHelper, StreamProxyService, TextNormalize
 ├── Jellyfin.Plugin.JellyLive/            # Single-DLL Jellyfin plugin (.NET 10)
 ├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (123 tests)
-├── JellyLive.Server/                     # Standalone HTTP/JSON + stream proxy + HDHomeRun backend (.NET 10)
-├── JellyLive.Server.Tests/               # Server API/contract xUnit tests (5 tests)
-├── clients/android/                      # Native Kotlin + Jetpack Compose + Media3 APK (dev.jellylive.app)
-│   ├── app/src/main/java/dev/jellylive/app/data/
-│   │   ├── local/                        # Built-in On Device mode (M3U, Xtream, Stalker, Auto-Detect, store)
-│   │   └── UpdateChecker.kt              # GitHub Releases APK update checker (jellylive-android-v*.apk)
-│   └── CHANGELOG.md                      # Auto-updated by release.yml when Android changes ship
 ├── tests/                                # Node.js unit/contract tests (26 tests) & Playwright E2E smoke
-└── docs/                                 # Tabbed documentation (PLUGIN, ANDROID, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)
+└── docs/                                 # Tabbed documentation (PLUGIN, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)
 ```
 
 ---
@@ -120,14 +112,8 @@ All suites run locally and in GitHub Actions CI on every push and PR:
 # Plugin C# xUnit backend tests (123 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
-# Standalone server API/contract tests (5 tests)
-dotnet test JellyLive.Server.Tests/JellyLive.Server.Tests.csproj -c Release
-
 # Node.js frontend utility, CSS invariant & metadata tests (26 tests)
 node --test tests/app.test.js
-
-# Android unit tests (7 tests)
-cd clients/android && ./gradlew testDebugUnitTest --no-daemon
 
 # Playwright Chromium E2E smoke test
 node tests/e2e/smoke.spec.mjs
@@ -143,11 +129,8 @@ See [tests/e2e/README.md](../tests/e2e/README.md) for Playwright setup.
 ## Releases & CI
 
 - `.github/workflows/ci.yml` — JS syntax check (concatenated `Web/js/*.js`), Node.js tests, Release build, and plugin xUnit tests.
-- `.github/workflows/server.yml` — `JellyLive.Server` build & API/contract tests.
-- `.github/workflows/android.yml` — strips CRLF / sets `+x` on `gradlew`, runs Android unit tests, builds & uploads the debug APK artifact.
-- Pushing a `v*` tag (e.g. `v2.6.0.2`) runs `.github/workflows/release.yml`:
+- Pushing a `v*` tag (e.g. `v2.6.0.5`) runs `.github/workflows/release.yml`:
   1. Builds & packages `jellylive_<version>.zip` with MD5 checksum.
-  2. Automatically detects changes under `clients/android/` or `JellyLive.Core/` since the previous `v*` tag — if changed (or `bump_android: true` on `workflow_dispatch`), auto-bumps Android `versionCode` + `versionName` and builds `jellylive-android-v<androidVersion>.apk`.
-  3. Publishes both assets to the GitHub Release with split **Plugin**, **Android**, and **Server/Docs/CI** changelogs.
-  4. Updates `manifest.json`, `README.md`, `docs/ANDROID.md`, and (when Android bumped) `build.gradle.kts`, `JellyfinClient.kt`, `SettingsModal.kt`, `JellyLiveApiClientTest.kt`, and `clients/android/CHANGELOG.md` via commit or PR.
+  2. Publishes the zip to the GitHub Release with changelog notes.
+  3. Updates `manifest.json` on `main` (via direct push or PR).
 - Keep `Version` / `AssemblyVersion` / `FileVersion` in `Jellyfin.Plugin.JellyLive.csproj` synchronized with `version` in `build.yaml`.
