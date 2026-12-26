@@ -87,7 +87,7 @@ class JellyLiveApiClientTest {
     fun jellyfinClient_buildsAuthHeaderAndPlaybackUrls() {
         val anonHeader = JellyfinClient.buildAuthHeader("dev-1", null)
         assertEquals(
-            "MediaBrowser Client=\"JellyLive\", Device=\"Android\", DeviceId=\"dev-1\", Version=\"1.1\"",
+            "MediaBrowser Client=\"JellyLive\", Device=\"Android\", DeviceId=\"dev-1\", Version=\"1.2\"",
             anonHeader,
         )
         val authHeader = JellyfinClient.buildAuthHeader("dev-1", "tok123")
