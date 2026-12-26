@@ -74,7 +74,7 @@ jobs:
           android_changed = False
           if prev_tag:
               diff_files = subprocess.check_output(
-                  ["git", "diff", "--name-only", f"{prev_tag}..{tag}", "--", "clients/android/", "JellyLive.Core/"],
+                  ["git", "diff", "--name-only", f"{prev_tag}..{tag}", "--", "clients/android/"],
                   text=True
               ).splitlines()
               # Ignore automated changelog/version doc commits if they were the only change
@@ -213,7 +213,7 @@ jobs:
               return items
 
           plugin_commits = get_commits(["Jellyfin.Plugin.JellyLive/", "JellyLive.Core/", "build.yaml"])
-          android_commits = get_commits(["clients/android/", "JellyLive.Core/"])
+          android_commits = get_commits(["clients/android/"])
           all_commits = get_commits()
 
           categorized_shas = {sha for sha, _ in plugin_commits} | {sha for sha, _ in android_commits}
