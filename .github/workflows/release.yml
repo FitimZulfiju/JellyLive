@@ -7,14 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. v2.6.0.2)"
+        description: "Tag to release (e.g. v2.6.0.5)"
         required: true
         type: string
-      bump_android:
-        description: "Force Android version bump even without clients/android/ changes"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -34,7 +29,7 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Extract version from tag & compute Android version
+      - name: Extract version from tag
         id: ver
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
@@ -42,72 +37,11 @@ jobs:
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             VERSION="${VERSION}.0"
           fi
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
           echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-
-          python3 - <<'PY'
-          import os, pathlib, re, subprocess
-
-          tag = os.environ["TAG"]
-          force_bump = os.environ.get("FORCE_BUMP", "false").lower() == "true"
-
-          # Find previous v* tag
-          prev_tag = ""
-          try:
-              prev_tag = subprocess.check_output(
-                  ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
-                  text=True, stderr=subprocess.DEVNULL
-              ).strip()
-          except subprocess.CalledProcessError:
-              prev_tag = ""
-
-          # Read current Android versionCode & versionName from build.gradle.kts
-          gradle_text = pathlib.Path("clients/android/app/build.gradle.kts").read_text(encoding="utf-8")
-          m_code = re.search(r'versionCode\s*=.*?(\d+)\s*$', gradle_text, re.MULTILINE)
-          m_name = re.search(r'versionName\s*=.*?"([^"]+)"\s*$', gradle_text, re.MULTILINE)
-          cur_code = int(m_code.group(1)) if m_code else 1
-          cur_name = m_name.group(1) if m_name else "1.0"
-
-          # Check if Android-affecting files changed since prev_tag
-          android_changed = False
-          if prev_tag:
-              diff_files = subprocess.check_output(
-                  ["git", "diff", "--name-only", f"{prev_tag}..{tag}", "--", "clients/android/"],
-                  text=True
-              ).splitlines()
-              # Ignore automated changelog/version doc commits if they were the only change
-              meaningful = [
-                  f for f in diff_files
-                  if f not in ("clients/android/CHANGELOG.md", "clients/android/README.md")
-              ]
-              android_changed = len(meaningful) > 0
-
-          should_bump = force_bump or android_changed
-          if should_bump:
-              new_code = cur_code + 1
-              parts = cur_name.split(".")
-              if len(parts) >= 2 and all(p.isdigit() for p in parts):
-                  parts[-1] = str(int(parts[-1]) + 1)
-                  new_name = ".".join(parts)
-              else:
-                  new_name = f"{cur_name}.1"
-          else:
-              new_code = cur_code
-              new_name = cur_name
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"prev_tag={prev_tag}\n")
-              out.write(f"android_code={new_code}\n")
-              out.write(f"android_name={new_name}\n")
-              out.write(f"android_prev_name={cur_name}\n")
-              out.write(f"android_bumped={'true' if should_bump else 'false'}\n")
-          print(f"Plugin: {tag} (prev={prev_tag or 'none'}) | Android: {cur_name} ({cur_code}) -> {new_name} ({new_code}) [bumped={should_bump}]")
-          PY
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-          FORCE_BUMP: ${{ inputs.bump_android || 'false' }}
 
       - name: Build Release DLL
         run: |
@@ -128,48 +62,13 @@ jobs:
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Java 21
-        if: steps.ver.outputs.android_bumped == 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "21"
-
-      - name: Setup Gradle
-        if: steps.ver.outputs.android_bumped == 'true'
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build Android APK
-        id: android
-        if: steps.ver.outputs.android_bumped == 'true'
-        working-directory: clients/android
-        run: |
-          ANDROID_CODE="${{ steps.ver.outputs.android_code }}"
-          ANDROID_VER="${{ steps.ver.outputs.android_name }}"
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-          ./gradlew assembleDebug \
-            -PandroidVersionCode="${ANDROID_CODE}" \
-            -PandroidVersionName="${ANDROID_VER}" \
-            --no-daemon
-          APK_NAME="jellylive-android-v${ANDROID_VER}.apk"
-          mkdir -p ../../dist
-          cp app/build/outputs/apk/debug/app-debug.apk "../../dist/${APK_NAME}"
-          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version=${ANDROID_VER}" >> "$GITHUB_OUTPUT"
-
-      - name: Generate release notes & changelogs
+      - name: Generate release notes
         id: notes
         env:
           TAG: ${{ steps.ver.outputs.tag }}
           PREV_TAG: ${{ steps.ver.outputs.prev_tag }}
           PLUGIN_VER: ${{ steps.ver.outputs.version }}
-          ANDROID_VER: ${{ steps.ver.outputs.android_name }}
-          ANDROID_PREV_VER: ${{ steps.ver.outputs.android_prev_name }}
-          ANDROID_BUMPED: ${{ steps.ver.outputs.android_bumped }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
-          APK_NAME: ${{ steps.android.outputs.apk_name || format('jellylive-android-v{0}.apk', steps.ver.outputs.android_name) }}
-          RELEASE_DATE: ${{ steps.ver.outputs.date }}
         run: |
           python3 - <<'PY'
           import os, pathlib, re, subprocess
@@ -177,47 +76,21 @@ jobs:
           tag = os.environ["TAG"]
           prev_tag = os.environ["PREV_TAG"]
           plugin_ver = os.environ["PLUGIN_VER"]
-          android_ver = os.environ["ANDROID_VER"]
-          android_prev_ver = os.environ["ANDROID_PREV_VER"]
-          android_bumped = os.environ["ANDROID_BUMPED"] == "true"
           zip_name = os.environ["ZIP_NAME"]
-          apk_name = os.environ["APK_NAME"]
-          release_date = os.environ["RELEASE_DATE"]
           repo = os.environ["GITHUB_REPOSITORY"]
 
-          # Extract changelog line from build.yaml if present
           build_yaml = pathlib.Path("build.yaml").read_text(encoding="utf-8")
           m = re.search(r'^changelog:\s*"?(.+?)"?\s*$', build_yaml, re.MULTILINE)
           summary = m.group(1).strip().rstrip(".") if m else ""
 
-          def get_commits(pathspecs=None):
-              log_range = f"{prev_tag}..{tag}" if prev_tag else tag
-              cmd = ["git", "log", log_range, "--no-merges", "--pretty=format:%H\t- %s (%h)"]
-              if pathspecs:
-                  cmd += ["--"] + pathspecs
-              out = subprocess.check_output(cmd, text=True).splitlines()
-              items = []
-              seen = set()
-              for line in out:
-                  if not line or "\t" not in line:
-                      continue
-                  sha, msg = line.split("\t", 1)
-                  if sha in seen:
-                      continue
-                  if "chore(release): update manifest.json" in msg:
-                      continue
-                  if "chore(release): auto-bump" in msg:
-                      continue
-                  seen.add(sha)
-                  items.append((sha, msg))
-              return items
-
-          plugin_commits = get_commits(["Jellyfin.Plugin.JellyLive/", "JellyLive.Core/", "build.yaml"])
-          android_commits = get_commits(["clients/android/"])
-          all_commits = get_commits()
-
-          categorized_shas = {sha for sha, _ in plugin_commits} | {sha for sha, _ in android_commits}
-          other_commits = [msg for sha, msg in all_commits if sha not in categorized_shas]
+          log_range = f"{prev_tag}..{tag}" if prev_tag else tag
+          commits = [
+              line for line in subprocess.check_output(
+                  ["git", "log", log_range, "--no-merges", "--pretty=format:- %s (%h)"],
+                  text=True
+              ).splitlines()
+              if line and "chore(release): update manifest.json" not in line
+          ]
 
           dl_base = f"https://github.com/{repo}/releases/download/{tag}"
           lines = [
@@ -226,48 +99,17 @@ jobs:
               "| Asset | Version | Download |",
               "| :--- | :--- | :--- |",
               f"| **Jellyfin Plugin** | `v{plugin_ver}` | [{zip_name}]({dl_base}/{zip_name}) |",
+              "",
           ]
-          if android_bumped:
-              lines.append(f"| **Android App** | `v{android_ver}` | [{apk_name}]({dl_base}/{apk_name}) |")
-          else:
-              lines.append(f"| **Android App** | `v{android_ver}` | Unchanged (see previous release) |")
-          lines.append("")
-
           if summary:
               lines += ["### Summary", summary, ""]
-
-          if plugin_commits:
-              lines += ["### Jellyfin Plugin Changes"] + [m for _, m in plugin_commits] + [""]
-
-          if android_bumped:
-              lines += [f"### Android App Changes (`v{android_prev_ver}` → `v{android_ver}`)"]
-              if android_commits:
-                  lines += [m for _, m in android_commits]
-              else:
-                  lines += [f"- Version bump to `v{android_ver}`."]
-              lines += [""]
-          elif android_commits:
-              lines += [f"### Android App (`v{android_ver}`)"] + [m for _, m in android_commits] + [""]
-
-          if other_commits:
-              lines += ["### Server, Docs & CI"] + other_commits + [""]
-
+          if commits:
+              lines += ["### Changes"] + commits + [""]
           if prev_tag:
               lines.append(f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{tag}")
 
           pathlib.Path("dist").mkdir(parents=True, exist_ok=True)
           pathlib.Path("dist/release-notes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-          # Write Android changelog entry for commit step
-          android_entry = ""
-          if android_bumped:
-              entry_lines = [f"## v{android_ver} ({release_date})", ""]
-              if android_commits:
-                  entry_lines += [m for _, m in android_commits]
-              else:
-                  entry_lines += [f"- Automated release build (`v{android_ver}`)."]
-              android_entry = "\n".join(entry_lines) + "\n"
-          pathlib.Path("dist/android-changelog-entry.md").write_text(android_entry, encoding="utf-8")
 
           manifest_changelog = summary or f"Release {tag} - see GitHub Release notes."
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -278,41 +120,32 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: ${{ steps.ver.outputs.android_bumped == 'true' && format('JellyLive {0} (Android v{1})', steps.ver.outputs.tag, steps.ver.outputs.android_name) || format('JellyLive {0}', steps.ver.outputs.tag) }}
-          files: |
-            dist/${{ steps.pkg.outputs.zip_name }}
-            ${{ steps.ver.outputs.android_bumped == 'true' && format('dist/{0}', steps.android.outputs.apk_name) || '' }}
+          name: JellyLive ${{ steps.ver.outputs.tag }}
+          files: dist/${{ steps.pkg.outputs.zip_name }}
           body_path: dist/release-notes.md
 
-      - name: Update manifest.json & Android version on main
+      - name: Update manifest.json on main
         env:
           GH_TOKEN: ${{ github.token }}
           MANIFEST_CHANGELOG: ${{ steps.notes.outputs.changelog }}
           TAG: ${{ steps.ver.outputs.tag }}
           PLUGIN_VER: ${{ steps.ver.outputs.version }}
-          ANDROID_CODE: ${{ steps.ver.outputs.android_code }}
-          ANDROID_VER: ${{ steps.ver.outputs.android_name }}
-          ANDROID_PREV_VER: ${{ steps.ver.outputs.android_prev_name }}
-          ANDROID_BUMPED: ${{ steps.ver.outputs.android_bumped }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
-          APK_NAME: ${{ steps.android.outputs.apk_name || format('jellylive-android-v{0}.apk', steps.ver.outputs.android_name) }}
           CHECKSUM: ${{ steps.pkg.outputs.checksum }}
           TIMESTAMP: ${{ steps.ver.outputs.timestamp }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -- clients/android/gradlew
           git checkout main
           git pull --rebase origin main
           python3 - <<'PY'
-          import json, os, pathlib, re
+          import json, os, pathlib
 
           manifest_path = pathlib.Path("manifest.json")
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
           version = os.environ["PLUGIN_VER"]
           tag = os.environ["TAG"]
           zip_name = os.environ["ZIP_NAME"]
-          apk_name = os.environ["APK_NAME"]
           checksum = os.environ["CHECKSUM"]
           timestamp = os.environ["TIMESTAMP"]
           changelog = os.environ.get("MANIFEST_CHANGELOG") or f"Release {tag} - see GitHub Release notes."
@@ -331,94 +164,9 @@ jobs:
           versions.insert(0, entry)
           manifest[0]["versions"] = versions
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-          # Always keep README plugin version and docs/ANDROID.md direct APK link in sync
-          readme_path = pathlib.Path("README.md")
-          readme = readme_path.read_text(encoding="utf-8")
-          readme = re.sub(r'Active \(`v[0-9.]+`\)', f'Active (`v{version}`)', readme, count=1)
-
-          android_bumped = os.environ["ANDROID_BUMPED"] == "true"
-          android_ver = os.environ["ANDROID_VER"]
-          android_prev_ver = os.environ["ANDROID_PREV_VER"]
-          android_code = os.environ["ANDROID_CODE"]
-
-          if android_bumped:
-              # 1. Update build.gradle.kts defaults
-              gradle_path = pathlib.Path("clients/android/app/build.gradle.kts")
-              g = gradle_path.read_text(encoding="utf-8")
-              g = re.sub(r'(versionCode\s*=\s*\(project\.findProperty\("androidVersionCode"\)\s+as\s+String\?\)\?\.toIntOrNull\(\)\s*\?:\s*)\d+', rf'\g<1>{android_code}', g)
-              g = re.sub(r'(versionName\s*=\s*\(project\.findProperty\("androidVersionName"\)\s+as\s+String\?\)\s*\?:\s*)"[^"]+"', rf'\g<1>"{android_ver}"', g)
-              gradle_path.write_text(g, encoding="utf-8")
-
-              # 2. Update JellyfinClient.kt header Version
-              jf_path = pathlib.Path("clients/android/app/src/main/java/dev/jellylive/app/data/JellyfinClient.kt")
-              jf = jf_path.read_text(encoding="utf-8")
-              jf = re.sub(r'Version=\\"[0-9.]+\\"', f'Version=\\\\"{android_ver}\\\\"', jf)
-              jf_path.write_text(jf, encoding="utf-8")
-
-              # 3. Update SettingsModal.kt fallback
-              sm_path = pathlib.Path("clients/android/app/src/main/java/dev/jellylive/app/ui/screens/SettingsModal.kt")
-              sm = sm_path.read_text(encoding="utf-8")
-              sm = re.sub(r'(\?:\s*)"' + re.escape(android_prev_ver) + r'"', rf'\g<1>"{android_ver}"', sm, count=1)
-              sm_path.write_text(sm, encoding="utf-8")
-
-              # 4. Update JellyLiveApiClientTest.kt assertion
-              test_path = pathlib.Path("clients/android/app/src/test/java/dev/jellylive/app/data/JellyLiveApiClientTest.kt")
-              tt = test_path.read_text(encoding="utf-8")
-              tt = re.sub(r'Version=\\"[0-9.]+\\"', f'Version=\\\\"{android_ver}\\\\"', tt)
-              test_path.write_text(tt, encoding="utf-8")
-
-              # 5. Update README.md Android badge & heading
-              readme = re.sub(r'badge/Android-v[0-9.]+-', f'badge/Android-v{android_ver}-', readme)
-              readme = re.sub(r'alt="Android v[0-9.]+"', f'alt="Android v{android_ver}"', readme)
-              readme = re.sub(r'### Android App \(`v[0-9.]+`\)', f'### Android App (`v{android_ver}`)', readme)
-              readme = re.sub(r'jellylive-android-v[0-9.]+\.apk', apk_name, readme)
-
-              # 6. Prepend entry to clients/android/CHANGELOG.md
-              entry_md = pathlib.Path("dist/android-changelog-entry.md").read_text(encoding="utf-8").strip()
-              if entry_md:
-                  cl_path = pathlib.Path("clients/android/CHANGELOG.md")
-                  if cl_path.exists():
-                      cl = cl_path.read_text(encoding="utf-8")
-                      marker = "\n## "
-                      idx = cl.find(marker)
-                      if idx != -1:
-                          cl = cl[:idx + 1] + entry_md + "\n\n" + cl[idx + 1:]
-                      else:
-                          cl = cl.rstrip() + "\n\n" + entry_md + "\n"
-                      cl_path.write_text(cl, encoding="utf-8")
-                  else:
-                      cl_path.write_text(f"# JellyLive Android — Changelog\n\n{entry_md}\n", encoding="utf-8")
-
-          readme_path.write_text(readme, encoding="utf-8")
-
-          # 7. Update docs/ANDROID.md direct APK link & title only when Android was bumped
-          if android_bumped:
-              android_doc_path = pathlib.Path("docs/ANDROID.md")
-              adoc = android_doc_path.read_text(encoding="utf-8")
-              adoc = re.sub(
-                  r'https://github\.com/' + re.escape(repo) + r'/releases/download/[^/]+/jellylive-android-v[0-9.]+\.apk',
-                  f'https://github.com/{repo}/releases/download/{tag}/{apk_name}',
-                  adoc,
-              )
-              adoc = re.sub(r'# JellyLive — Android App \(`v[0-9.]+`\)', f'# JellyLive — Android App (`v{android_ver}`)', adoc)
-              adoc = re.sub(r'\*\*`jellylive-android-v[0-9.]+\.apk`\*\*', f'**`{apk_name}`**', adoc)
-              adoc = re.sub(r'\*\*Direct APK \(`v[0-9.]+`\):\*\*', f'**Direct APK (`v{android_ver}`):**', adoc)
-              adoc = re.sub(r'`v[0-9.]+` is our baseline', f'`v{android_ver}` is our latest', adoc)
-              android_doc_path.write_text(adoc, encoding="utf-8")
           PY
-          git add manifest.json README.md
-          if [ "${ANDROID_BUMPED}" = "true" ]; then
-            git add docs/ANDROID.md \
-              clients/android/app/build.gradle.kts \
-              clients/android/app/src/main/java/dev/jellylive/app/data/JellyfinClient.kt \
-              clients/android/app/src/main/java/dev/jellylive/app/ui/screens/SettingsModal.kt \
-              clients/android/app/src/test/java/dev/jellylive/app/data/JellyLiveApiClientTest.kt \
-              clients/android/CHANGELOG.md
-            COMMIT_MSG="chore(release): update manifest.json & auto-bump Android to v${ANDROID_VER} for ${TAG}"
-          else
-            COMMIT_MSG="chore(release): update manifest.json for ${TAG}"
-          fi
+          git add manifest.json
+          COMMIT_MSG="chore(release): update manifest.json for ${TAG}"
           git commit -m "${COMMIT_MSG}"
           if ! git push origin main; then
             BRANCH="chore/manifest-${TAG}"
@@ -427,5 +175,5 @@ jobs:
               --base main \
               --head "${BRANCH}" \
               --title "${COMMIT_MSG}" \
-              --body "Automated release update for \`${TAG}\` (Android: \`v${ANDROID_VER}\`, bumped=\`${ANDROID_BUMPED}\`). Direct push to \`main\` is protected by branch rules."
+              --body "Automated release update for \`${TAG}\`. Direct push to \`main\` is protected by branch rules."
           fi
