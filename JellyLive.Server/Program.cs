@@ -520,6 +520,14 @@ app.MapPost("/api/sources/test", async (
     return Results.Ok(res);
 });
 
+app.MapGet("/api/sources/{sourceId}", (HttpRequest req, string sourceId, ServerConfigStore store) =>
+{
+    if (!TryAuthorizeRole(req, UserRoles.CanManageSources, out _, out var forbidden))
+        return forbidden ? Results.Json(new { error = "Forbidden." }, statusCode: StatusCodes.Status403Forbidden) : Results.Unauthorized();
+    var src = store.Current.Sources.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
+    return src is null ? Results.NotFound() : Results.Ok(src);
+});
+
 app.MapPost("/api/sources", (HttpRequest req, IptvSourceConfig input, ServerConfigStore store) =>
 {
     if (!IsAuthorizedAdmin(req)) return Results.Unauthorized();
