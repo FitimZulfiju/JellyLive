@@ -6,7 +6,7 @@
   <a href="DEVELOPMENT.md">Development</a>
 </p>
 
-# JellyLive — Jellyfin Plugin (`v2.6.0.4`)
+# JellyLive — Jellyfin Plugin (`v2.6.0.5`)
 
 **JellyLive** is a compiled single-DLL C# (`.NET 10`) Jellyfin plugin that replaces Jellyfin's default Live TV screen with a fast, theme-adaptive **Live TV, VOD, and EPG Guide** interface — while staying 100% native to Jellyfin under the hood.
 
