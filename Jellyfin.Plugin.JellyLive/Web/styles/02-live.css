@@ -30,7 +30,7 @@
   padding: 0.25rem 0.625rem;
   font-size: 0.72rem;
   font-weight: 700;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.08em;
   color: var(--lf-muted);
   border-bottom: 0.0625rem solid var(--lf-border);

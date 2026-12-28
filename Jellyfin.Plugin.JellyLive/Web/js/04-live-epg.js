@@ -530,8 +530,8 @@
     const corner = document.createElement("div");
     corner.className = "lf-epg-corner";
     corner.textContent = allChannels.length > channels.length
-      ? `Channels (${channels.length}/${allChannels.length}) · ${totalHours}h`
-      : `Channels (${channels.length}) · ${totalHours}h`;
+      ? `channels (${channels.length}/${allChannels.length}) · ${totalHours}h`
+      : `channels (${channels.length}) · ${totalHours}h`;
     header.append(corner);
 
     for (let i = 0; i < totalSlots; i++) {
@@ -540,6 +540,22 @@
       slot.style.width = `${slotWidthPx}px`;
       slot.textContent = formatTime(new Date(startMs + i * slotMinutes * 60000).toISOString());
       header.append(slot);
+    }
+    if (now >= startMs && now <= endMs) {
+      const nowOffsetPx = ((now - startMs) / (slotMinutes * 60000)) * slotWidthPx;
+      const nowDot = document.createElement("div");
+      nowDot.className = "lf-epg-now-dot";
+      nowDot.title = `Now: ${formatTime(new Date(now).toISOString())}`;
+      nowDot.style.position = "absolute";
+      nowDot.style.top = "2px";
+      nowDot.style.left = `calc(var(--lf-epg-ch-w, 220px) + ${Math.max(0, nowOffsetPx - 3)}px)`;
+      nowDot.style.width = "7px";
+      nowDot.style.height = "7px";
+      nowDot.style.borderRadius = "999px";
+      nowDot.style.background = "#ef4444";
+      nowDot.style.pointerEvents = "none";
+      nowDot.style.zIndex = "5";
+      header.append(nowDot);
     }
     gridWrap.append(header);
 
@@ -577,6 +593,10 @@
       chCell.addEventListener("click", () => {
         switchTab(TAB_LIVE);
         void playChannel(ch);
+        requestAnimationFrame(() => {
+          const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
+          rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
+        });
       });
 
       const track = document.createElement("div");
@@ -588,40 +608,109 @@
       if (!progs.length) {
         const block = document.createElement("div");
         block.className = "lf-epg-block";
-        block.style.left = "4px";
-        block.style.width = `${Math.max(220, slotWidthPx * 2 - 8)}px`;
+        block.style.left = "0";
+        block.style.top = "0";
+        block.style.bottom = "0";
+        block.style.margin = "0";
+        block.style.padding = "2px 6px";
+        block.style.width = `${Math.max(220, slotWidthPx * 2)}px`;
         block.style.opacity = "0.55";
+        block.style.border = "0";
+        block.style.borderRadius = "0";
+        block.style.background = "transparent";
         block.innerHTML = `<div class="lf-epg-block-title">No EPG available</div><div class="lf-epg-block-time">Click to watch live</div>`;
         block.addEventListener("click", () => {
           switchTab(TAB_LIVE);
           void playChannel(ch);
+          requestAnimationFrame(() => {
+            const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
+            rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
+          });
         });
         track.append(block);
       } else {
-        for (const p of progs) {
-          const pStart = Math.max(startMs, Date.parse(p.StartDate || ""));
-          const pEnd = Math.min(endMs, Date.parse(p.EndDate || ""));
-          if (!Number.isFinite(pStart) || !Number.isFinite(pEnd) || pEnd <= pStart) continue;
+        const cleaned = [];
+        const sortedProgs = [...progs]
+          .map((p) => {
+            const rawS = Date.parse(p.StartDate || "");
+            const rawE = Date.parse(p.EndDate || "");
+            const pStart = Math.max(startMs, rawS);
+            const pEnd = Math.min(endMs, rawE);
+            return { p, rawS, rawE, pStart, pEnd };
+          })
+          .filter((x) => Number.isFinite(x.pStart) && Number.isFinite(x.pEnd) && x.pEnd > x.pStart)
+          .sort((a, b) => a.pStart - b.pStart || b.pEnd - a.pEnd);
+
+        const seenSig = new Set();
+        for (const item of sortedProgs) {
+          const titleKey = String(item.p.Name || "Live").trim().toLowerCase();
+          const sig = `${titleKey}|${Math.round(item.rawS / 60000)}|${Math.round(item.rawE / 60000)}`;
+          if (seenSig.has(sig)) continue;
+          seenSig.add(sig);
+
+          const prev = cleaned[cleaned.length - 1];
+          if (prev) {
+            if (item.pEnd <= prev.pEnd + 60000 && titleKey === String(prev.p.Name || "Live").trim().toLowerCase()) {
+              continue;
+            }
+            if (item.pStart < prev.pEnd) {
+              // Prefer the later/newer program boundary by trimming the earlier one if it's still visible
+              if (item.pStart - prev.pStart >= 60000) {
+                prev.pEnd = item.pStart;
+              } else {
+                continue;
+              }
+            }
+          }
+          cleaned.push({ ...item });
+        }
+
+        for (let idx = 0; idx < cleaned.length; idx++) {
+          const { p, rawS, rawE, pStart, pEnd } = cleaned[idx];
+          const next = cleaned[idx + 1];
           const leftPx = ((pStart - startMs) / (slotMinutes * 60000)) * slotWidthPx;
-          const widthPx = Math.max(60, ((pEnd - pStart) / (slotMinutes * 60000)) * slotWidthPx - 4);
-          const isNow = Date.parse(p.StartDate) <= now && Date.parse(p.EndDate) >= now;
+          const maxRightPx = next
+            ? ((next.pStart - startMs) / (slotMinutes * 60000)) * slotWidthPx
+            : totalWidthPx;
+          const naturalWidthPx = ((pEnd - pStart) / (slotMinutes * 60000)) * slotWidthPx;
+          const widthPx = Math.min(naturalWidthPx, maxRightPx - leftPx);
+          if (widthPx < 8) continue;
+          const isNow = rawS <= now && rawE >= now;
 
           const block = document.createElement("div");
           block.className = `lf-epg-block${isNow ? " now" : ""}`;
-          block.style.left = `${leftPx + 2}px`;
+          block.style.left = `${leftPx}px`;
+          block.style.top = "0";
+          block.style.bottom = "0";
+          block.style.margin = "0";
+          block.style.padding = "2px 6px";
           block.style.width = `${widthPx}px`;
+          block.style.overflow = "hidden";
+          block.style.border = "0";
+          block.style.borderRight = "1px solid rgba(148, 163, 184, 0.25)";
+          block.style.borderRadius = "0";
+          if (!isNow) block.style.background = "transparent";
           block.title = `${p.Name || "Live"} (${formatTime(p.StartDate)} – ${formatTime(p.EndDate)})`;
 
-          const t = document.createElement("div");
-          t.className = "lf-epg-block-title";
-          t.textContent = p.Name || "Live";
-          const tm = document.createElement("div");
-          tm.className = "lf-epg-block-time";
-          tm.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
-          block.append(t, tm);
+          if (widthPx >= 44) {
+            const t = document.createElement("div");
+            t.className = "lf-epg-block-title";
+            t.textContent = p.Name || "Live";
+            block.append(t);
+          }
+          if (widthPx >= 76) {
+            const tm = document.createElement("div");
+            tm.className = "lf-epg-block-time";
+            tm.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
+            block.append(tm);
+          }
           block.addEventListener("click", () => {
             switchTab(TAB_LIVE);
             void playChannel(ch);
+            requestAnimationFrame(() => {
+              const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
+              rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
+            });
           });
           track.append(block);
         }

@@ -233,6 +233,7 @@
   }
 
   function toggleLiveFav(sourceId, channelId) {
+    const key = resolveStorageSourceKey(sourceId) || sourceId || state.activeSourceId;
     const set = getLiveFavSet(sourceId);
     const id = String(channelId);
     const added = !set.has(id);
@@ -241,6 +242,8 @@
     try {
       localStorage.setItem(liveFavsKey(sourceId), JSON.stringify([...set]));
     } catch { /* noop */ }
+    const syncId = key && key !== "jellyfin" ? `jl|${key}|${id}` : id;
+    syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId });
     return added;
   }
 

@@ -86,6 +86,55 @@
           const merged = [...new Set([...uState.recents, ...getRecents()])].slice(0, 50);
           localStorage.setItem(recentsKey(), JSON.stringify(merged));
         }
+        // Merge server-synced Live TV favorites (jl|{sourceId}|{channelId}) with localStorage
+        try {
+          const uid = api?.getCurrentUserId?.() || "anon";
+          const srvFavs = Array.isArray(uState?.favorites ?? uState?.Favorites)
+            ? (uState.favorites ?? uState.Favorites).map(String)
+            : [];
+          const favSet = new Set(srvFavs);
+          const bySource = new Map();
+          for (const entry of srvFavs) {
+            if (!entry.startsWith("jl|")) continue;
+            const parts = entry.split("|");
+            if (parts.length >= 3 && parts[1]) {
+              const srcId = parts[1];
+              const rawId = parts.slice(2).join("|");
+              if (!bySource.has(srcId)) bySource.set(srcId, new Set());
+              bySource.get(srcId).add(rawId);
+            }
+          }
+          const prefix = `jellylive:live-favs:${uid}:`;
+          let needsFavUpload = false;
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || !k.startsWith(prefix)) continue;
+            const srcId = k.slice(prefix.length);
+            if (!srcId) continue;
+            const localArr = JSON.parse(localStorage.getItem(k) || "[]");
+            if (!Array.isArray(localArr)) continue;
+            if (!bySource.has(srcId)) bySource.set(srcId, new Set());
+            const mergedSrc = bySource.get(srcId);
+            for (const rawId of localArr.map(String)) {
+              if (!rawId) continue;
+              mergedSrc.add(rawId);
+              const wrapped = srcId !== "jellyfin" ? `jl|${srcId}|${rawId}` : rawId;
+              if (!favSet.has(wrapped)) {
+                favSet.add(wrapped);
+                needsFavUpload = true;
+              }
+            }
+          }
+          for (const [srcId, idSet] of bySource.entries()) {
+            localStorage.setItem(`${prefix}${srcId}`, JSON.stringify([...idSet]));
+          }
+          if (needsFavUpload) {
+            syncUserState("JellyLive/user-state", "PUT", {
+              favorites: [...favSet],
+              recents: getRecents(),
+            });
+          }
+        } catch { /* noop */ }
         let needsVodUpload = false;
         const mergeServerVodMap = (serverMap, prefix, cap) => {
           const uid = api?.getCurrentUserId?.() || "anon";

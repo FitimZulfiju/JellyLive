@@ -911,24 +911,36 @@
           );
         }
       } else {
-        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const winHours = Math.max(1, Math.min(48, Number(state.epgHours) || 6));
+        const nowIso = new Date(nowMs).toISOString();
+        const maxStartIso = new Date(nowMs + winHours * 3600000).toISOString();
+        const limit = Math.max(12, Math.min(48, winHours * 2));
         const data = await apiJson(
-          `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(nowIso)}&Limit=6&SortBy=StartDate`
+          `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(nowIso)}&MaxStartDate=${encodeURIComponent(maxStartIso)}&Limit=${limit}&SortBy=StartDate`
         );
         if (reqId !== state.epgRequestId) return;
         items = filterRealEpgPrograms(channel, data?.Items || []);
       }
       if (!items.length && state.hasFallbackEpg && channel.Name) {
+        const nowMs = Date.now();
+        const winHours = Math.max(1, Math.min(48, Number(state.epgHours) || 6));
+        const maxMs = nowMs + winHours * 3600000;
         const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(channel.Name)}`).catch(() => null);
         const fbList = fb?.programsByKey?.[channel.Name] || [];
         items = filterRealEpgPrograms(
           channel,
-          fbList.map((p) => ({
-            Name: p.Title ?? p.title,
-            Overview: p.Overview ?? p.overview,
-            StartDate: p.StartDate ?? p.startDate,
-            EndDate: p.EndDate ?? p.endDate,
-          }))
+          fbList
+            .map((p) => ({
+              Name: p.Title ?? p.title,
+              Overview: p.Overview ?? p.overview,
+              StartDate: p.StartDate ?? p.startDate,
+              EndDate: p.EndDate ?? p.endDate,
+            }))
+            .filter((p) => {
+              const s = Date.parse(p.StartDate || "");
+              return !Number.isFinite(s) || s <= maxMs;
+            })
         );
       }
       if (!items.length) {

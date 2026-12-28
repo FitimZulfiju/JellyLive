@@ -520,7 +520,7 @@ body.lf-fs-lock .lf-activity-pill {
   padding: 0.625rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 700;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--lf-muted);
   background: var(--lf-surface);
   border-right: 0.0625rem solid var(--lf-border);
