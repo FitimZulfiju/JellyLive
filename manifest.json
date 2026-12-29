@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.6.0.9",
+        "changelog": "v2.6.0.5: Repository streamlined to plugin-only (standalone server and Android client moved to ChannelGrid); cleaned documentation, CI/release workflow, and manifest history",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.9/jellylive_2.6.0.9.zip",
+        "checksum": "67488076ff35676500aac3761f72e79e",
+        "timestamp": "2026-12-29T05:15:55Z"
+      },
+      {
         "version": "2.6.0.8",
         "changelog": "v2.6.0.8: Split 03-api-playback, 04-live-epg & 05-vod into modular JS files",
         "targetAbi": "12.0.0.0",
