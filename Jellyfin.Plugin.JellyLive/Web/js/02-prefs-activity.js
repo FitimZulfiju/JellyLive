@@ -446,8 +446,28 @@
       pill.className = "lf-activity-pill running";
       if (textEl) textEl.textContent = `${primary.text}${suffix}`;
       pill.title = active.map((a) => a.detail || a.text).join(" · ");
+      let stopBtn = pill.querySelector(".lf-activity-stop");
+      if (state.activities.has("epg-grid")) {
+        if (!stopBtn) {
+          stopBtn = document.createElement("button");
+          stopBtn.type = "button";
+          stopBtn.className = "lf-activity-stop";
+          stopBtn.textContent = "Stop";
+          stopBtn.style.cssText = "margin-left:6px;padding:1px 6px;border-radius:4px;border:1px solid #ef4444;background:rgba(239,68,68,0.18);color:#ef4444;font-size:0.68rem;font-weight:700;cursor:pointer;line-height:1.3;";
+          stopBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.epgAutoLoading = false;
+            state.epgGridRequestId++;
+            clearActivity("epg-grid");
+          });
+          pill.append(stopBtn);
+        }
+      } else {
+        stopBtn?.remove();
+      }
       return;
     }
+    pill.querySelector(".lf-activity-stop")?.remove();
     if (state.activityFlash.text) {
       pill.hidden = false;
       pill.className = `lf-activity-pill${state.activityFlash.tone ? ` ${state.activityFlash.tone}` : ""}`;

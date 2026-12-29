@@ -240,6 +240,14 @@ html.jellylive-active body {
   display: none;
 }
 
+.lf-tab[data-tab="epg"] .lf-tab-caret {
+  display: inline-block;
+  margin-left: 0.25rem;
+  font-size: 0.5625rem;
+  line-height: 1;
+  opacity: 0.78;
+}
+
 .lf-tab:hover {
   color: var(--lf-text);
 }

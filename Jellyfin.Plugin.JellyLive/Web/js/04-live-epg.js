@@ -376,11 +376,13 @@
     }
 
     const totalHours = [6, 12, 24].includes(Number(state.epgHours)) ? Number(state.epgHours) : 12;
-    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${totalHours}|${state.epgLimit}|${channels.length}`;
+    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${totalHours}|${state.epgLimit}|${channels.length}|${state.epgOnlyOverride}`;
+    const hasExpiredProgram = state.epgGridFirstEndMs > 0 && Date.now() >= state.epgGridFirstEndMs;
     if (
       !forceRefresh &&
+      !hasExpiredProgram &&
       state.epgGridCacheKey === epgCacheKey &&
-      Date.now() - state.epgGridCachedAt < 5 * 60 * 1000 &&
+      Date.now() - state.epgGridCachedAt < 15 * 60 * 1000 &&
       gridWrap.querySelector(".lf-epg-timeline-header")
     ) {
       return;
@@ -400,15 +402,32 @@
       gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading ${totalHours}h TV Guide for ${channels.length} of ${allChannels.length} channels…</div>`;
     }
 
-    let programsByChannel = new Map();
-    setActivity("epg-grid", `EPG grid 0/${channels.length}`, `Loading EPG grid (${channels.length} channels)…`);
+    const chanCacheScope = `${state.activeSourceId}|${totalHours}`;
+    if (forceRefresh || state.epgChanCacheScope !== chanCacheScope || !(state.epgChanCache instanceof Map)) {
+      state.epgChanCacheScope = chanCacheScope;
+      state.epgChanCache = new Map();
+    }
+    const chanCache = state.epgChanCache;
+    const programsByChannel = new Map();
+    const uncachedChannels = [];
+    for (const ch of channels) {
+      const hit = chanCache.get(ch.Id);
+      const expired = hit && ((now - hit.cachedAt > 15 * 60 * 1000) || (hit.firstEndMs > 0 && now >= hit.firstEndMs));
+      if (hit && !expired) {
+        if (hit.entries.length) programsByChannel.set(ch.Id, hit.entries);
+      } else {
+        uncachedChannels.push(ch);
+      }
+    }
+    const doneBase = channels.length - uncachedChannels.length;
+    setActivity("epg-grid", `EPG grid ${doneBase}/${channels.length}`, `Loading EPG grid (${doneBase} / ${channels.length} channels)…`);
     try {
       const api = getApi();
       const userId = api?.getCurrentUserId?.();
       const minEndIso = new Date(startMs).toISOString();
       const maxStartIso = new Date(endMs).toISOString();
-      const nativeChannels = channels.filter((c) => !c.__sourceId);
-      const directChannels = channels.filter((c) => Boolean(c.__sourceId));
+      const nativeChannels = uncachedChannels.filter((c) => !c.__sourceId);
+      const directChannels = uncachedChannels.filter((c) => Boolean(c.__sourceId));
 
       const chunkSize = 80;
       for (let i = 0; i < nativeChannels.length; i += chunkSize) {
@@ -423,16 +442,15 @@
           list.push(p);
           programsByChannel.set(p.ChannelId, list);
         }
-        const done = Math.min(i + batch.length, nativeChannels.length);
+        const done = doneBase + Math.min(i + batch.length, nativeChannels.length);
         setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
       }
 
-      // Fetch provider short EPG for direct IPTV sources (Xtream/Stalker with AutoEpg enabled)
+      // Fetch provider short EPG for all uncached direct IPTV channels (Xtream/Stalker with AutoEpg enabled)
       if (directChannels.length > 0) {
-        const directTarget = directChannels.slice(0, 60);
         const dBatch = 6;
-        for (let i = 0; i < directTarget.length; i += dBatch) {
-          const slice = directTarget.slice(i, i + dBatch);
+        for (let i = 0; i < directChannels.length; i += dBatch) {
+          const slice = directChannels.slice(i, i + dBatch);
           await Promise.all(slice.map(async (ch) => {
             const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === ch.__sourceId);
             if ((srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) === false) return;
@@ -453,14 +471,14 @@
             }
           }));
           if (reqId !== state.epgGridRequestId) return;
-          const done = nativeChannels.length + Math.min(i + slice.length, directTarget.length);
+          const done = doneBase + nativeChannels.length + Math.min(i + slice.length, directChannels.length);
           setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
         }
       }
       // Strip dummy channel-name placeholder blocks so we never fake EPG data
       // and so per-channel fallback XMLTV EPG can fill channels missing real EPG.
       const missingFallbackChannels = [];
-      for (const ch of channels) {
+      for (const ch of uncachedChannels) {
         const real = filterRealEpgPrograms(ch, programsByChannel.get(ch.Id) || []);
         if (real.length) {
           programsByChannel.set(ch.Id, real);
@@ -498,12 +516,30 @@
           }
         }
       }
+      const cacheStamp = Date.now();
+      for (const ch of uncachedChannels) {
+        const entries = programsByChannel.get(ch.Id) || [];
+        const firstEnd = Date.parse(entries?.[0]?.EndDate || "");
+        chanCache.set(ch.Id, {
+          entries,
+          cachedAt: cacheStamp,
+          firstEndMs: Number.isFinite(firstEnd) ? firstEnd : 0,
+        });
+      }
     } catch {
       if (reqId !== state.epgGridRequestId) return;
     } finally {
       if (reqId === state.epgGridRequestId) {
         state.epgGridCacheKey = epgCacheKey;
         state.epgGridCachedAt = Date.now();
+        let soonestEnd = 0;
+        for (const list of programsByChannel.values()) {
+          const firstEnd = Date.parse(list?.[0]?.EndDate || "");
+          if (Number.isFinite(firstEnd) && firstEnd > Date.now() && (soonestEnd === 0 || firstEnd < soonestEnd)) {
+            soonestEnd = firstEnd;
+          }
+        }
+        state.epgGridFirstEndMs = soonestEnd;
         clearActivity("epg-grid");
       }
     }
@@ -524,44 +560,150 @@
       }
     }
 
+    const epgOnly = typeof state.epgOnlyOverride === "boolean" ? state.epgOnlyOverride : true;
+    const withEpgChannels = channels.filter((ch) => {
+      const realCurrent = ch.CurrentProgram && !isDummyEpgProgram(ch, ch.CurrentProgram) ? [ch.CurrentProgram] : [];
+      return (programsByChannel.get(ch.Id) || realCurrent).length > 0;
+    });
+    const displayChannels = epgOnly ? withEpgChannels : channels;
+
+    const maybeStartCategoryAutoLoad = () => {
+      if (allChannels.length <= channels.length) return;
+      const catAutoKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}`;
+      if (state.epgCatAutoKey === catAutoKey) return;
+      state.epgCatAutoKey = catAutoKey;
+      const isFilteredCat = Boolean(state.selectedCategory && state.selectedCategory !== CAT_ALL);
+      if (!isFilteredCat) return;
+      const runId = (state.epgAutoRunId || 0) + 1;
+      state.epgAutoRunId = runId;
+      state.epgAutoLoading = true;
+      const startSrc = state.activeSourceId;
+      const startCat = state.selectedCategory;
+      const startSearch = state.search.trim();
+      setTimeout(async () => {
+        let cur = channels.length;
+        while (
+          state.epgAutoLoading &&
+          state.epgAutoRunId === runId &&
+          cur < allChannels.length &&
+          state.activeTab === TAB_EPG &&
+          state.activeSourceId === startSrc &&
+          state.selectedCategory === startCat &&
+          state.search.trim() === startSearch
+        ) {
+          cur = Math.min(allChannels.length, cur + EPG_PAGE_SIZE);
+          await renderEpgGrid(cur, false, true);
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        if (state.epgAutoRunId === runId) {
+          state.epgAutoLoading = false;
+        }
+      }, 150);
+    };
+
+    if (epgOnly && !displayChannels.length) {
+      maybeStartCategoryAutoLoad();
+      const emptyBox = document.createElement("div");
+      emptyBox.style.padding = "1.5rem";
+      emptyBox.style.color = "var(--lf-muted)";
+      emptyBox.textContent = allChannels.length > channels.length && state.epgAutoLoading
+        ? `No channels with EPG in first ${channels.length} · auto-checking next batch (${channels.length}/${allChannels.length})… `
+        : "No channels with EPG found in this batch. ";
+      const showAllBtn = document.createElement("button");
+      showAllBtn.type = "button";
+      showAllBtn.textContent = "show all";
+      showAllBtn.style.marginLeft = "8px";
+      showAllBtn.style.padding = "3px 10px";
+      showAllBtn.style.borderRadius = "6px";
+      showAllBtn.style.border = "1px solid var(--lf-border)";
+      showAllBtn.style.background = "transparent";
+      showAllBtn.style.color = "inherit";
+      showAllBtn.style.cursor = "pointer";
+      showAllBtn.addEventListener("click", () => {
+        state.epgOnlyOverride = false;
+        void renderEpgGrid(state.epgLimit, false, false);
+      });
+      emptyBox.append(showAllBtn);
+      if (allChannels.length > channels.length) {
+        const moreEmptyBtn = document.createElement("button");
+        moreEmptyBtn.type = "button";
+        moreEmptyBtn.textContent = `check more (${allChannels.length - channels.length} remaining)`;
+        moreEmptyBtn.style.marginLeft = "8px";
+        moreEmptyBtn.style.padding = "3px 10px";
+        moreEmptyBtn.style.borderRadius = "6px";
+        moreEmptyBtn.style.border = "1px solid var(--lf-accent)";
+        moreEmptyBtn.style.background = "var(--lf-accent-soft)";
+        moreEmptyBtn.style.color = "var(--lf-accent)";
+        moreEmptyBtn.style.cursor = "pointer";
+        moreEmptyBtn.addEventListener("click", () => {
+          void renderEpgGrid(channels.length + EPG_PAGE_SIZE, false, false);
+        });
+        emptyBox.append(moreEmptyBtn);
+      }
+      gridWrap.append(emptyBox);
+      return;
+    }
+
     const header = document.createElement("div");
     header.className = "lf-epg-timeline-header";
     header.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${totalWidthPx}px)`;
     const corner = document.createElement("div");
     corner.className = "lf-epg-corner";
-    corner.textContent = allChannels.length > channels.length
-      ? `channels (${channels.length}/${allChannels.length}) · ${totalHours}h`
-      : `channels (${channels.length}) · ${totalHours}h`;
+    corner.textContent = epgOnly
+      ? `epg (${displayChannels.length}/${channels.length}) · ${totalHours}h`
+      : allChannels.length > channels.length
+        ? `channels (${channels.length}/${allChannels.length}) · ${totalHours}h`
+        : `channels (${channels.length}) · ${totalHours}h`;
     header.append(corner);
 
     for (let i = 0; i < totalSlots; i++) {
       const slot = document.createElement("div");
       slot.className = "lf-epg-slot-head";
       slot.style.width = `${slotWidthPx}px`;
+      if (i === 0) {
+        slot.style.paddingTop = "14px";
+        slot.style.paddingBottom = "2px";
+        slot.style.lineHeight = "1";
+      } else {
+        slot.style.display = "flex";
+        slot.style.alignItems = "center";
+      }
       slot.textContent = formatTime(new Date(startMs + i * slotMinutes * 60000).toISOString());
       header.append(slot);
     }
     if (now >= startMs && now <= endMs) {
       const nowOffsetPx = ((now - startMs) / (slotMinutes * 60000)) * slotWidthPx;
-      const nowDot = document.createElement("div");
-      nowDot.className = "lf-epg-now-dot";
-      nowDot.title = `Now: ${formatTime(new Date(now).toISOString())}`;
-      nowDot.style.position = "absolute";
-      nowDot.style.top = "2px";
-      nowDot.style.left = `calc(var(--lf-epg-ch-w, 220px) + ${Math.max(0, nowOffsetPx - 3)}px)`;
-      nowDot.style.width = "7px";
-      nowDot.style.height = "7px";
-      nowDot.style.borderRadius = "999px";
-      nowDot.style.background = "#ef4444";
-      nowDot.style.pointerEvents = "none";
-      nowDot.style.zIndex = "5";
-      header.append(nowDot);
+      const nowMin = String(new Date(now).getMinutes()).padStart(2, "0");
+      const offsetInSlot = nowOffsetPx % slotWidthPx;
+      const flipLeft = offsetInSlot > slotWidthPx - 40 || nowOffsetPx > totalWidthPx - 40;
+      const nowBadge = document.createElement("div");
+      nowBadge.className = "lf-epg-now-dot";
+      nowBadge.title = `Now: ${formatTime(new Date(now).toISOString())}`;
+      nowBadge.textContent = `:${nowMin}`;
+      nowBadge.style.position = "absolute";
+      nowBadge.style.top = "1px";
+      nowBadge.style.left = `calc(var(--lf-epg-ch-w, 220px) + ${Math.max(0, nowOffsetPx)}px)`;
+      if (flipLeft) {
+        nowBadge.style.transform = "translateX(-100%)";
+      }
+      nowBadge.style.padding = "1px 5px";
+      nowBadge.style.borderRadius = "999px";
+      nowBadge.style.background = "#ef4444";
+      nowBadge.style.color = "#ffffff";
+      nowBadge.style.fontSize = "10px";
+      nowBadge.style.fontWeight = "400";
+      nowBadge.style.lineHeight = "1.2";
+      nowBadge.style.fontVariantNumeric = "tabular-nums";
+      nowBadge.style.boxShadow = "0 1px 3px rgba(0,0,0,0.35)";
+      nowBadge.style.pointerEvents = "none";
+      nowBadge.style.zIndex = "5";
+      header.append(nowBadge);
     }
     gridWrap.append(header);
 
     const api = getApi();
     const frag = document.createDocumentFragment();
-    for (const ch of channels) {
+    for (const ch of displayChannels) {
       const row = document.createElement("div");
       row.className = "lf-epg-ch-row";
       row.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${totalWidthPx}px)`;
@@ -720,6 +862,7 @@
       frag.append(row);
     }
     if (allChannels.length > channels.length) {
+      maybeStartCategoryAutoLoad();
       const moreWrap = document.createElement("div");
       moreWrap.style.cssText = "position:sticky;left:0;display:flex;justify-content:center;gap:0.5rem;flex-wrap:wrap;padding:0.875rem 0.75rem;width:min(100%,56.25rem);";
       const moreBtn = document.createElement("button");
@@ -735,12 +878,25 @@
       const allBtn = document.createElement("button");
       allBtn.type = "button";
       allBtn.className = "lf-btn";
-      allBtn.textContent = `Show all (${allChannels.length.toLocaleString()})`;
-      allBtn.addEventListener("click", () => {
-        moreBtn.disabled = true;
-        allBtn.disabled = true;
-        allBtn.textContent = `Showing all (${allChannels.length.toLocaleString()})…`;
-        void renderEpgGrid(Infinity, false, true);
+      allBtn.textContent = state.epgAutoLoading
+        ? `Stop (${channels.length}/${allChannels.length})`
+        : `Load all (60/batch)`;
+      allBtn.addEventListener("click", async () => {
+        if (state.epgAutoLoading) {
+          state.epgAutoLoading = false;
+          allBtn.textContent = "Stopping…";
+          return;
+        }
+        state.epgAutoLoading = true;
+        const startSrc = state.activeSourceId;
+        const startCat = state.selectedCategory;
+        let cur = channels.length;
+        while (state.epgAutoLoading && cur < allChannels.length && state.activeTab === TAB_EPG && state.activeSourceId === startSrc && state.selectedCategory === startCat) {
+          cur = Math.min(allChannels.length, cur + EPG_PAGE_SIZE);
+          await renderEpgGrid(cur, false, true);
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        state.epgAutoLoading = false;
       });
       moreWrap.append(moreBtn, allBtn);
       frag.append(moreWrap);

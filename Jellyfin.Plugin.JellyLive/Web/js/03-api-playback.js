@@ -943,18 +943,49 @@
             })
         );
       }
+      const nowMsFilter = Date.now();
+      const seenEpg = new Set();
+      items = items
+        .filter((p) => {
+          const e = Date.parse(p.EndDate || "");
+          return !Number.isFinite(e) || e > nowMsFilter;
+        })
+        .sort((a, b) => (Date.parse(a.StartDate || "") || 0) - (Date.parse(b.StartDate || "") || 0))
+        .filter((p) => {
+          const sig = `${String(p.Name || "").trim().toLowerCase()}|${Math.round((Date.parse(p.StartDate || "") || 0) / 60000)}|${Math.round((Date.parse(p.EndDate || "") || 0) / 60000)}`;
+          if (seenEpg.has(sig)) return false;
+          seenEpg.add(sig);
+          return true;
+        });
       if (!items.length) {
         listEl.innerHTML = `<div class="lf-epg-row"><span class="lf-epg-time">EPG</span><span>No upcoming program guide available for this channel.</span></div>`;
         return;
       }
       listEl.replaceChildren();
-      items.forEach((p, idx) => {
+      items.forEach((p) => {
+        const sMs = Date.parse(p.StartDate || "");
+        const eMs = Date.parse(p.EndDate || "");
+        const isNow = Number.isFinite(sMs) && Number.isFinite(eMs) && nowMsFilter >= sMs && nowMsFilter <= eMs;
         const row = document.createElement("div");
-        row.className = `lf-epg-row${idx === 0 ? " now" : ""}`;
+        row.className = `lf-epg-row${isNow ? " now" : ""}`;
         const time = document.createElement("div");
         time.className = "lf-epg-time";
         time.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
         const info = document.createElement("div");
+        if (isNow) {
+          const badge = document.createElement("span");
+          badge.textContent = "NOW";
+          badge.style.display = "inline-block";
+          badge.style.marginRight = "6px";
+          badge.style.padding = "1px 5px";
+          badge.style.borderRadius = "4px";
+          badge.style.fontSize = "0.65rem";
+          badge.style.fontWeight = "700";
+          badge.style.background = "var(--lf-accent)";
+          badge.style.color = "#fff";
+          badge.style.verticalAlign = "middle";
+          info.append(badge);
+        }
         const title = document.createElement("strong");
         title.textContent = p.Name || "Live Broadcast";
         info.append(title);

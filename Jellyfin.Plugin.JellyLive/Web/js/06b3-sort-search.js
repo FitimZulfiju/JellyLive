@@ -280,6 +280,41 @@
           else closeLiveCatSheet();
           return;
         }
+        if (target === TAB_EPG && state.activeTab === TAB_EPG) {
+          ev.stopPropagation();
+          closeVodSheet();
+          closeLiveCatSheet();
+          let menu = document.getElementById("lf-epg-filter-popover");
+          if (menu) {
+            menu.remove();
+            return;
+          }
+          const curEpgOnly = typeof state.epgOnlyOverride === "boolean" ? state.epgOnlyOverride : true;
+          const rect = btn.getBoundingClientRect();
+          menu = document.createElement("div");
+          menu.id = "lf-epg-filter-popover";
+          menu.style.cssText = `position:fixed;z-index:20500;min-width:130px;padding:4px;border-radius:10px;background:var(--lf-surface,#1e293b);border:1px solid var(--lf-border,rgba(148,163,184,0.25));box-shadow:0 8px 24px rgba(0,0,0,0.4);display:flex;flex-direction:column;gap:2px;left:${Math.max(8, Math.min(window.innerWidth - 146, rect.left))}px;${isMobile ? `bottom:${Math.max(8, window.innerHeight - rect.top + 6)}px` : `top:${rect.bottom + 6}px`};`;
+          const makeOpt = (label, val) => {
+            const o = document.createElement("button");
+            o.type = "button";
+            o.textContent = label;
+            const active = curEpgOnly === val;
+            o.style.cssText = `text-align:left;padding:8px 10px;border:0;border-radius:7px;cursor:pointer;font-size:0.82rem;font-weight:${active ? "700" : "500"};background:${active ? "var(--lf-accent-soft,rgba(56,189,248,0.18))" : "transparent"};color:${active ? "var(--lf-accent,#38bdf8)" : "var(--lf-text,#e2e8f0)"};`;
+            o.addEventListener("click", (e2) => {
+              e2.stopPropagation();
+              menu.remove();
+              state.epgOnlyOverride = val;
+              void renderEpgGrid(state.epgLimit, false, false);
+            });
+            return o;
+          };
+          menu.append(makeOpt("epg only", true), makeOpt("all", false));
+          document.body.append(menu);
+          const dismiss = () => { menu?.remove(); document.removeEventListener("click", dismiss); };
+          setTimeout(() => document.addEventListener("click", dismiss), 0);
+          return;
+        }
+        document.getElementById("lf-epg-filter-popover")?.remove();
         closeVodSheet();
         closeLiveCatSheet();
         switchTab(target);
@@ -289,6 +324,22 @@
     }
 
     const searchEl = rootEl.querySelector("#lf-search");
+    const syncEpgTabCaret = () => {
+      const isOpen = state.activeTab === TAB_EPG && Boolean(document.getElementById("lf-epg-filter-popover"));
+      const isMob = window.matchMedia("(max-width: 900px)").matches;
+      for (const b of rootEl.querySelectorAll(`[data-tab="${TAB_EPG}"]`)) {
+        let caret = b.querySelector(".lf-tab-caret");
+        if (!caret) {
+          caret = document.createElement("span");
+          caret.className = "lf-tab-caret";
+          caret.setAttribute("aria-hidden", "true");
+          b.append(caret);
+        }
+        caret.textContent = isMob ? (isOpen ? "▼" : "▲") : (isOpen ? "▲" : "▼");
+      }
+    };
+    const origSync = window.setInterval(syncEpgTabCaret, 350);
+    syncEpgTabCaret();
     const syncSearchDots = () => {
       const hasSearch = Boolean((state.search || "").trim());
       for (const dot of rootEl.querySelectorAll(".lf-search-dot")) {
