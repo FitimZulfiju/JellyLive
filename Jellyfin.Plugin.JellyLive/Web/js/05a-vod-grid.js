@@ -3,6 +3,22 @@
     return Boolean(state.activeSourceId && state.activeSourceId !== "__JELLYFIN__");
   }
 
+  function vodIncludeTypesForLibrary(lib) {
+    const ct = (lib?.CollectionType || "").toLowerCase();
+    switch (ct) {
+      case "movies": return "Movie";
+      case "tvshows": return "Series";
+      case "music": return "MusicAlbum,Audio";
+      case "musicvideos": return "MusicVideo";
+      case "homevideos": return "Video,Photo";
+      case "books": return "Book,AudioBook";
+      case "photos": return "Photo,PhotoAlbum";
+      case "boxsets": return "BoxSet";
+      case "playlists": return "Playlist";
+      default: return "Movie,Series,MusicVideo,Video,Audio,MusicAlbum,Book,AudioBook";
+    }
+  }
+
   async function loadVodLibraries() {
     const mode = (state.vodLibraryMode || "iptv_only").toLowerCase();
     const directLibs = [];
@@ -42,10 +58,12 @@
 
     const views = await apiJson(`Users/${encodeURIComponent(userId)}/Views`);
     let libs = (views?.Items || []).filter((v) =>
-      ["movies", "tvshows"].includes((v.CollectionType || "").toLowerCase())
+      (v.CollectionType || "").toLowerCase() !== "livetv"
     );
     if (mode === "iptv_only") {
-      libs = libs.filter((v) => /iptv|vod/i.test(v.Name || ""));
+      libs = libs.filter((v) =>
+        ["movies", "tvshows"].includes((v.CollectionType || "").toLowerCase()) && /iptv|vod/i.test(v.Name || "")
+      );
     } else if (mode === "custom") {
       const allowed = new Set(
         (state.customVodLibraries || "")
@@ -66,7 +84,7 @@
       libs.map(async (lib) => {
         try {
           const r = await apiJson(
-            `Users/${encodeURIComponent(userId)}/Items?ParentId=${encodeURIComponent(lib.Id)}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=0`
+            `Users/${encodeURIComponent(userId)}/Items?ParentId=${encodeURIComponent(lib.Id)}&Recursive=true&IncludeItemTypes=${encodeURIComponent(vodIncludeTypesForLibrary(lib))}&Limit=0`
           );
           lib.__count = r?.TotalRecordCount ?? 0;
         } catch {
@@ -84,6 +102,71 @@
       const grid = rootEl?.querySelector("#lf-vod-grid");
       if (grid) {
         grid.innerHTML = `<div class="lf-empty">No matching VOD libraries found. Configure <strong>VOD Tab Libraries</strong> in Dashboard → Plugins → JellyLive (or include all Jellyfin libraries).</div>`;
+      }
+    }
+  }
+
+  function syncUnifiedTopbarButtons() {
+    if (!rootEl) return;
+    const liveFavChs = (state.channels || []).filter((c) => Boolean(c.UserData?.IsFavorite || c.IsFavorite));
+    const vodFavs = getVodFavs();
+    const totalFavCount = liveFavChs.length + vodFavs.length;
+
+    const liveRecentIds = getRecents();
+    const liveRecentChs = liveRecentIds
+      .map((id) => (state.channels || []).find((c) => String(c.Id) === String(id)))
+      .filter(Boolean);
+    const vodRecents = getVodRecents();
+    const totalRecentCount = liveRecentChs.length + vodRecents.length;
+
+    const divider = rootEl.querySelector("#lf-topbar-unified-divider");
+    if (divider) {
+      const showDivider = totalFavCount > 0 || totalRecentCount > 0;
+      divider.hidden = !showDivider;
+      divider.style.display = showDivider ? "inline-block" : "none";
+    }
+
+    const favBtn = rootEl.querySelector("#lf-topbar-fav-btn");
+    const favCnt = rootEl.querySelector("#lf-topbar-fav-count");
+    if (favBtn) {
+      const showFav = totalFavCount > 0;
+      favBtn.hidden = !showFav;
+      favBtn.style.display = showFav ? "inline-flex" : "none";
+      const isActive = state.activeTab === TAB_VOD && state.vodLibraryId === "__VOD_FAV__";
+      favBtn.classList.toggle("active", isActive);
+      favBtn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      if (favCnt) favCnt.textContent = String(totalFavCount);
+      if (!favBtn.dataset.bound) {
+        favBtn.dataset.bound = "1";
+        favBtn.addEventListener("click", () => {
+          state.vodLibraryId = "__VOD_FAV__";
+          state.selectedVodId = null;
+          switchTab(TAB_VOD);
+          renderVodToolbar();
+          void loadVodItems(true);
+        });
+      }
+    }
+
+    const recBtn = rootEl.querySelector("#lf-topbar-recent-btn");
+    const recCnt = rootEl.querySelector("#lf-topbar-recent-count");
+    if (recBtn) {
+      const showRec = totalRecentCount > 0;
+      recBtn.hidden = !showRec;
+      recBtn.style.display = showRec ? "inline-flex" : "none";
+      const isActive = state.activeTab === TAB_VOD && state.vodLibraryId === "__VOD_RECENT__";
+      recBtn.classList.toggle("active", isActive);
+      recBtn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      if (recCnt) recCnt.textContent = String(totalRecentCount);
+      if (!recBtn.dataset.bound) {
+        recBtn.dataset.bound = "1";
+        recBtn.addEventListener("click", () => {
+          state.vodLibraryId = "__VOD_RECENT__";
+          state.selectedVodId = null;
+          switchTab(TAB_VOD);
+          renderVodToolbar();
+          void loadVodItems(true);
+        });
       }
     }
   }
@@ -151,72 +234,9 @@
       });
       bar.append(btn);
     }
-    const liveFavChs = (state.channels || []).filter((c) => Boolean(c.IsFavorite));
-    const vodFavs = getVodFavs();
-    const totalFavCount = liveFavChs.length + vodFavs.length;
-    if (totalFavCount > 0 || state.vodLibraryId === "__VOD_FAV__") {
-      const fActive = state.vodLibraryId === "__VOD_FAV__";
-      const fBtn = document.createElement("button");
-      fBtn.type = "button";
-      fBtn.className = `lf-pill${fActive ? " active" : ""}`;
-      fBtn.insertAdjacentHTML("beforeend", svgIcon('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'));
-      const fName = document.createElement("span");
-      fName.textContent = "Favorites";
-      fBtn.append(fName);
-      if (totalFavCount > 0) {
-        const fCnt = document.createElement("span");
-        fCnt.className = "lf-pill-count";
-        fCnt.textContent = String(totalFavCount);
-        fBtn.append(fCnt);
-      }
-      fBtn.addEventListener("click", () => {
-        state.vodLibraryId = "__VOD_FAV__";
-        state.selectedVodId = null;
-        renderVodToolbar();
-        void loadVodItems(true);
-      });
-      bar.append(fBtn);
-    }
-    const liveRecentIds = getRecents();
-    const liveRecentChs = liveRecentIds
-      .map((id) => (state.channels || []).find((c) => String(c.Id) === String(id)))
-      .filter(Boolean);
-    const vodRecents = getVodRecents();
-    const totalRecentCount = liveRecentChs.length + vodRecents.length;
-    if (totalRecentCount > 0 || state.vodLibraryId === "__VOD_RECENT__") {
-      const rActive = state.vodLibraryId === "__VOD_RECENT__";
-      const rBtn = document.createElement("button");
-      rBtn.type = "button";
-      rBtn.className = `lf-pill${rActive ? " active" : ""}`;
-      rBtn.insertAdjacentHTML("beforeend", svgIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'));
-      const rName = document.createElement("span");
-      rName.textContent = "Recent";
-      rBtn.append(rName);
-      if (totalRecentCount > 0) {
-        const rCnt = document.createElement("span");
-        rCnt.className = "lf-pill-count";
-        rCnt.textContent = String(totalRecentCount);
-        rBtn.append(rCnt);
-      }
-      rBtn.addEventListener("click", () => {
-        state.vodLibraryId = "__VOD_RECENT__";
-        state.selectedVodId = null;
-        renderVodToolbar();
-        void loadVodItems(true);
-      });
-      bar.append(rBtn);
-      if (rActive && vodRecents.length > 0) {
-        const cBtn = document.createElement("button");
-        cBtn.type = "button";
-        cBtn.className = "lf-pill lf-pill-icon";
-        cBtn.title = "Clear History";
-        cBtn.setAttribute("aria-label", "Clear History");
-        cBtn.innerHTML = svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>');
-        cBtn.addEventListener("click", () => clearVodRecents());
-        bar.append(cBtn);
-      }
-    }
     syncVodPaneTitle();
+    applyVodViewMode(getVodViewMode(state.vodLibraryId), state.vodLibraryId);
+    syncUnifiedTopbarButtons();
   }
 
   function syncVodPaneTitle() {
@@ -251,7 +271,7 @@
       const q = state.search.trim().toLowerCase();
       const isFavBucket = state.vodLibraryId === "__VOD_FAV__";
       const liveMatches = isFavBucket
-        ? (state.channels || []).filter((c) => Boolean(c.IsFavorite))
+        ? (state.channels || []).filter((c) => Boolean(c.UserData?.IsFavorite || c.IsFavorite))
         : getRecents()
           .map((id) => (state.channels || []).find((c) => String(c.Id) === String(id)))
           .filter(Boolean);
@@ -481,10 +501,11 @@
       const api = getApi();
       const userId = api?.getCurrentUserId?.();
       const q = state.search.trim();
+      const activeLib = state.vodLibraries.find((l) => l.Id === state.vodLibraryId);
       const params = new URLSearchParams({
         ParentId: state.vodLibraryId,
         Recursive: "true",
-        IncludeItemTypes: "Movie,Series",
+        IncludeItemTypes: vodIncludeTypesForLibrary(activeLib),
         SortBy: q ? "SortName" : "DateCreated,SortName",
         SortOrder: q ? "Ascending" : "Descending",
         StartIndex: String(state.vodStartIndex),
@@ -780,18 +801,33 @@
       return;
     }
     const isGroupedBucket = state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__";
-    const appendGroupHeader = (iconHtml, label, count) => {
+    const isFavBucket = state.vodLibraryId === "__VOD_FAV__";
+    const isRecentBucket = state.vodLibraryId === "__VOD_RECENT__";
+    const appendGroupHeader = (iconHtml, label, count, onClearGroup) => {
       const hdr = document.createElement("div");
       hdr.className = "lf-vod-group-hdr";
-      hdr.style.cssText = "grid-column:1 / -1;display:flex;align-items:center;justify-content:center;gap:8px;padding:3px 4px;margin-top:0;font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--lf-accent);text-transform:uppercase;";
-      hdr.innerHTML = `<span style="width:48px;height:1px;background:var(--lf-border);"></span><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">${iconHtml}<span>${label}</span><span class="lf-pill-count">${count.toLocaleString()}</span></span><span style="width:48px;height:1px;background:var(--lf-border);"></span>`;
+      hdr.innerHTML = `<span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span><span style="display:inline-flex;align-items:center;gap:0.375rem;white-space:nowrap;">${iconHtml}<span>${label}</span><span class="lf-pill-count">${count.toLocaleString()}</span></span><span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span>`;
+      if (typeof onClearGroup === "function") {
+        const clrBtn = document.createElement("button");
+        clrBtn.type = "button";
+        clrBtn.className = "lf-btn lf-vod-group-clear-btn";
+        clrBtn.innerHTML = `${ICONS.trash || ""}<span>Clear group</span>`;
+        const tip = `Clear all ${label} ${isFavBucket ? "Favorites" : "Recent"}`;
+        clrBtn.title = tip;
+        clrBtn.setAttribute("aria-label", tip);
+        clrBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          onClearGroup();
+        });
+        hdr.append(clrBtn);
+      }
       frag.append(hdr);
     };
     const renderCards = (itemsSubset) => {
       for (const item of itemsSubset) {
         const card = document.createElement("button");
         card.type = "button";
-        card.className = `lf-vod-card${state.selectedVodId === item.Id ? " active" : ""}`;
+        card.className = `lf-vod-card${item.__isLiveChannel ? " lf-vod-card-live" : ""}${state.selectedVodId === item.Id ? " active" : ""}`;
         card.dataset.vodId = item.Id;
 
         if (item.__posterUrl) {
@@ -817,19 +853,32 @@
 
         const ratingNum = getVodRating(item);
         const hasRating = ratingNum > 0;
+        let inlineRatingEl = null;
         if (hasRating) {
           const badge = document.createElement("span");
-          badge.className = "lf-vod-rating";
+          badge.className = isGroupedBucket ? "lf-vod-rating lf-vod-rating-inline" : "lf-vod-rating";
           badge.innerHTML = `${ICONS.starFilled}<span>${ratingNum.toFixed(1)}</span>`;
           badge.setAttribute("aria-label", `Rating ${ratingNum.toFixed(1)}`);
-          card.append(badge);
+          if (isGroupedBucket) {
+            inlineRatingEl = badge;
+          } else {
+            card.append(badge);
+          }
         }
 
         const meta = document.createElement("div");
         meta.className = "lf-vod-meta";
         const title = document.createElement("div");
         title.className = "lf-vod-title";
-        title.textContent = item.Name || "Untitled";
+        if (inlineRatingEl) {
+          title.style.cssText = "display:flex;align-items:center;gap:0.375rem;min-width:0;";
+          const titleText = document.createElement("span");
+          titleText.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;";
+          titleText.textContent = item.Name || "Untitled";
+          title.append(titleText, inlineRatingEl);
+        } else {
+          title.textContent = item.Name || "Untitled";
+        }
         const sub = document.createElement("div");
         sub.className = "lf-vod-sub";
         const releaseText = item.__isLiveChannel ? (item.ProductionYear || "Live TV") : extractVodReleaseText(item);
@@ -838,7 +887,49 @@
         const actWrap = document.createElement("div");
         actWrap.className = "lf-ch-actions";
 
-        if (!item.__isLiveChannel) {
+        if (item.__isLiveChannel && item.__channel) {
+          const ch = item.__channel;
+          const favBtn = document.createElement("button");
+          favBtn.type = "button";
+          const favActive = Boolean(ch.UserData?.IsFavorite || ch.IsFavorite);
+          favBtn.className = `lf-fav-btn${favActive ? " is-fav" : ""}`;
+          favBtn.title = favActive ? "Remove from Favorites" : "Add to Favorites";
+          favBtn.setAttribute("aria-label", favBtn.title);
+          favBtn.innerHTML = favActive ? ICONS.starFilled : ICONS.star;
+          favBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const nowFav = toggleLiveFav(ch.__sourceId || state.activeSourceId, ch.Id);
+            ch.IsFavorite = nowFav;
+            ch.UserData = { ...(ch.UserData || {}), IsFavorite: nowFav };
+            renderCategories();
+            renderChannels();
+            if (isFavBucket) {
+              void loadVodItems(true);
+            } else {
+              favBtn.classList.toggle("is-fav", nowFav);
+              favBtn.innerHTML = nowFav ? ICONS.starFilled : ICONS.star;
+              favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
+              favBtn.setAttribute("aria-label", favBtn.title);
+            }
+            renderVodToolbar();
+          });
+          actWrap.append(favBtn);
+
+          if (isRecentBucket) {
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "lf-rm-btn lf-rm-trash-btn";
+            rmBtn.title = "Remove from Recently Watched";
+            rmBtn.setAttribute("aria-label", `Remove ${item.Name || "channel"} from Recently Watched`);
+            rmBtn.innerHTML = ICONS.trash || "×";
+            rmBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              removeRecent(ch.Id, null);
+              void loadVodItems(true);
+            });
+            actWrap.append(rmBtn);
+          }
+        } else {
           const favBtn = document.createElement("button");
           favBtn.type = "button";
           const favActive = isVodFav(item.Id);
@@ -849,20 +940,24 @@
           favBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
             const nowFav = toggleVodFav(item);
-            favBtn.classList.toggle("is-fav", nowFav);
-            favBtn.innerHTML = nowFav ? ICONS.starFilled : ICONS.star;
-            favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
-            favBtn.setAttribute("aria-label", favBtn.title);
+            if (isFavBucket) {
+              void loadVodItems(true);
+            } else {
+              favBtn.classList.toggle("is-fav", nowFav);
+              favBtn.innerHTML = nowFav ? ICONS.starFilled : ICONS.star;
+              favBtn.title = nowFav ? "Remove from Favorites" : "Add to Favorites";
+              favBtn.setAttribute("aria-label", favBtn.title);
+            }
           });
           actWrap.append(favBtn);
 
-          if (state.vodLibraryId === "__VOD_RECENT__") {
+          if (isRecentBucket) {
             const rmBtn = document.createElement("button");
             rmBtn.type = "button";
-            rmBtn.className = "lf-rm-btn";
+            rmBtn.className = "lf-rm-btn lf-rm-trash-btn";
             rmBtn.title = "Remove from Recently Watched";
             rmBtn.setAttribute("aria-label", `Remove ${item.Name || "item"} from Recently Watched`);
-            rmBtn.textContent = "×";
+            rmBtn.innerHTML = ICONS.trash || "×";
             rmBtn.addEventListener("click", (ev) => {
               ev.stopPropagation();
               removeVodRecent(item.Id, card);
@@ -887,14 +982,62 @@
         frag.append(card);
       }
     };
+    const topClearBtn = rootEl?.querySelector("#lf-vod-clear-all-btn");
+    const topClearLabel = rootEl?.querySelector("#lf-vod-clear-all-label");
     if (isGroupedBucket) {
       const liveItems = sortedVod.filter((i) => i.__isLiveChannel);
       const movieItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type !== "Series");
       const seriesItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type === "Series");
-      if (liveItems.length) { appendGroupHeader(ICONS.tv || "", "Live TV", liveItems.length); renderCards(liveItems); }
-      if (movieItems.length) { appendGroupHeader(ICONS.film || "", "Movies", movieItems.length); renderCards(movieItems); }
-      if (seriesItems.length) { appendGroupHeader(ICONS.series || "", "Series", seriesItems.length); renderCards(seriesItems); }
+      const totalAll = liveItems.length + movieItems.length + seriesItems.length;
+      if (topClearBtn) {
+        topClearBtn.hidden = totalAll === 0;
+        topClearBtn.style.display = totalAll === 0 ? "none" : "inline-flex";
+        const allTip = isFavBucket
+          ? `Clear all Favorites (${totalAll.toLocaleString()})`
+          : `Clear all Recent (${totalAll.toLocaleString()})`;
+        topClearBtn.title = allTip;
+        topClearBtn.setAttribute("aria-label", allTip);
+        const topSvg = topClearBtn.querySelector("svg");
+        if (topSvg) topSvg.style.cssText = "width:0.8rem;height:0.8rem;display:block;flex-shrink:0;";
+        if (topClearLabel) {
+          topClearLabel.style.cssText = "display:inline-flex;align-items:center;line-height:1;";
+          topClearLabel.textContent = `Clear all (${totalAll.toLocaleString()})`;
+        }
+        topClearBtn.onclick = () => {
+          if (isFavBucket) {
+            clearLiveFavs();
+            clearVodFavs();
+          } else {
+            clearRecents();
+            clearVodRecents();
+          }
+          void loadVodItems(true);
+        };
+      }
+      if (liveItems.length) {
+        appendGroupHeader(ICONS.tv || "", "Live TV", liveItems.length, () => {
+          if (isFavBucket) clearLiveFavs();
+          else clearRecents();
+          void loadVodItems(true);
+        });
+        renderCards(liveItems);
+      }
+      if (movieItems.length) {
+        appendGroupHeader(ICONS.film || "", "Movies", movieItems.length, () => {
+          if (isFavBucket) clearVodFavsByKind("movie");
+          else clearVodRecentsByKind("movie");
+        });
+        renderCards(movieItems);
+      }
+      if (seriesItems.length) {
+        appendGroupHeader(ICONS.series || "", "Series", seriesItems.length, () => {
+          if (isFavBucket) clearVodFavsByKind("series");
+          else clearVodRecentsByKind("series");
+        });
+        renderCards(seriesItems);
+      }
     } else {
+      if (topClearBtn) { topClearBtn.hidden = true; topClearBtn.style.display = "none"; }
       renderCards(sortedVod);
     }
     listEl.append(frag);

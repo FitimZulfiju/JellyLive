@@ -50,6 +50,28 @@
     const chanCache = state.epgChanCache;
     const programsByChannel = new Map();
     const uncachedChannels = [];
+    const jumpToChannelFromEpg = (targetCh) => {
+      state.selectedChannelId = targetCh.Id;
+      switchTab(TAB_LIVE);
+      const list = filteredChannels();
+      const idx = list.findIndex((item) => String(item.Id) === String(targetCh.Id));
+      if (idx >= 0 && state.channelLimit !== Infinity && idx >= state.channelLimit) {
+        state.channelLimit = Math.ceil((idx + 1) / CHANNELS_PAGE_SIZE) * CHANNELS_PAGE_SIZE;
+      }
+      renderChannels(state.channelLimit);
+      void playChannel(targetCh);
+      requestAnimationFrame(() => {
+        const listEl = rootEl?.querySelector("#lf-channels");
+        if (!listEl) return;
+        const rowEl = [...listEl.querySelectorAll("[data-channel-id]")].find(
+          (el) => String(el.dataset.channelId) === String(targetCh.Id)
+        );
+        if (!rowEl) return;
+        const top = Math.max(0, rowEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop);
+        listEl.scrollTo({ top, behavior: "smooth" });
+      });
+    };
+
     for (const ch of channels) {
       const hit = chanCache.get(ch.Id);
       const expired = hit && ((now - hit.cachedAt > 15 * 60 * 1000) || (hit.firstEndMs > 0 && now >= hit.firstEndMs));
@@ -372,14 +394,7 @@
       chName.className = "lf-ch-name";
       chName.textContent = `${ch.ChannelNumber || ch.Number ? `${ch.ChannelNumber || ch.Number} · ` : ""}${ch.Name}`;
       chCell.append(chName);
-      chCell.addEventListener("click", () => {
-        switchTab(TAB_LIVE);
-        void playChannel(ch);
-        requestAnimationFrame(() => {
-          const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
-          rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
-        });
-      });
+      chCell.addEventListener("click", () => jumpToChannelFromEpg(ch));
 
       const track = document.createElement("div");
       track.className = "lf-epg-track";
@@ -401,14 +416,7 @@
         block.style.borderRadius = "0";
         block.style.background = "transparent";
         block.innerHTML = `<div class="lf-epg-block-title">No EPG available</div><div class="lf-epg-block-time">Click to watch live</div>`;
-        block.addEventListener("click", () => {
-          switchTab(TAB_LIVE);
-          void playChannel(ch);
-          requestAnimationFrame(() => {
-            const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
-            rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
-          });
-        });
+        block.addEventListener("click", () => jumpToChannelFromEpg(ch));
         track.append(block);
       } else {
         const cleaned = [];
@@ -486,14 +494,7 @@
             tm.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
             block.append(tm);
           }
-          block.addEventListener("click", () => {
-            switchTab(TAB_LIVE);
-            void playChannel(ch);
-            requestAnimationFrame(() => {
-              const rowEl = [...document.querySelectorAll("[data-channel-id]")].find((el) => el.dataset.channelId === ch.Id);
-              rowEl?.scrollIntoView({ block: "start", behavior: "smooth" });
-            });
-          });
+          block.addEventListener("click", () => jumpToChannelFromEpg(ch));
           track.append(block);
         }
       }

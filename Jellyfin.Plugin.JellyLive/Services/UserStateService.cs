@@ -351,6 +351,26 @@ public sealed partial class UserStateService
                 {
                     dirty = true;
                 }
+                var trimmedId = sourceId.Trim();
+                var jlPrefix = $"jl|{trimmedId}|";
+                if (state.Favorites is not null && state.Favorites.RemoveAll(id => id.StartsWith(jlPrefix, StringComparison.OrdinalIgnoreCase)) > 0)
+                {
+                    dirty = true;
+                }
+                if (state.Recents is not null && state.Recents.RemoveAll(id => id.StartsWith(jlPrefix, StringComparison.OrdinalIgnoreCase)) > 0)
+                {
+                    dirty = true;
+                }
+                if (state.VodFavorites is not null)
+                {
+                    var favKeys = state.VodFavorites.Keys.Where(k => string.Equals(k, trimmedId, StringComparison.OrdinalIgnoreCase)).ToList();
+                    foreach (var k in favKeys) { state.VodFavorites.Remove(k); dirty = true; }
+                }
+                if (state.VodRecents is not null)
+                {
+                    var recKeys = state.VodRecents.Keys.Where(k => string.Equals(k, trimmedId, StringComparison.OrdinalIgnoreCase)).ToList();
+                    foreach (var k in recKeys) { state.VodRecents.Remove(k); dirty = true; }
+                }
                 if (dirty)
                 {
                     state.UpdatedAt = DateTimeOffset.UtcNow;

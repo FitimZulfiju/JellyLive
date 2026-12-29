@@ -73,10 +73,14 @@
       }
 
       const items = Array.isArray(chData?.Items) ? chData.Items : [];
-      state.jfChannels = items.map((ch) => ({
-        ...ch,
-        __category: resolveCategory(ch),
-      }));
+      // Filter out JellyLive's own lightweight native-enablement placeholder channel
+      // so it never appears as a fake "Jellyfin Live TV" source in the dropdown.
+      state.jfChannels = items
+        .filter((ch) => !(String(ch?.ExternalId || "") === "jellylive-native-placeholder" || (String(ch?.Name || "") === "JellyLive" && String(ch?.ChannelNumber ?? ch?.Number ?? "") === "0")))
+        .map((ch) => ({
+          ...ch,
+          __category: resolveCategory(ch),
+        }));
 
       // Load server-synced per-user state (favorites, recents, UI prefs, active source) silently
       // Server state is authoritative so removals made on Android/other devices are never resurrected.
@@ -162,12 +166,19 @@
         const uState = await apiJson("JellyLive/user-state");
         applyServerUserState(uState, false);
         renderVodToolbar();
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState !== "visible") return;
+        let lastStatePullMs = 0;
+        const refreshServerUserState = () => {
+          const nowMs = Date.now();
+          if (nowMs - lastStatePullMs < 1500) return;
+          lastStatePullMs = nowMs;
           apiJson("JellyLive/user-state", { silent: true })
             .then((fresh) => applyServerUserState(fresh, true))
             .catch(() => {});
+        };
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") refreshServerUserState();
         });
+        window.addEventListener("focus", refreshServerUserState);
         const sp = uState?.uiPrefs ?? uState?.UiPrefs;
         if (sp && typeof sp === "object") {
           const srvTheme = sp.theme ?? sp.Theme;

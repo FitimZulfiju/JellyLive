@@ -422,3 +422,74 @@ html.jellylive-active body {
   color: var(--lf-text);
 }
 
+
+.lf-topbar-divider {
+  display: inline-block;
+  width: 0.0625rem;
+  height: 1.15rem;
+  background: var(--lf-border);
+  margin: 0 0.2rem;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.lf-topbar-unified-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: auto;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border-radius: 0.4375rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.lf-topbar-unified-btn .lf-ico {
+  width: 0.85rem;
+  height: 0.85rem;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.lf-topbar-fav-btn {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.lf-topbar-fav-btn:hover,
+.lf-topbar-fav-btn.active {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.lf-topbar-recent-btn {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.lf-topbar-recent-btn:hover,
+.lf-topbar-recent-btn.active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.2);
+}
+
+button.lf-brand {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+button.lf-brand:hover {
+  opacity: 0.85;
+}

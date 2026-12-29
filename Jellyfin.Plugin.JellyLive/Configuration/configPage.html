@@ -171,9 +171,44 @@
         font-variant-numeric: tabular-nums;
       }
 
+      #JellyLiveConfigPage .lf-src-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: rgba(128, 128, 128, 0.12);
+        flex-wrap: wrap;
+      }
+
+      #JellyLiveConfigPage .lf-src-left {
+        min-width: 0;
+        flex: 1 1 200px;
+        overflow-wrap: anywhere;
+      }
+
+      #JellyLiveConfigPage .lf-src-actions {
+        display: flex;
+        gap: 6px;
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+      }
+
       @media (max-width: 860px) {
         #JellyLiveConfigPage .lf-cfg-grid {
           grid-template-columns: 1fr;
+        }
+        #JellyLiveConfigPage .lf-src-row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 8px;
+        }
+        #JellyLiveConfigPage .lf-src-left {
+          flex: 1 1 auto;
+        }
+        #JellyLiveConfigPage .lf-src-actions {
+          width: 100%;
         }
       }
     </style>
@@ -1217,8 +1252,9 @@
             sources.slice().reverse().forEach(function (s) {
               const id = s.Id || s.id;
               const row = document.createElement("div");
-              row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:8px;background:rgba(128,128,128,0.12);";
+              row.className = "lf-src-row";
               const left = document.createElement("div");
+              left.className = "lf-src-left";
               left.innerHTML = "<strong></strong> <span style='opacity:0.7;font-size:0.8rem;'></span>";
               left.querySelector("strong").textContent = s.Name || s.name || "Source";
               const caps = [String(s.Type || s.type || "").toUpperCase()];
@@ -1228,7 +1264,7 @@
               left.querySelector("span").textContent = "(" + caps.join(" · ") + ")";
 
               const actions = document.createElement("div");
-              actions.style.cssText = "display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;";
+              actions.className = "lf-src-actions";
 
               const disabledCount = Number(s.DisabledCategoryCount ?? s.disabledCategoryCount ?? 0);
               const dLive = Number(s.DisabledLiveCount ?? s.disabledLiveCount ?? 0);

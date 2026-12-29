@@ -71,12 +71,11 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 | --- | --- | --- |
 | **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, or `Daylight`. |
 | **Player** | `JellyLive OSD (Jellyfin-style)` | Selects playback mode (see above). Saves immediately on change. |
-| **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG Guide`). |
+| **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG`). |
 | **Show VOD Tab** | `true` | Show or hide the VOD browser tab. |
-| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin Movies/Shows separate unless you choose **All** or **Custom library names**. |
-| **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab. |
-| **EPG Guide Window** | `12 hours` | Choose `6`, `12`, or `24` hours for the timeline grid. |
-| **EPG Data / History** | — | Split 50/50 row: **Refresh EPG** (reloads EPG listings) and **Clear Recents** (removes saved watch history). |
+| **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin libraries separate unless you choose **All Jellyfin libraries (Movies, TV, Music, etc.)** or **Custom library names**. |
+| **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab (label & description share one row, decoupled from the EPG settings row below). |
+| **EPG Guide Window / EPG Data** | `12 hours` | Split 50/50 row: timeline window (`6`, `12`, or `24` hours) and **Refresh EPG** (reloads EPG listings). |
 | **About** | — | Clickable footer version pill (`vX.Y.Z · About`) opening the **About JellyLive** popup with GitHub, Releases, Issues & MIT license links. |
 
 ---

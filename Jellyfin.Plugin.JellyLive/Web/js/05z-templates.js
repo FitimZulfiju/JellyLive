@@ -31,16 +31,18 @@
   function renderShellHtml() {
     return `
       <header class="lf-topbar">
-        <button type="button" id="lf-btn-home" class="lf-btn">${ICONS.home}<span>Home</span></button>
-        <div class="lf-brand">
+        <button type="button" id="lf-btn-home" class="lf-brand" title="Go to Jellyfin Home" aria-label="Go to Jellyfin Home">
           <img class="lf-brand-logo" src="/JellyLive/logo.png" alt="" />
           <span>JellyLive</span>
           <span class="lf-live-dot" title="Idle"></span>
-        </div>
+        </button>
         <nav class="lf-tabs" aria-label="JellyLive sections">
           <button type="button" class="lf-tab active" data-tab="live">${ICONS.tv}<span class="lf-tab-label">Live TV</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
           <button type="button" class="lf-tab" data-tab="vod">${ICONS.film}<span class="lf-tab-label">VOD</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
-          <button type="button" class="lf-tab" data-tab="epg">${ICONS.calendar}<span class="lf-tab-label">EPG Guide</span></button>
+          <button type="button" class="lf-tab" data-tab="epg">${ICONS.calendar}<span class="lf-tab-label">EPG</span></button>
+          <span id="lf-topbar-unified-divider" class="lf-topbar-divider" aria-hidden="true" hidden></span>
+          <button type="button" id="lf-topbar-fav-btn" class="lf-btn lf-topbar-unified-btn lf-topbar-fav-btn" title="Favorites" aria-label="Favorites" hidden>${ICONS.starFilled}<span id="lf-topbar-fav-count" class="lf-btn-badge">0</span></button>
+          <button type="button" id="lf-topbar-recent-btn" class="lf-btn lf-topbar-unified-btn lf-topbar-recent-btn" title="Recent" aria-label="Recent" hidden>${ICONS.clock}<span id="lf-topbar-recent-count" class="lf-btn-badge">0</span></button>
         </nav>
         <div id="lf-vod-toolbar" class="lf-vod-inline-bar" hidden></div>
         <div class="lf-search-wrap">
@@ -50,8 +52,8 @@
         </div>
         <div class="lf-topbar-actions">
           <span id="lf-activity-pill" class="lf-activity-pill" hidden>${ICONS.refresh}<span class="lf-activity-text"></span></span>
-          <button type="button" id="lf-btn-epg-top" class="lf-btn lf-tab lf-epg-top-btn" data-tab="epg" title="EPG Guide" aria-label="EPG Guide">${ICONS.calendar}<span class="lf-tab-label">EPG Guide</span></button>
-          <button type="button" id="lf-btn-classic" class="lf-btn">${ICONS.layout}<span>Classic View</span></button>
+          <button type="button" id="lf-btn-epg-top" class="lf-btn lf-tab lf-epg-top-btn" data-tab="epg" title="EPG" aria-label="EPG">${ICONS.calendar}<span class="lf-tab-label">EPG</span></button>
+          <button type="button" id="lf-btn-classic" class="lf-btn" title="Switch to default Jellyfin view" aria-label="Switch to default Jellyfin view">${ICONS.layout}<span>Jellyfin</span></button>
           <button type="button" id="lf-btn-refresh" class="lf-btn lf-btn-icon" title="Refresh Live TV" aria-label="Refresh Live TV">${ICONS.refresh}</button>
           <button type="button" id="lf-btn-filter" class="lf-btn lf-btn-icon" title="Manage categories & channels" aria-label="Manage categories & channels" hidden style="position:relative;">${ICONS.filter}<span class="lf-sort-dot lf-filter-dot" hidden></span></button>
           <select id="lf-source-select" class="lf-source-select" aria-label="IPTV Source" hidden></select>
@@ -77,11 +79,10 @@
               <span class="lf-pane-title">${ICONS.tv}<span>Channels</span></span>
               ${renderHeaderSearchHtml({ btnId: "lf-live-header-search-btn", inputId: "lf-live-header-search", placeholder: "Search channels…" })}
               <span class="lf-vod-header-right" style="gap:0.375rem;">
-                <button type="button" id="lf-clear-recents-btn" class="lf-btn lf-btn-xs" title="Clear all recently watched history" hidden><span>Clear all</span><span id="lf-clear-recents-count" class="lf-btn-badge">0</span></button>
                 <div class="lf-vod-view-toggle" role="group" aria-label="Channel display mode">
                   <button type="button" class="lf-live-view-btn" data-live-view="list" title="List view" aria-label="List view" aria-pressed="true">${ICONS.viewList}</button>
-                  <button type="button" class="lf-live-view-btn" data-live-view="compact" title="Compact list" aria-label="Compact list" aria-pressed="false">${ICONS.viewCompact}</button>
                   <button type="button" class="lf-live-view-btn" data-live-view="grid" title="Logo grid" aria-label="Logo grid" aria-pressed="false">${ICONS.viewGrid}</button>
+                  <button type="button" class="lf-live-view-btn" data-live-view="compact" title="Compact grid" aria-label="Compact grid" aria-pressed="false">${ICONS.viewCompact}</button>
                   <span class="lf-toggle-divider" aria-hidden="true"></span>
                   <button type="button" id="lf-live-sort-btn" class="lf-sort-menu-btn" title="Sort & filter channels" aria-label="Sort and filter channels" aria-expanded="false">${ICONS.sliders}<span class="lf-sort-dot" hidden></span></button>
                 </div>
@@ -148,12 +149,13 @@
               ${renderHeaderSearchHtml({ btnId: "lf-vod-header-search-btn", inputId: "lf-vod-header-search", placeholder: "Search…" })}
               <div class="lf-vod-header-right">
                 <div class="lf-vod-view-toggle" role="group" aria-label="VOD display mode">
-                  <button type="button" class="lf-vod-view-btn" data-vod-view="grid" title="Poster grid" aria-label="Poster grid" aria-pressed="true">${ICONS.viewGrid}</button>
-                  <button type="button" class="lf-vod-view-btn" data-vod-view="list" title="List view" aria-label="List view" aria-pressed="false">${ICONS.viewList}</button>
+                  <button type="button" class="lf-vod-view-btn" data-vod-view="list" title="List view" aria-label="List view" aria-pressed="true">${ICONS.viewList}</button>
+                  <button type="button" class="lf-vod-view-btn" data-vod-view="grid" title="Poster grid" aria-label="Poster grid" aria-pressed="false">${ICONS.viewGrid}</button>
                   <button type="button" class="lf-vod-view-btn" data-vod-view="compact" title="Compact grid" aria-label="Compact grid" aria-pressed="false">${ICONS.viewCompact}</button>
                   <span class="lf-toggle-divider" aria-hidden="true"></span>
                   <button type="button" id="lf-vod-sort-btn" class="lf-sort-menu-btn" title="Sort & filter VOD titles" aria-label="Sort and filter VOD titles" aria-expanded="false">${ICONS.sliders}<span class="lf-sort-dot" hidden></span></button>
                 </div>
+                <button type="button" id="lf-vod-clear-all-btn" class="lf-btn" style="align-items:center;gap:0.3rem;padding:0.2rem 0.55rem;font-size:0.72rem;border-radius:999px;" hidden>${ICONS.trash}<span id="lf-vod-clear-all-label">Clear all</span></button>
                 <span id="lf-vod-count">0 titles</span>
               </div>
             </div>
@@ -267,7 +269,7 @@
             <label class="lf-settings-label" for="lf-set-vod-mode">VOD Tab Libraries</label>
             <select id="lf-set-vod-mode" class="lf-settings-select">
               <option value="iptv_only">IPTV / VOD libraries only (Recommended)</option>
-              <option value="all">All Jellyfin Movie &amp; TV libraries</option>
+              <option value="all">All Jellyfin libraries (Movies, TV, Music, etc.)</option>
               <option value="custom">Custom library names</option>
             </select>
             <div class="lf-settings-desc">Keeps regular Jellyfin Movies/Shows separate from IPTV VOD unless you opt in.</div>
@@ -277,32 +279,27 @@
             <input id="lf-set-custom-vod" class="lf-settings-input" type="text" placeholder="e.g. VOD Movies, VOD Series" autocomplete="off" />
             <div class="lf-settings-desc">Exact Jellyfin library names to include in the VOD tab (case-insensitive).</div>
           </div>
-          <div class="lf-settings-field">
-            <label class="lf-settings-check">
+          <div class="lf-settings-field" style="display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+            <label class="lf-settings-check" style="margin:0;flex:0 0 auto;white-space:nowrap;">
               <input id="lf-set-show-epg" type="checkbox" />
               <span>Show EPG Guide Tab</span>
             </label>
-            <div class="lf-settings-desc">Displays the horizontal TV Guide timeline.</div>
-          </div>
-          <div class="lf-settings-field" id="lf-set-epg-hours-wrap">
-            <label class="lf-settings-label" for="lf-set-epg-hours">EPG Guide Window</label>
-            <select id="lf-set-epg-hours" class="lf-settings-select">
-              <option value="6">6 hours</option>
-              <option value="12">12 hours</option>
-              <option value="24">24 hours</option>
-            </select>
+            <span class="lf-settings-desc" style="margin:0;text-align:right;min-width:0;">Displays the horizontal TV Guide timeline.</span>
           </div>
           <div class="lf-settings-split">
+            <div class="lf-settings-field" id="lf-set-epg-hours-wrap">
+              <label class="lf-settings-label" for="lf-set-epg-hours">EPG Guide Window</label>
+              <select id="lf-set-epg-hours" class="lf-settings-select">
+                <option value="6">6 hours</option>
+                <option value="12">12 hours</option>
+                <option value="24">24 hours</option>
+              </select>
+            </div>
+            <div class="lf-settings-vdivider" aria-hidden="true"></div>
             <div class="lf-settings-field">
               <span class="lf-settings-label">EPG Data</span>
               <button type="button" id="lf-set-refresh-epg" class="lf-btn lf-btn-full">${ICONS.refresh}<span>Refresh EPG</span></button>
               <span id="lf-set-refresh-epg-status" class="lf-settings-status">Triggers Jellyfin Guide refresh (admins) and reloads EPG listings.</span>
-            </div>
-            <div class="lf-settings-vdivider" aria-hidden="true"></div>
-            <div class="lf-settings-field">
-              <span class="lf-settings-label">History</span>
-              <button type="button" id="lf-set-clear-recents" class="lf-btn lf-btn-full">Clear Recents</button>
-              <span id="lf-set-clear-recents-status" class="lf-settings-status">Removes your saved recently watched channels.</span>
             </div>
           </div>
         </form>

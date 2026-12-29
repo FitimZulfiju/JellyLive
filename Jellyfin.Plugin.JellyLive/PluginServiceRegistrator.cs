@@ -13,6 +13,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<StreamProxyService>();
         serviceCollection.AddSingleton<UserStateService>();
         serviceCollection.AddSingleton<TmdbMetadataService>();
+        serviceCollection.AddSingleton<MediaBrowser.Controller.LiveTv.ILiveTvService, JellyLiveNativeTvService>();
         serviceCollection.AddHostedService<FileTransformationRegistrar>();
     }
 }

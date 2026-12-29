@@ -10,17 +10,9 @@
 
   function filteredChannels() {
     const q = state.search.trim().toLowerCase();
-    const recents = state.selectedCategory === CAT_RECENT ? getRecents() : null;
 
     let list = state.channels.filter((ch) => {
-      if (state.selectedCategory === CAT_FAV && !ch.UserData?.IsFavorite) return false;
-      if (state.selectedCategory === CAT_RECENT && !recents.includes(ch.Id)) return false;
-      if (
-        state.selectedCategory !== CAT_ALL &&
-        state.selectedCategory !== CAT_FAV &&
-        state.selectedCategory !== CAT_RECENT &&
-        ch.__category !== state.selectedCategory
-      ) {
+      if (state.selectedCategory !== CAT_ALL && ch.__category !== state.selectedCategory) {
         return false;
       }
       if (state.liveEpgOnly && !ch.CurrentProgram?.Name) return false;
@@ -28,10 +20,7 @@
       return channelMatchesQuery(ch, q);
     });
 
-    if (recents) {
-      const order = new Map(recents.map((id, i) => [id, i]));
-      list = list.sort((a, b) => (order.get(a.Id) ?? 999) - (order.get(b.Id) ?? 999));
-    } else if (state.liveSort === "name-asc") {
+    if (state.liveSort === "name-asc") {
       list = [...list].sort((a, b) => String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" }));
     } else if (state.liveSort === "name-desc") {
       list = [...list].sort((a, b) => String(b.Name || "").localeCompare(String(a.Name || ""), undefined, { sensitivity: "base" }));
@@ -82,8 +71,6 @@
 
     const entries = [
       { id: CAT_ALL, label: "All Channels", count: matching.length },
-      { id: CAT_FAV, label: "Favorites", icon: ICONS.starFilled, count: favCount },
-      { id: CAT_RECENT, label: "Recently Watched", icon: ICONS.clock, count: recentCount },
     ];
 
     const seen = new Set();
@@ -101,6 +88,7 @@
       containerId === "#lf-epg-categories" ? "#lf-epg-cat-count" : "#lf-cat-count"
     );
     if (countEl) countEl.textContent = counts.size.toLocaleString();
+    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
 
     for (const entry of entries) {
       const btn = document.createElement("button");
@@ -182,7 +170,6 @@
 
     const list = filteredChannels();
     if (countLabel) countLabel.textContent = `${list.length.toLocaleString()} ch`;
-    syncRecentsClearUi();
     wrap.replaceChildren();
 
     if (!list.length) {
@@ -292,30 +279,10 @@
         }
       });
 
-      if (state.selectedCategory === CAT_RECENT) {
-        const actions = document.createElement("span");
-        actions.className = "lf-ch-actions";
-        const rmBtn = document.createElement("button");
-        rmBtn.type = "button";
-        rmBtn.className = "lf-rm-btn";
-        rmBtn.title = "Remove from recently watched";
-        rmBtn.setAttribute("aria-label", `Remove ${ch.Name || "channel"} from recently watched`);
-        rmBtn.textContent = "×";
-        rmBtn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          removeRecent(ch.Id, row);
-        });
-        actions.append(favBtn, rmBtn);
-        const lead = document.createElement("div");
-        lead.className = "lf-ch-lead";
-        lead.append(numEl, logoEl);
-        row.append(lead, meta, actions);
-      } else {
-        const lead = document.createElement("div");
-        lead.className = "lf-ch-lead";
-        lead.append(numEl, logoEl);
-        row.append(lead, meta, favBtn);
-      }
+      const lead = document.createElement("div");
+      lead.className = "lf-ch-lead";
+      lead.append(numEl, logoEl);
+      row.append(lead, meta, favBtn);
       row.addEventListener("click", () => void playChannel(ch));
       row.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") {

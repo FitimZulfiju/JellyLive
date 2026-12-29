@@ -31,9 +31,9 @@
 ## Highlights
 
 - **Direct IPTV Sources:** **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** with auto-detect, editing, per-user category/channel filtering, and optional PIN lock.
-- **Native Jellyfin Integration:** Single-DLL `.NET 10` plugin injected cleanly via **File Transformation** — zero Jellyfin core modifications.
-- **Live TV, EPG & VOD:** Grouped **Favorites** & **Recent**, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
-- **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, EPG Guide window selection (`6/12/24h`), **Refresh EPG** & **Clear Recents**, and an **About** modal with live update checking.
+- **Native Jellyfin Integration:** Single-DLL `.NET 10` plugin injected cleanly via **File Transformation** — automatically enables Jellyfin's native **Live TV** view when direct sources exist and no native tuner is configured (with zero Jellyfin core modifications or heavy guide imports).
+- **Live TV, EPG & VOD:** Persistent top-bar **Favorites** & **Recent** buttons opening one unified grouped screen (with individual, per-group, and clear-all delete controls), consistent **List | Grid | Compact** layouts across Live TV & VOD, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
+- **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, all-library support in **All** / **Custom** VOD modes (Movies, Series, Music, etc.), EPG window selection (`6/12/24h`) alongside **Refresh EPG**, and an **About** modal with live update checking.
 
 ## Quick Start
 

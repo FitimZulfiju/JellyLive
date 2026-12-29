@@ -46,12 +46,67 @@
   function clearVodRecents() {
     try { localStorage.removeItem(vodRecentsKey()); } catch { /* noop */ }
     if (state.vodLibraryId === "__VOD_RECENT__") {
-      state.vodItems = [];
-      state.vodTotal = 0;
-      renderVodList();
+      void loadVodItems(true);
     }
     renderVodToolbar();
     syncVodUserState();
+  }
+
+  function clearVodRecentsByKind(kind) {
+    const next = getVodRecents().filter((r) => (kind === "series" ? r.Type !== "Series" : r.Type === "Series"));
+    try {
+      if (next.length) localStorage.setItem(vodRecentsKey(), JSON.stringify(next));
+      else localStorage.removeItem(vodRecentsKey());
+    } catch { /* noop */ }
+    if (state.vodLibraryId === "__VOD_RECENT__") {
+      void loadVodItems(true);
+    }
+    renderVodToolbar();
+    syncVodUserState();
+  }
+
+  function clearVodFavs() {
+    try { localStorage.removeItem(vodFavsKey()); } catch { /* noop */ }
+    if (state.vodLibraryId === "__VOD_FAV__") {
+      void loadVodItems(true);
+    }
+    renderVodToolbar();
+    syncVodUserState();
+  }
+
+  function clearVodFavsByKind(kind) {
+    const next = getVodFavs().filter((f) => (kind === "series" ? f.Type !== "Series" : f.Type === "Series"));
+    try {
+      if (next.length) localStorage.setItem(vodFavsKey(), JSON.stringify(next));
+      else localStorage.removeItem(vodFavsKey());
+    } catch { /* noop */ }
+    if (state.vodLibraryId === "__VOD_FAV__") {
+      void loadVodItems(true);
+    }
+    renderVodToolbar();
+    syncVodUserState();
+  }
+
+  function clearLiveFavs() {
+    const key = resolveStorageSourceKey(state.activeSourceId) || state.activeSourceId;
+    const prevSet = getLiveFavSet(state.activeSourceId);
+    try { localStorage.removeItem(liveFavsKey(state.activeSourceId)); } catch { /* noop */ }
+    for (const ch of state.channels || []) {
+      if (ch.UserData?.IsFavorite || ch.IsFavorite) {
+        ch.IsFavorite = false;
+        ch.UserData = { ...(ch.UserData || {}), IsFavorite: false };
+      }
+    }
+    for (const id of prevSet) {
+      const syncId = key && key !== "jellyfin" ? `jl|${key}|${id}` : String(id);
+      syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId });
+    }
+    renderCategories();
+    renderChannels();
+    if (state.vodLibraryId === "__VOD_FAV__") {
+      void loadVodItems(true);
+    }
+    renderVodToolbar();
   }
 
   function removeVodRecent(itemId, cardEl) {
@@ -60,17 +115,13 @@
       if (next.length) localStorage.setItem(vodRecentsKey(), JSON.stringify(next));
       else localStorage.removeItem(vodRecentsKey());
     } catch { /* noop */ }
-    state.vodItems = state.vodItems.filter((i) => String(i.Id) !== String(itemId));
-    state.vodTotal = next.length;
-    if (cardEl && next.length > 0) {
-      cardEl.remove();
-      const countEl = rootEl?.querySelector("#lf-vod-count");
-      if (countEl) {
-        const n = Number(state.vodTotal || 0);
-        countEl.textContent = `${n.toLocaleString()} title${n === 1 ? "" : "s"}`;
-      }
+    if (state.vodLibraryId === "__VOD_RECENT__") {
+      void loadVodItems(true);
     } else {
-      renderVodList();
+      state.vodItems = state.vodItems.filter((i) => String(i.Id) !== String(itemId));
+      state.vodTotal = state.vodItems.length;
+      if (cardEl && next.length > 0) cardEl.remove();
+      else renderVodList();
     }
     renderVodToolbar();
     syncVodUserState();
@@ -130,23 +181,31 @@
     return `jellylive:vod-favs:${uid}${src}`;
   }
 
-  function vodViewModeKey() {
-    const api = getApi();
-    const uid = api?.getCurrentUserId?.() || "anon";
-    return `jellylive:vod-view:${uid}`;
+  function isUnifiedBucket(libId = state.vodLibraryId) {
+    return libId === "__VOD_FAV__" || libId === "__VOD_RECENT__";
   }
 
-  function getVodViewMode() {
+  function vodViewModeKey(libId = state.vodLibraryId) {
+    const api = getApi();
+    const uid = api?.getCurrentUserId?.() || "anon";
+    return isUnifiedBucket(libId)
+      ? `jellylive:vod-unified-view:${uid}`
+      : `jellylive:vod-view:${uid}`;
+  }
+
+  function getVodViewMode(libId = state.vodLibraryId) {
+    const fallback = isUnifiedBucket(libId) ? "list" : "grid";
     try {
-      const val = localStorage.getItem(vodViewModeKey());
-      return val === "list" || val === "compact" ? val : "grid";
+      const val = localStorage.getItem(vodViewModeKey(libId));
+      return val === "list" || val === "grid" || val === "compact" ? val : fallback;
     } catch {
-      return "grid";
+      return fallback;
     }
   }
 
-  function applyVodViewMode(mode) {
-    const resolved = mode === "list" || mode === "compact" ? mode : "grid";
+  function applyVodViewMode(mode, libId = state.vodLibraryId) {
+    const fallback = isUnifiedBucket(libId) ? "list" : "grid";
+    const resolved = mode === "list" || mode === "grid" || mode === "compact" ? mode : fallback;
     const listEl = rootEl?.querySelector("#lf-vod-list");
     if (listEl) {
       listEl.classList.remove("lf-vod-grid", "lf-vod-list", "lf-vod-compact");
@@ -161,12 +220,13 @@
     }
   }
 
-  function setVodViewMode(mode) {
-    const resolved = mode === "list" || mode === "compact" ? mode : "grid";
+  function setVodViewMode(mode, libId = state.vodLibraryId) {
+    const fallback = isUnifiedBucket(libId) ? "list" : "grid";
+    const resolved = mode === "list" || mode === "grid" || mode === "compact" ? mode : fallback;
     try {
-      localStorage.setItem(vodViewModeKey(), resolved);
+      localStorage.setItem(vodViewModeKey(libId), resolved);
     } catch { /* noop */ }
-    applyVodViewMode(resolved);
+    applyVodViewMode(resolved, libId);
   }
 
   function liveViewModeKey() {
@@ -411,7 +471,6 @@
     const mode = settingsModalEl.querySelector("#lf-set-vod-mode").value || "iptv_only";
     settingsModalEl.querySelector("#lf-set-vod-mode-wrap").hidden = !showVod;
     settingsModalEl.querySelector("#lf-set-custom-vod-wrap").hidden = !(showVod && mode === "custom");
-    settingsModalEl.querySelector("#lf-set-epg-hours-wrap").hidden = !showEpg;
 
     const defSel = settingsModalEl.querySelector("#lf-set-default-tab");
     const vodOpt = defSel.querySelector('option[value="vod"]');
@@ -570,7 +629,6 @@
       state.epgRefresh.tone = "";
     }
     renderEpgRefreshUi();
-    syncRecentsClearUi();
     syncSettingsModalControls();
     settingsModalEl.hidden = false;
   }
@@ -800,35 +858,7 @@
     syncUserState("JellyLive/user-state/recents", "POST", { itemId: String(channelId) });
   }
 
-  function syncRecentsClearUi(justCleared = false) {
-    const count = getVisibleRecents().length;
-    const modalBtn = settingsModalEl?.querySelector("#lf-set-clear-recents");
-    const modalStatus = settingsModalEl?.querySelector("#lf-set-clear-recents-status");
-    if (modalBtn) {
-      modalBtn.disabled = count === 0;
-      modalBtn.textContent = count > 0 ? `Clear Recently Watched (${count})` : "Clear Recently Watched";
-    }
-    if (modalStatus) {
-      if (justCleared) {
-        modalStatus.className = "lf-settings-status ok";
-        modalStatus.textContent = "Recently watched history cleared.";
-      } else {
-        modalStatus.className = "lf-settings-status";
-        modalStatus.textContent = count > 0
-          ? `${count} channel(s) stored in your local history.`
-          : "Your recently watched history is empty.";
-      }
-    }
-    const hdrBtn = rootEl?.querySelector("#lf-clear-recents-btn");
-    const hdrBadge = rootEl?.querySelector("#lf-clear-recents-count");
-    const countLabel = rootEl?.querySelector("#lf-ch-count");
-    const showClearAll = state.selectedCategory === CAT_RECENT && count > 0;
-    if (hdrBtn) hdrBtn.hidden = !showClearAll;
-    if (hdrBadge) hdrBadge.textContent = String(count);
-    if (countLabel) countLabel.hidden = showClearAll;
-  }
-
-  function removeRecent(channelId, rowEl) {
+  function removeRecent(channelId) {
     const list = getRecents().filter((id) => id !== channelId);
     try {
       if (list.length) {
@@ -840,21 +870,7 @@
       /* ignore */
     }
     syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(channelId)}`, "DELETE");
-    if (rowEl && list.length > 0) {
-      rowEl.remove();
-      const countLabel = rootEl?.querySelector("#lf-ch-count");
-      if (countLabel) {
-        const remaining = rootEl?.querySelectorAll("#lf-channels .lf-ch-item").length ?? list.length;
-        countLabel.textContent = `${remaining.toLocaleString()} ch`;
-      }
-    } else if (state.selectedCategory === CAT_RECENT) {
-      renderChannels(CHANNELS_PAGE_SIZE);
-    }
-    renderCategories();
-    if (state.activeTab === TAB_EPG && state.selectedCategory === CAT_RECENT) {
-      void renderEpgGrid(EPG_PAGE_SIZE);
-    }
-    syncRecentsClearUi(list.length === 0);
+    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
   }
 
   function clearRecents() {
@@ -864,12 +880,7 @@
       /* ignore */
     }
     syncUserState("JellyLive/user-state/recents", "DELETE");
-    renderCategories();
-    if (state.selectedCategory === CAT_RECENT) {
-      renderChannels(CHANNELS_PAGE_SIZE);
-      if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
-    }
-    syncRecentsClearUi(true);
+    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
     clearActivity("clear-recents", "History cleared", "ok", 2800, "Recently watched history cleared.");
   }
 

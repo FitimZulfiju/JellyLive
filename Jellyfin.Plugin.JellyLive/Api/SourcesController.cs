@@ -8,18 +8,21 @@ public sealed class SourcesController : ControllerBase
     private readonly UserStateService? _userState;
     private readonly IConfigurationManager? _configurationManager;
     private readonly MediaBrowser.Controller.Library.IUserManager? _userManager;
+    private readonly MediaBrowser.Model.Tasks.ITaskManager? _taskManager;
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public SourcesController(
         SourceCatalogService catalog,
         UserStateService userState,
         IConfigurationManager configurationManager,
-        MediaBrowser.Controller.Library.IUserManager userManager)
+        MediaBrowser.Controller.Library.IUserManager userManager,
+        MediaBrowser.Model.Tasks.ITaskManager taskManager)
     {
         _catalog = catalog;
         _userState = userState;
         _configurationManager = configurationManager;
         _userManager = userManager;
+        _taskManager = taskManager;
     }
 
     public SourcesController(SourceCatalogService catalog)
@@ -584,6 +587,7 @@ public sealed class SourcesController : ControllerBase
         plugin.SaveConfiguration();
         _catalog.InvalidateSource(id);
         _ = Task.Run(() => _catalog.PrewarmSourceAsync(id));
+        TriggerGuideRefreshIfNoNativeTuner();
 
         return Ok(new { ok = true, id, sources = _catalog.GetPublicSources() });
     }
@@ -720,8 +724,37 @@ public sealed class SourcesController : ControllerBase
         _catalog.CancelSync(sourceId);
         _catalog.InvalidateSource(sourceId);
         _userState?.RemoveActiveSourceReferences(sourceId);
+        TriggerGuideRefreshIfNoNativeTuner();
 
         return Ok(new { ok = true, sources = _catalog.GetPublicSources() });
+    }
+
+    private void TriggerGuideRefreshIfNoNativeTuner()
+    {
+        if (_taskManager is null || _configurationManager is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var opts = _configurationManager.GetConfiguration<LiveTvOptions>("livetv");
+            if (opts?.TunerHosts is { Length: > 0 })
+            {
+                return;
+            }
+
+            var worker = _taskManager.ScheduledTasks.FirstOrDefault(t =>
+                string.Equals(t.ScheduledTask.Key, "RefreshGuide", StringComparison.OrdinalIgnoreCase));
+            if (worker is not null && worker.State != MediaBrowser.Model.Tasks.TaskState.Running)
+            {
+                _taskManager.QueueScheduledTask(worker.ScheduledTask, new MediaBrowser.Model.Tasks.TaskOptions());
+            }
+        }
+        catch
+        {
+            // Non-fatal: Jellyfin's next scheduled Refresh Guide run will pick up the change.
+        }
     }
 
     [HttpGet("native-live-tv")]

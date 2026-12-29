@@ -311,8 +311,6 @@
     settingsModalEl.querySelector("#lf-set-show-epg").addEventListener("change", syncSettingsModalControls);
     settingsModalEl.querySelector("#lf-set-vod-mode").addEventListener("change", syncSettingsModalControls);
     settingsModalEl.querySelector("#lf-set-refresh-epg").addEventListener("click", () => void refreshEpgNow());
-    settingsModalEl.querySelector("#lf-set-clear-recents").addEventListener("click", () => clearRecents());
-    rootEl.querySelector("#lf-clear-recents-btn").addEventListener("click", () => clearRecents());
     for (const btn of settingsModalEl.querySelectorAll(".lf-theme-swatch")) {
       btn.addEventListener("click", () => selectSettingsThemeSwatch(btn.dataset.theme));
     }

@@ -3,8 +3,6 @@
   window.__jellyliveLoaded = true;
 
   const CAT_ALL = "__ALL__";
-  const CAT_FAV = "__FAV__";
-  const CAT_RECENT = "__RECENT__";
   const TAB_LIVE = "live";
   const TAB_EPG = "epg";
   const TAB_VOD = "vod";
@@ -139,6 +137,7 @@
     bookmarkFilled: svgIcon('<path fill="currentColor" d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
     clock: svgIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
     filter: svgIcon('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
+    trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'),
     lock: svgIcon('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
     github: svgIcon('<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>'),
     tag: svgIcon('<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>'),
@@ -290,9 +289,17 @@
       removeDrawerEntry();
       return;
     }
-    if (document.getElementById("lf-drawer-link")) return;
     const container = document.querySelector(".mainDrawer-scrollContainer");
     if (!container) return;
+    // Backup only: if Jellyfin already renders a native Live TV link in the drawer, hide ours.
+    const hasNativeLiveTvLink = Boolean(
+      container.querySelector('a[href*="#/livetv"]:not(#lf-drawer-link), [data-type="livetv"]:not(#lf-drawer-link), [data-collectiontype="livetv"]:not(#lf-drawer-link)')
+    );
+    if (hasNativeLiveTvLink) {
+      removeDrawerEntry();
+      return;
+    }
+    if (document.getElementById("lf-drawer-link")) return;
     const link = document.createElement("a");
     link.id = "lf-drawer-link";
     link.href = "#/jellylive";

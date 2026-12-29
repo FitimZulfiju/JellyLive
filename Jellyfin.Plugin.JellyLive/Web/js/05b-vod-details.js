@@ -117,7 +117,8 @@
     chipWrap.replaceChildren();
     const chips = [];
     if (release) chips.push(String(release));
-    chips.push(item.Type === "Series" ? "Series" : "Movie");
+    const typeLabel = item.Type === "Series" ? "Series" : (item.Type || "Movie");
+    chips.push(typeLabel);
     if (rating) chips.push({ icon: ICONS.starFilled, text: Number(rating).toFixed(1) });
     if (tmdb) chips.push("TMDB");
     for (const c of chips) {
@@ -502,7 +503,7 @@
       return;
     }
 
-    if (item.Type === "Movie") {
+    if (item.Type !== "Series") {
       detailsTitle.textContent = "Overview";
       detailsCard.hidden = !item.Overview;
       setVodStatus(`Loading ${item.Name}…`);
