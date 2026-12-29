@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.6.0.10",
+        "changelog": "v2.6.0.10: chore(release): bump JellyLive to v2.6.0.10; chore(release): fix 2.6.0.9 changelog in manifest.json; ci(release): keep only latest 5 versions in manifest.json and GitHub releases; ci(release): auto-generate changelog from git commits when build.yaml is stale",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.10/jellylive_2.6.0.10.zip",
+        "checksum": "eac604e6daa36df38fc57b639970cce4",
+        "timestamp": "2026-12-29T06:21:50Z"
+      },
+      {
         "version": "2.6.0.9",
         "changelog": "v2.6.0.9: Auto-open series episodes drawer on desktop and mobile, circular icon-only episode Play button, and bottom-right expand/collapse arrow for overflowing episode descriptions",
         "targetAbi": "12.0.0.0",
@@ -39,14 +47,6 @@
         "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.6/jellylive_2.6.0.6.zip",
         "checksum": "d9e8771dcc645a48d2d56eb6ca9d017c",
         "timestamp": "2026-12-28T22:15:12Z"
-      },
-      {
-        "version": "2.6.0.5",
-        "changelog": "v2.6.0.5: Repository streamlined to plugin-only (standalone server and Android client moved to ChannelGrid); cleaned documentation, CI/release workflow, and manifest history",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.6.0.5/jellylive_2.6.0.5.zip",
-        "checksum": "b2df2417fd5e9511348f42041bec9100",
-        "timestamp": "2026-12-26T04:48:35Z"
       }
     ]
   }
