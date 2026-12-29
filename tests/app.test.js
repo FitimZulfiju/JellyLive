@@ -161,7 +161,11 @@ describe("Frontend feature & state invariants", () => {
     assert.match(APP_JS, /__VOD_FAV__/);
     assert.match(APP_JS, /function removeRecent\(/);
     assert.match(APP_JS, /function clearRecents\(/);
-    assert.match(APP_JS, /lf-clear-recents-count/);
+    assert.match(APP_JS, /lf-topbar-fav-btn/);
+    assert.match(APP_JS, /lf-topbar-recent-btn/);
+    assert.match(APP_JS, /lf-vod-clear-all-btn/);
+    assert.match(APP_JS, /lf-vod-group-clear-btn/);
+    assert.match(APP_JS, /lf-rm-trash-btn/);
     assert.match(APP_JS, /Show all \(/);
   });
 
