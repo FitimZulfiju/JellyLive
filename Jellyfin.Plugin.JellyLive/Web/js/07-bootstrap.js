@@ -79,87 +79,95 @@
       }));
 
       // Load server-synced per-user state (favorites, recents, UI prefs, active source) silently
-      let serverActiveSourceId = null;
-      try {
-        const uState = await apiJson("JellyLive/user-state");
-        if (Array.isArray(uState?.recents) && uState.recents.length) {
-          const merged = [...new Set([...uState.recents, ...getRecents()])].slice(0, 50);
-          localStorage.setItem(recentsKey(), JSON.stringify(merged));
+      // Server state is authoritative so removals made on Android/other devices are never resurrected.
+      const applyServerUserState = (uState, rerender = false) => {
+        if (!uState || typeof uState !== "object") return;
+        const uid = api?.getCurrentUserId?.() || "anon";
+        if (Array.isArray(uState?.recents ?? uState?.Recents)) {
+          const srvRecents = (uState.recents ?? uState.Recents).map(String).filter(Boolean).slice(0, 50);
+          if (srvRecents.length) localStorage.setItem(recentsKey(), JSON.stringify(srvRecents));
+          else localStorage.removeItem(recentsKey());
         }
-        // Merge server-synced Live TV favorites (jl|{sourceId}|{channelId}) with localStorage
         try {
-          const uid = api?.getCurrentUserId?.() || "anon";
           const srvFavs = Array.isArray(uState?.favorites ?? uState?.Favorites)
             ? (uState.favorites ?? uState.Favorites).map(String)
-            : [];
-          const favSet = new Set(srvFavs);
-          const bySource = new Map();
-          for (const entry of srvFavs) {
-            if (!entry.startsWith("jl|")) continue;
-            const parts = entry.split("|");
-            if (parts.length >= 3 && parts[1]) {
-              const srcId = parts[1];
-              const rawId = parts.slice(2).join("|");
-              if (!bySource.has(srcId)) bySource.set(srcId, new Set());
-              bySource.get(srcId).add(rawId);
+            : null;
+          if (srvFavs !== null) {
+            const bySource = new Map();
+            for (const entry of srvFavs) {
+              if (!entry.startsWith("jl|")) continue;
+              const parts = entry.split("|");
+              if (parts.length >= 3 && parts[1]) {
+                const srcId = parts[1];
+                const rawId = parts.slice(2).join("|");
+                if (!bySource.has(srcId)) bySource.set(srcId, new Set());
+                bySource.get(srcId).add(rawId);
+              }
             }
-          }
-          const prefix = `jellylive:live-favs:${uid}:`;
-          let needsFavUpload = false;
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || !k.startsWith(prefix)) continue;
-            const srcId = k.slice(prefix.length);
-            if (!srcId) continue;
-            const localArr = JSON.parse(localStorage.getItem(k) || "[]");
-            if (!Array.isArray(localArr)) continue;
-            if (!bySource.has(srcId)) bySource.set(srcId, new Set());
-            const mergedSrc = bySource.get(srcId);
-            for (const rawId of localArr.map(String)) {
-              if (!rawId) continue;
-              mergedSrc.add(rawId);
-              const wrapped = srcId !== "jellyfin" ? `jl|${srcId}|${rawId}` : rawId;
-              if (!favSet.has(wrapped)) {
-                favSet.add(wrapped);
-                needsFavUpload = true;
+            const prefix = `jellylive:live-favs:${uid}:`;
+            const staleKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith(prefix)) staleKeys.push(k);
+            }
+            for (const k of staleKeys) {
+              const srcId = k.slice(prefix.length);
+              if (!bySource.has(srcId)) localStorage.removeItem(k);
+            }
+            for (const [srcId, idSet] of bySource.entries()) {
+              localStorage.setItem(`${prefix}${srcId}`, JSON.stringify([...idSet]));
+            }
+            if (rerender && Array.isArray(state.channels) && state.channels.length) {
+              for (const ch of state.channels) {
+                if (ch.__sourceId) {
+                  const s = bySource.get(resolveStorageSourceKey(ch.__sourceId) || ch.__sourceId);
+                  ch.UserData = { ...(ch.UserData || {}), IsFavorite: Boolean(s && s.has(String(ch.Id))) };
+                }
               }
             }
           }
-          for (const [srcId, idSet] of bySource.entries()) {
-            localStorage.setItem(`${prefix}${srcId}`, JSON.stringify([...idSet]));
-          }
-          if (needsFavUpload) {
-            syncUserState("JellyLive/user-state", "PUT", {
-              favorites: [...favSet],
-              recents: getRecents(),
-            });
-          }
         } catch { /* noop */ }
-        let needsVodUpload = false;
-        const mergeServerVodMap = (serverMap, prefix, cap) => {
-          const uid = api?.getCurrentUserId?.() || "anon";
-          const localMap = readVodMap(prefix);
-          if (serverMap && typeof serverMap === "object") {
-            for (const [bucket, srvArr] of Object.entries(serverMap)) {
-              if (!Array.isArray(srvArr)) continue;
-              const storageKey = bucket === "__JELLYFIN__"
-                ? `jellylive:${prefix}:${uid}`
-                : `jellylive:${prefix}:${uid}:${bucket}`;
-              const merged = mergeVodArrays(srvArr, localMap[bucket], cap);
-              if (merged.length) localStorage.setItem(storageKey, JSON.stringify(merged));
-              if (merged.length > srvArr.length) needsVodUpload = true;
-            }
-            for (const bucket of Object.keys(localMap)) {
-              if (!Object.prototype.hasOwnProperty.call(serverMap, bucket)) needsVodUpload = true;
-            }
-          } else if (Object.keys(localMap).length > 0) {
-            needsVodUpload = true;
+        const applyServerVodMap = (serverMap, prefix, cap) => {
+          if (!serverMap || typeof serverMap !== "object") return;
+          const keyPrefix = `jellylive:${prefix}:${uid}`;
+          const existingKeys = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k === keyPrefix || k.startsWith(`${keyPrefix}:`))) existingKeys.push(k);
+          }
+          const keepKeys = new Set();
+          for (const [bucket, srvArr] of Object.entries(serverMap)) {
+            if (!Array.isArray(srvArr)) continue;
+            const storageKey = bucket === "__JELLYFIN__" ? keyPrefix : `${keyPrefix}:${bucket}`;
+            keepKeys.add(storageKey);
+            const cleaned = srvArr.slice(0, cap);
+            if (cleaned.length) localStorage.setItem(storageKey, JSON.stringify(cleaned));
+            else localStorage.removeItem(storageKey);
+          }
+          for (const k of existingKeys) {
+            if (!keepKeys.has(k)) localStorage.removeItem(k);
           }
         };
-        mergeServerVodMap(uState?.vodFavorites ?? uState?.VodFavorites, "vod-favs", 200);
-        mergeServerVodMap(uState?.vodRecents ?? uState?.VodRecents, "vod-recents", 25);
-        if (needsVodUpload) syncVodUserState();
+        applyServerVodMap(uState?.vodFavorites ?? uState?.VodFavorites, "vod-favs", 200);
+        applyServerVodMap(uState?.vodRecents ?? uState?.VodRecents, "vod-recents", 25);
+        if (rerender) {
+          renderCategories();
+          renderChannels();
+          renderVodToolbar();
+        }
+      };
+
+      let serverActiveSourceId = null;
+      try {
+        const uState = await apiJson("JellyLive/user-state");
+        applyServerUserState(uState, false);
         renderVodToolbar();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState !== "visible") return;
+          apiJson("JellyLive/user-state", { silent: true })
+            .then((fresh) => applyServerUserState(fresh, true))
+            .catch(() => {});
+        });
         const sp = uState?.uiPrefs ?? uState?.UiPrefs;
         if (sp && typeof sp === "object") {
           const srvTheme = sp.theme ?? sp.Theme;
