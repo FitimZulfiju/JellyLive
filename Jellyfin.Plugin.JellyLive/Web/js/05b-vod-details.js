@@ -187,11 +187,28 @@
       detailsCard?.classList.remove("lf-ep-sheet-open");
       if (epBackdrop) epBackdrop.hidden = true;
     };
+    const refreshEpDescArrows = () => {
+      for (const row of detailsCard?.querySelectorAll(".lf-ep-desc-row") || []) {
+        const descEl = row.querySelector(".lf-ep-desc");
+        const arrowEl = row.querySelector(".lf-ep-desc-toggle");
+        if (!descEl || !arrowEl) continue;
+        if (descEl.classList.contains("is-expanded")) {
+          arrowEl.hidden = false;
+        } else {
+          arrowEl.hidden = !(descEl.clientHeight > 0 && descEl.scrollHeight > descEl.clientHeight + 1);
+        }
+      }
+    };
     const openEpSheet = () => {
       if (!detailsCard?.classList.contains("lf-ep-sheet-mode")) return;
       epTrigger?.classList.remove("lf-needs-attention");
       detailsCard.classList.add("lf-ep-sheet-open");
       if (epBackdrop) epBackdrop.hidden = false;
+      requestAnimationFrame(() => {
+        refreshEpDescArrows();
+        requestAnimationFrame(refreshEpDescArrows);
+      });
+      setTimeout(refreshEpDescArrows, 150);
     };
     if (detailsCard && !detailsCard.dataset.lfSheetBound) {
       detailsCard.dataset.lfSheetBound = "1";
@@ -414,9 +431,8 @@
           };
           eps.forEach((ep, idx) => {
             const btn = document.createElement("div");
-            btn.setAttribute("role", "button");
-            btn.tabIndex = 0;
             btn.className = "lf-ep-item";
+            btn.style.cursor = "default";
             const sNum = season.seasonNumber ?? season.SeasonNumber ?? 1;
             const eNum = ep.episodeNumber ?? ep.EpisodeNumber ?? 0;
             const code = `E${String(eNum).padStart(2, "0")}`;
@@ -424,21 +440,41 @@
             const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
             const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
             const epDesc = ep.overview ?? ep.Overview ?? "";
-            const safeDesc = epDesc ? `<div class="lf-ep-desc">${epDesc.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>` : "";
-            btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;flex:none;">${ICONS.play}<span>Play</span></span>`;
+            const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${epDesc.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div></div>` : "";
+            btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
             const descEl = btn.querySelector(".lf-ep-desc");
             if (descEl) {
+              const toggleArrow = document.createElement("button");
+              toggleArrow.type = "button";
+              toggleArrow.className = "lf-ep-desc-toggle";
+              toggleArrow.textContent = "▾";
+              toggleArrow.title = "Show more";
+              toggleArrow.hidden = true;
+              toggleArrow.style.cssText = "display:inline-flex;align-items:center;border:0;background:transparent;color:var(--lf-muted);font-size:0.9rem;line-height:1;padding:0 2px;flex:none;cursor:pointer;";
               const toggleDesc = (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
-                descEl.classList.toggle("is-expanded");
+                const exp = descEl.classList.toggle("is-expanded");
+                toggleArrow.textContent = exp ? "▴" : "▾";
+                toggleArrow.title = exp ? "Show less" : "Show more";
               };
               descEl.addEventListener("click", toggleDesc);
+              toggleArrow.addEventListener("click", toggleDesc);
+              descEl.insertAdjacentElement("afterend", toggleArrow);
+              requestAnimationFrame(() => {
+                toggleArrow.hidden = descEl.scrollHeight <= descEl.clientHeight + 1;
+              });
             }
-            btn.addEventListener("click", (ev) => {
-              if (ev.target.closest?.(".lf-ep-desc")) return;
-              void playDirectAt(idx);
-            });
+            const playBtn = btn.querySelector(".lf-ep-play");
+            if (playBtn) {
+              playBtn.setAttribute("role", "button");
+              playBtn.tabIndex = 0;
+              playBtn.style.cursor = "pointer";
+              playBtn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                void playDirectAt(idx);
+              });
+            }
             directBtns.push(btn);
             epWrap.append(btn);
           });
@@ -458,6 +494,8 @@
         });
         renderDirectSeason(seasons[0]);
         setVodStatus("");
+        openEpSheet();
+        refreshEpDescArrows();
       } catch {
         setVodStatus("Could not load episodes for this series.");
       }
@@ -558,30 +596,49 @@
         };
         seasonEps.forEach((ep, idx) => {
           const btn = document.createElement("div");
-          btn.setAttribute("role", "button");
-          btn.tabIndex = 0;
           btn.className = "lf-ep-item";
+          btn.style.cursor = "default";
           const eNum = ep.IndexNumber ?? 0;
           const code = `E${String(eNum).padStart(2, "0")}`;
           const rawEpTitle = String(ep.Name || "Episode").trim();
           const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
           const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
           const epDesc = ep.Overview ?? ep.overview ?? "";
-          const safeDesc = epDesc ? `<div class="lf-ep-desc">${String(epDesc).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>` : "";
-          btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-play" style="color:var(--lf-accent);font-size:0.78rem;flex:none;">${ICONS.play}<span>Play</span></span>`;
+          const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${String(epDesc).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div></div>` : "";
+          btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
           const descEl = btn.querySelector(".lf-ep-desc");
           if (descEl) {
+            const toggleArrow = document.createElement("button");
+            toggleArrow.type = "button";
+            toggleArrow.className = "lf-ep-desc-toggle";
+            toggleArrow.textContent = "▾";
+            toggleArrow.title = "Show more";
+            toggleArrow.hidden = true;
+            toggleArrow.style.cssText = "display:inline-flex;align-items:center;border:0;background:transparent;color:var(--lf-muted);font-size:0.9rem;line-height:1;padding:0 2px;flex:none;cursor:pointer;";
             const toggleDesc = (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
-              descEl.classList.toggle("is-expanded");
+              const exp = descEl.classList.toggle("is-expanded");
+              toggleArrow.textContent = exp ? "▴" : "▾";
+              toggleArrow.title = exp ? "Show less" : "Show more";
             };
             descEl.addEventListener("click", toggleDesc);
+            toggleArrow.addEventListener("click", toggleDesc);
+            descEl.insertAdjacentElement("afterend", toggleArrow);
+            requestAnimationFrame(() => {
+              toggleArrow.hidden = descEl.scrollHeight <= descEl.clientHeight + 1;
+            });
           }
-          btn.addEventListener("click", (ev) => {
-            if (ev.target.closest?.(".lf-ep-desc")) return;
-            playSeasonAt(idx);
-          });
+          const playBtn = btn.querySelector(".lf-ep-play");
+          if (playBtn) {
+            playBtn.setAttribute("role", "button");
+            playBtn.tabIndex = 0;
+            playBtn.style.cursor = "pointer";
+            playBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              playSeasonAt(idx);
+            });
+          }
           epWrap.append(btn);
           buttons.push({ ep, btn });
         });
@@ -605,9 +662,9 @@
 
       const initialButtons = renderSeasonEpisodes(activeSeason);
       if (initialButtons.length > 0) {
-        // Auto-start first unwatched episode (or S01E01) immediately
-        const firstUnwatched = initialButtons.find((x) => !x.ep.UserData?.Played) || initialButtons[0];
-        void playEpisode(firstUnwatched.ep, firstUnwatched.btn);
+        setVodStatus("");
+        openEpSheet();
+        refreshEpDescArrows();
       }
     } catch {
       setVodStatus("Failed to load episodes.");
