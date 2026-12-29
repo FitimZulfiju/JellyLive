@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.6.0.5: Repository streamlined to plugin-only (standalone server and Android client moved to ChannelGrid); cleaned documentation, CI/release workflow, and manifest history."
+changelog: "v2.6.0.9: Auto-open series episodes drawer on desktop and mobile, circular icon-only episode Play button, and bottom-right expand/collapse arrow for overflowing episode descriptions."
