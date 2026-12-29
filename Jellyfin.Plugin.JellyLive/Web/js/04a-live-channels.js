@@ -1,0 +1,360 @@
+  function channelMatchesQuery(ch, q) {
+    if (!q) return true;
+    return (
+      (ch.Name || "").toLowerCase().includes(q) ||
+      String(ch.ChannelNumber || ch.Number || "").toLowerCase().includes(q) ||
+      (ch.CurrentProgram?.Name || "").toLowerCase().includes(q) ||
+      (ch.__category || "").toLowerCase().includes(q)
+    );
+  }
+
+  function filteredChannels() {
+    const q = state.search.trim().toLowerCase();
+    const recents = state.selectedCategory === CAT_RECENT ? getRecents() : null;
+
+    let list = state.channels.filter((ch) => {
+      if (state.selectedCategory === CAT_FAV && !ch.UserData?.IsFavorite) return false;
+      if (state.selectedCategory === CAT_RECENT && !recents.includes(ch.Id)) return false;
+      if (
+        state.selectedCategory !== CAT_ALL &&
+        state.selectedCategory !== CAT_FAV &&
+        state.selectedCategory !== CAT_RECENT &&
+        ch.__category !== state.selectedCategory
+      ) {
+        return false;
+      }
+      if (state.liveEpgOnly && !ch.CurrentProgram?.Name) return false;
+      if (state.liveFavOnly && !ch.UserData?.IsFavorite) return false;
+      return channelMatchesQuery(ch, q);
+    });
+
+    if (recents) {
+      const order = new Map(recents.map((id, i) => [id, i]));
+      list = list.sort((a, b) => (order.get(a.Id) ?? 999) - (order.get(b.Id) ?? 999));
+    } else if (state.liveSort === "name-asc") {
+      list = [...list].sort((a, b) => String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" }));
+    } else if (state.liveSort === "name-desc") {
+      list = [...list].sort((a, b) => String(b.Name || "").localeCompare(String(a.Name || ""), undefined, { sensitivity: "base" }));
+    } else if (state.liveSort === "number" || state.liveSort === "number-asc" || state.liveSort === "number-desc") {
+      const desc = state.liveSort === "number-desc";
+      const parseNum = (ch) => {
+        const raw = ch.ChannelNumber ?? ch.Number;
+        if (raw === null || raw === undefined || raw === "") return NaN;
+        const n = Number(raw);
+        if (Number.isFinite(n) && n > 0) return n;
+        const m = String(raw).match(/\d+(?:\.\d+)?/);
+        return m ? Number(m[0]) : NaN;
+      };
+      list = [...list].sort((a, b) => {
+        const na = parseNum(a);
+        const nb = parseNum(b);
+        const aOk = Number.isFinite(na) && na > 0;
+        const bOk = Number.isFinite(nb) && nb > 0;
+        if (aOk && bOk) {
+          if (na !== nb) return desc ? nb - na : na - nb;
+          return String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" });
+        }
+        if (aOk) return -1;
+        if (bOk) return 1;
+        return String(a.Name || "").localeCompare(String(b.Name || ""), undefined, { sensitivity: "base" });
+      });
+    }
+    return list;
+  }
+
+  function renderCategorySidebar(containerId) {
+    const wrap = rootEl?.querySelector(containerId);
+    if (!wrap) return;
+    wrap.replaceChildren();
+
+    const q = state.search.trim().toLowerCase();
+    const matching = q ? state.channels.filter((ch) => channelMatchesQuery(ch, q)) : state.channels;
+    const recentIds = new Set(getRecents());
+
+    const counts = new Map();
+    let favCount = 0;
+    let recentCount = 0;
+    for (const ch of matching) {
+      counts.set(ch.__category, (counts.get(ch.__category) || 0) + 1);
+      if (ch.UserData?.IsFavorite) favCount++;
+      if (recentIds.has(ch.Id)) recentCount++;
+    }
+
+    const entries = [
+      { id: CAT_ALL, label: "All Channels", count: matching.length },
+      { id: CAT_FAV, label: "Favorites", icon: ICONS.starFilled, count: favCount },
+      { id: CAT_RECENT, label: "Recently Watched", icon: ICONS.clock, count: recentCount },
+    ];
+
+    const seen = new Set();
+    for (const cat of state.categories) {
+      if (counts.has(cat)) {
+        entries.push({ id: cat, label: cat, count: counts.get(cat) });
+        seen.add(cat);
+      }
+    }
+    for (const [cat, cnt] of [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (!seen.has(cat)) entries.push({ id: cat, label: cat, count: cnt });
+    }
+
+    const countEl = rootEl?.querySelector(
+      containerId === "#lf-epg-categories" ? "#lf-epg-cat-count" : "#lf-cat-count"
+    );
+    if (countEl) countEl.textContent = counts.size.toLocaleString();
+
+    for (const entry of entries) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `lf-cat-item${state.selectedCategory === entry.id ? " active" : ""}`;
+      btn.innerHTML = `<span class="lf-cat-name"></span><span class="lf-cat-count"></span>`;
+      const nameEl = btn.querySelector(".lf-cat-name");
+      if (entry.icon) {
+        nameEl.insertAdjacentHTML("beforeend", entry.icon);
+        const lbl = document.createElement("span");
+        lbl.textContent = entry.label;
+        nameEl.append(lbl);
+      } else {
+        nameEl.textContent = entry.label;
+      }
+      btn.querySelector(".lf-cat-count").textContent = Number(entry.count || 0).toLocaleString();
+      btn.addEventListener("click", () => {
+        state.selectedCategory = entry.id;
+        state.channelLimit = CHANNELS_PAGE_SIZE;
+        state.epgLimit = EPG_PAGE_SIZE;
+        renderCategories();
+        renderChannels(CHANNELS_PAGE_SIZE);
+        if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+      });
+      wrap.append(btn);
+    }
+
+    // Mobile category dropdown (replaces horizontal scrolling chips on <= 860px)
+    const pane = wrap.closest(".lf-cats-pane");
+    if (pane) {
+      let sel = pane.querySelector(".lf-cat-mobile-select");
+      if (!sel) {
+        sel = document.createElement("select");
+        sel.className = "lf-cat-mobile-select";
+        sel.setAttribute("aria-label", "Select category");
+        sel.addEventListener("change", () => {
+          state.selectedCategory = sel.value;
+          state.channelLimit = CHANNELS_PAGE_SIZE;
+          state.epgLimit = EPG_PAGE_SIZE;
+          renderCategories();
+          renderChannels(CHANNELS_PAGE_SIZE);
+          if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+        });
+        pane.append(sel);
+      }
+      sel.replaceChildren();
+      for (const entry of entries) {
+        const opt = document.createElement("option");
+        opt.value = entry.id;
+        opt.textContent = `${entry.label} (${entry.count})`;
+        opt.selected = state.selectedCategory === entry.id;
+        sel.append(opt);
+      }
+    }
+  }
+
+  function renderCategories() {
+    renderCategorySidebar("#lf-categories");
+    renderCategorySidebar("#lf-epg-categories");
+  }
+
+  const CHANNELS_PAGE_SIZE = 60;
+
+  function updateActiveChannelHighlight(channelId) {
+    const wrap = rootEl?.querySelector("#lf-channels");
+    if (!wrap) return;
+    for (const row of wrap.querySelectorAll(".lf-ch-item")) {
+      row.classList.toggle("active", row.dataset.channelId === channelId);
+    }
+  }
+
+  function renderChannels(limit = state.channelLimit) {
+    const wrap = rootEl?.querySelector("#lf-channels");
+    const countLabel = rootEl?.querySelector("#lf-ch-count");
+    if (!wrap) return;
+
+    const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : CHANNELS_PAGE_SIZE;
+    state.channelLimit = limit === Infinity ? Infinity : effectiveLimit;
+
+    const list = filteredChannels();
+    if (countLabel) countLabel.textContent = `${list.length.toLocaleString()} ch`;
+    syncRecentsClearUi();
+    wrap.replaceChildren();
+
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.style.padding = "1.5rem 0.75rem";
+      empty.style.color = "var(--lf-muted)";
+      empty.style.fontSize = "0.85rem";
+      empty.textContent = "No channels match this filter.";
+      wrap.append(empty);
+      return;
+    }
+
+    const prevScrollTop = wrap.scrollTop;
+    const api = getApi();
+    const frag = document.createDocumentFragment();
+    const visible = state.channelLimit === Infinity ? list : list.slice(0, state.channelLimit);
+    for (const ch of visible) {
+      const row = document.createElement("div");
+      row.className = `lf-ch-item${state.selectedChannelId === ch.Id ? " active" : ""}`;
+      row.dataset.channelId = ch.Id;
+      row.setAttribute("role", "button");
+      row.tabIndex = 0;
+
+      const numEl = document.createElement("span");
+      numEl.className = "lf-ch-num";
+      numEl.textContent = ch.ChannelNumber || ch.Number || "-";
+
+      let logoEl;
+      if (ch.__logoUrl) {
+        logoEl = document.createElement("img");
+        logoEl.className = "lf-ch-logo";
+        logoEl.loading = "lazy";
+        logoEl.decoding = "async";
+        logoEl.referrerPolicy = "no-referrer";
+        logoEl.alt = "";
+        logoEl.src = ch.__logoUrl;
+        logoEl.addEventListener("error", () => {
+          const fb = document.createElement("span");
+          fb.className = "lf-ch-logo-fallback";
+          fb.textContent = (ch.Name || "TV").slice(0, 3).toUpperCase();
+          logoEl.replaceWith(fb);
+        }, { once: true });
+      } else if (ch.ImageTags?.Primary && api) {
+        logoEl = document.createElement("img");
+        logoEl.className = "lf-ch-logo";
+        logoEl.loading = "lazy";
+        logoEl.alt = "";
+        logoEl.src = api.getUrl(`Items/${ch.Id}/Images/Primary`, { maxHeight: 56, tag: ch.ImageTags.Primary });
+      } else {
+        logoEl = document.createElement("span");
+        logoEl.className = "lf-ch-logo-fallback";
+        logoEl.textContent = (ch.Name || "TV").slice(0, 3).toUpperCase();
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "lf-ch-meta";
+      const nameEl = document.createElement("div");
+      nameEl.className = "lf-ch-name";
+      nameEl.textContent = ch.Name || "Channel";
+
+      const progEl = document.createElement("div");
+      progEl.className = "lf-ch-prog";
+      progEl.textContent = ch.CurrentProgram?.Name || ch.__category || "Live";
+
+      meta.append(nameEl, progEl);
+
+      const pct = programProgress(ch.CurrentProgram);
+      if (pct > 0) {
+        const track = document.createElement("div");
+        track.className = "lf-progress-track";
+        const bar = document.createElement("div");
+        bar.className = "lf-progress-bar";
+        bar.style.width = `${pct}%`;
+        track.append(bar);
+        meta.append(track);
+      }
+
+      const favBtn = document.createElement("button");
+      favBtn.type = "button";
+      const isFav = !!ch.UserData?.IsFavorite;
+      favBtn.className = `lf-fav-btn${isFav ? " is-fav" : ""}`;
+      favBtn.title = isFav ? "Remove favorite" : "Add to favorites";
+      favBtn.innerHTML = isFav ? ICONS.starFilled : ICONS.star;
+      favBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (ch.__sourceId) {
+          const nextFav = toggleLiveFav(ch.__sourceId, ch.Id);
+          ch.UserData = { ...(ch.UserData || {}), IsFavorite: nextFav };
+          renderCategories();
+          renderChannels();
+          return;
+        }
+        const userId = api?.getCurrentUserId?.();
+        if (!api || !userId) return;
+        const nextFav = !ch.UserData?.IsFavorite;
+        ch.UserData = { ...(ch.UserData || {}), IsFavorite: nextFav };
+        renderCategories();
+        renderChannels();
+        try {
+          await apiJson(`Users/${encodeURIComponent(userId)}/FavoriteItems/${encodeURIComponent(ch.Id)}`, {
+            method: nextFav ? "POST" : "DELETE",
+          });
+        } catch {
+          ch.UserData.IsFavorite = !nextFav;
+          renderCategories();
+          renderChannels();
+        }
+      });
+
+      if (state.selectedCategory === CAT_RECENT) {
+        const actions = document.createElement("span");
+        actions.className = "lf-ch-actions";
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "lf-rm-btn";
+        rmBtn.title = "Remove from recently watched";
+        rmBtn.setAttribute("aria-label", `Remove ${ch.Name || "channel"} from recently watched`);
+        rmBtn.textContent = "×";
+        rmBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          removeRecent(ch.Id, row);
+        });
+        actions.append(favBtn, rmBtn);
+        const lead = document.createElement("div");
+        lead.className = "lf-ch-lead";
+        lead.append(numEl, logoEl);
+        row.append(lead, meta, actions);
+      } else {
+        const lead = document.createElement("div");
+        lead.className = "lf-ch-lead";
+        lead.append(numEl, logoEl);
+        row.append(lead, meta, favBtn);
+      }
+      row.addEventListener("click", () => void playChannel(ch));
+      row.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          void playChannel(ch);
+        }
+      });
+      frag.append(row);
+    }
+    if (list.length > visible.length) {
+      const moreWrap = document.createElement("div");
+      moreWrap.style.cssText = "grid-column:1 / -1;display:flex;justify-content:center;gap:0.5rem;flex-wrap:wrap;padding:0.75rem 0;";
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "lf-btn lf-btn-primary";
+      moreBtn.textContent = `Show more (${list.length - visible.length} remaining)`;
+      moreBtn.addEventListener("click", () => renderChannels(visible.length + CHANNELS_PAGE_SIZE));
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "lf-btn";
+      allBtn.textContent = `Show all (${list.length})`;
+      allBtn.addEventListener("click", () => renderChannels(Infinity));
+      moreWrap.append(moreBtn, allBtn);
+      frag.append(moreWrap);
+    }
+    wrap.append(frag);
+    if (prevScrollTop > 0) wrap.scrollTop = prevScrollTop;
+  }
+
+  function renderNowBar(channel) {
+    const chEl = rootEl?.querySelector("#lf-now-channel");
+    const subEl = rootEl?.querySelector("#lf-now-sub");
+    if (!chEl || !subEl) return;
+    if (!channel) {
+      chEl.textContent = "Select a channel to start watching";
+      subEl.textContent = "Use ↑ / ↓ to zap channels, or / to search.";
+      return;
+    }
+    chEl.textContent = `${channel.ChannelNumber || channel.Number ? `#${channel.ChannelNumber || channel.Number} · ` : ""}${channel.Name}`;
+    subEl.textContent = `${channel.__category}${channel.CurrentProgram?.Name ? ` · ${channel.CurrentProgram.Name}` : ""}`;
+  }
+
