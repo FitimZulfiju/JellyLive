@@ -35,6 +35,14 @@
 - **Live TV, EPG & VOD:** Persistent top-bar **Favorites** & **Recent** buttons opening one unified grouped screen (with individual, per-group, and clear-all delete controls), consistent **List | Grid | Compact** layouts across Live TV & VOD, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
 - **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, all-library support in **All** / **Custom** VOD modes (Movies, Series, Music, etc.), EPG window selection (`6/12/24h`) alongside **Refresh EPG**, and an **About** modal with live update checking.
 
+## How sources work - please read
+
+Jellyfin itself combines all Live TV tuners / M3U playlists you add in Jellyfin into **one combined Live TV source**. JellyLive can only show that combined source as Jellyfin gives it - it cannot separate it back into your individual playlists.
+
+If you want sources kept separate in JellyLive, add them **in JellyLive itself** (M3U / Xtream / Stalker in plugin settings). Each plugin source stays separate, with its own channels, categories and guide.
+
+You can also import your native Jellyfin sources into JellyLive, then remove them from Jellyfin Live TV if you want everything managed in one place.
+
 ## Quick Start
 
 1. In Jellyfin (`12.4.0+`, `.NET 10`), install the **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin.
