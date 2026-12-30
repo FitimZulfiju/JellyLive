@@ -253,6 +253,34 @@
 
     const videoEl = rootEl.querySelector("#lf-vod-video");
     if (item.__sourceId) {
+      const directSrc = (state.sources || []).find((s) => (s.id ?? s.Id) === item.__sourceId);
+      const directSrcType = String(directSrc?.type ?? directSrc?.Type ?? "").toLowerCase();
+      if (directSrcType === "custom" || String(item.__ext || "").toLowerCase() === "mp3") {
+        const api = getApi();
+        const token = api?.accessToken?.() || "";
+        detailsCard.hidden = true;
+        const stageWrap = rootEl?.querySelector("#lf-vod-stage .lf-player-box") || rootEl?.querySelector("#lf-vod-stage");
+        const toAudioTrack = (it) => ({
+          ...it,
+          Type: "Audio",
+          __audioUrl: api
+            ? api.getUrl(`JellyLive/stream/${encodeURIComponent(it.__sourceId)}/vod/${encodeURIComponent(it.Id)}`, { ApiKey: token, ext: it.__ext || "mp3" })
+            : "",
+        });
+        const audioQueue = (state.vodItems || [])
+          .filter((it) => it.__sourceId === item.__sourceId)
+          .map(toAudioTrack);
+        const curAudio = audioQueue.find((it) => String(it.Id) === String(item.Id)) || toAudioTrack(item);
+        await stopVodStream();
+        await openAudioPlayer({
+          item: curAudio,
+          queue: audioQueue.length ? audioQueue : [curAudio],
+          containerEl: stageWrap,
+          isLive: false,
+          onStatus: setVodStatus,
+        });
+        return;
+      }
       openJfBtn.hidden = false;
       openJfBtn.onclick = () => openDirectDetailsModal(item, item.__tmdb || null);
       // Optional silent TMDB enrichment (no-op if disabled in Admin Settings)
@@ -500,6 +528,22 @@
       } catch {
         setVodStatus("Could not load episodes for this series.");
       }
+      return;
+    }
+
+    if (isAudioItem(item)) {
+      detailsTitle.textContent = String(item.Type || "").toLowerCase() === "musicalbum" ? "Tracks" : "Now Playing";
+      detailsCard.hidden = true;
+      const stageWrap = rootEl?.querySelector("#lf-vod-stage .lf-player-box") || rootEl?.querySelector("#lf-vod-stage");
+      const audioQueue = (state.vodItems || []).filter((it) => isAudioItem(it) && String(it.Type || "").toLowerCase() !== "musicalbum");
+      await stopVodStream();
+      await openAudioPlayer({
+        item,
+        queue: audioQueue.length ? audioQueue : [item],
+        containerEl: stageWrap,
+        isLive: false,
+        onStatus: setVodStatus,
+      });
       return;
     }
 

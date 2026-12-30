@@ -4,7 +4,8 @@ public enum IptvSourceType
 {
     M3u = 0,
     Xtream = 1,
-    Stalker = 2
+    Stalker = 2,
+    Custom = 3
 }
 
 public sealed class IptvSourceConfig
@@ -176,7 +177,11 @@ public sealed record SourceChannelDto(
     string? TvgId,
     bool HasArchive,
     int ArchiveDays,
-    string StreamUrl);
+    string StreamUrl,
+    string? Codec = null,
+    int? BitrateKbps = null,
+    string? Tags = null,
+    string? Country = null);
 
 public sealed record SourceVodItemDto(
     string SourceId,
@@ -191,7 +196,11 @@ public sealed record SourceVodItemDto(
     double? Rating,
     string? ContainerExtension,
     string? StreamUrl,
-    string? Duration = null);
+    string? Duration = null,
+    string? Artist = null,
+    string? Genre = null,
+    string? Codec = null,
+    int? BitrateKbps = null);
 
 public sealed record SourceVodPageDto(
     IReadOnlyList<SourceVodItemDto> Items,

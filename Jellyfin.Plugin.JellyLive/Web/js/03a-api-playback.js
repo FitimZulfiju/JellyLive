@@ -196,10 +196,12 @@
   }
 
   async function stopActiveStream() {
+    if (typeof stopAudioPlayer === "function") stopAudioPlayer();
     await teardownSession("hls", "activeSession", rootEl?.querySelector("#lf-video"));
   }
 
   async function stopVodStream() {
+    if (typeof stopAudioPlayer === "function") stopAudioPlayer();
     const vodVideo = rootEl?.querySelector("#lf-vod-video");
     if (vodVideo) {
       delete vodVideo.dataset.lfKnownDuration;

@@ -100,6 +100,42 @@ public sealed class StreamController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("{sourceId}/{kind}/{itemId}/icy")]
+    [Authorize]
+    public async Task<IActionResult> GetIcyMetadata(
+        string sourceId,
+        string kind,
+        string itemId,
+        [FromQuery] string? ext,
+        CancellationToken cancellationToken)
+    {
+        string? targetUrl;
+        string? userAgent;
+        try
+        {
+            (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            return Ok(new { liveInfo = (string?)null, stationName = (string?)null, genre = (string?)null, bitrateKbps = (int?)null, codec = (string?)null, streamUrl = (string?)null });
+        }
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return NotFound();
+        }
+
+        var icy = await _proxy.FetchIcyMetadataAsync(targetUrl, cancellationToken, userAgent).ConfigureAwait(false);
+        return Ok(new
+        {
+            liveInfo = icy.LiveInfo,
+            stationName = icy.StationName,
+            genre = icy.Genre,
+            bitrateKbps = icy.BitrateKbps,
+            codec = icy.Codec,
+            streamUrl = icy.StreamUrl
+        });
+    }
+
     [HttpGet("{sourceId}/{kind}/{itemId}/duration")]
     [Authorize]
     public IActionResult GetStreamDuration(string sourceId, string kind, string itemId)
@@ -204,6 +240,10 @@ public sealed class StreamController : ControllerBase
                     targetUrl = await _catalog.ResolveStalkerStreamAsync(source.Id, "live", cmd, cancellationToken, itemId).ConfigureAwait(false);
                 }
             }
+            else if (source.Type == IptvSourceType.Custom && SourceCatalogService.IsRadioSource(source))
+            {
+                targetUrl = await _catalog.ResolveRadioStreamAsync(source.Id, itemId, cancellationToken).ConfigureAwait(false);
+            }
         }
         else if (normKind is "vod" or "movie" && source.Type == IptvSourceType.Xtream)
         {
@@ -218,6 +258,10 @@ public sealed class StreamController : ControllerBase
             {
                 targetUrl = await _catalog.ResolveStalkerStreamAsync(source.Id, "vod", cmd, cancellationToken).ConfigureAwait(false);
             }
+        }
+        else if (normKind is "vod" or "movie" && source.Type == IptvSourceType.Custom && SourceCatalogService.IsAudiusSource(source))
+        {
+            targetUrl = _catalog.ResolveAudiusStream(source.Id, itemId);
         }
         else if (normKind is "series" or "episode" && source.Type == IptvSourceType.Xtream)
         {

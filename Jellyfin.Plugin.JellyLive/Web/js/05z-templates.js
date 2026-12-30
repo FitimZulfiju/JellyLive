@@ -40,6 +40,7 @@
           <button type="button" class="lf-tab active" data-tab="live">${ICONS.tv}<span class="lf-tab-label">Live TV</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
           <button type="button" class="lf-tab" data-tab="vod">${ICONS.film}<span class="lf-tab-label">VOD</span><span class="lf-tab-caret" aria-hidden="true">▲</span></button>
           <button type="button" class="lf-tab" data-tab="epg">${ICONS.calendar}<span class="lf-tab-label">EPG</span></button>
+          <button type="button" id="lf-topbar-custom-tab" class="lf-tab active" hidden><span class="lf-tab-label">Custom</span></button>
           <span id="lf-topbar-unified-divider" class="lf-topbar-divider" aria-hidden="true" hidden></span>
           <button type="button" id="lf-topbar-fav-btn" class="lf-btn lf-topbar-unified-btn lf-topbar-fav-btn" title="Favorites" aria-label="Favorites" hidden>${ICONS.starFilled}<span id="lf-topbar-fav-count" class="lf-btn-badge">0</span></button>
           <button type="button" id="lf-topbar-recent-btn" class="lf-btn lf-topbar-unified-btn lf-topbar-recent-btn" title="Recent" aria-label="Recent" hidden>${ICONS.clock}<span id="lf-topbar-recent-count" class="lf-btn-badge">0</span></button>

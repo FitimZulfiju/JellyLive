@@ -53,7 +53,12 @@
   }
 
   function clearVodRecentsByKind(kind) {
-    const next = getVodRecents().filter((r) => (kind === "series" ? r.Type !== "Series" : r.Type === "Series"));
+    const isMusic = (t) => ["Audio", "MusicAlbum", "AudioBook"].includes(String(t || ""));
+    const next = getVodRecents().filter((r) => {
+      if (kind === "series") return r.Type !== "Series";
+      if (kind === "music") return !isMusic(r.Type);
+      return r.Type === "Series" || isMusic(r.Type);
+    });
     try {
       if (next.length) localStorage.setItem(vodRecentsKey(), JSON.stringify(next));
       else localStorage.removeItem(vodRecentsKey());
@@ -75,7 +80,12 @@
   }
 
   function clearVodFavsByKind(kind) {
-    const next = getVodFavs().filter((f) => (kind === "series" ? f.Type !== "Series" : f.Type === "Series"));
+    const isMusic = (t) => ["Audio", "MusicAlbum", "AudioBook"].includes(String(t || ""));
+    const next = getVodFavs().filter((f) => {
+      if (kind === "series") return f.Type !== "Series";
+      if (kind === "music") return !isMusic(f.Type);
+      return f.Type === "Series" || isMusic(f.Type);
+    });
     try {
       if (next.length) localStorage.setItem(vodFavsKey(), JSON.stringify(next));
       else localStorage.removeItem(vodFavsKey());
@@ -442,6 +452,7 @@
     for (const epgTabBtn of rootEl?.querySelectorAll('.lf-tab[data-tab="epg"]') || []) {
       epgTabBtn.hidden = !state.showEpgTab;
     }
+    if (typeof syncSourceTabVisibility === "function") syncSourceTabVisibility();
 
     const activeAllowed =
       state.activeTab === TAB_LIVE ||

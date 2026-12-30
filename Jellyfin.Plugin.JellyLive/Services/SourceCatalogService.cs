@@ -5,6 +5,8 @@ public sealed class SourceCatalogService
     private readonly M3uSourceClient _m3uClient;
     private readonly XtreamClient _xtreamClient;
     private readonly StalkerClient? _stalkerClient;
+    private readonly RadioBrowserClient _radioClient = new();
+    private readonly AudiusClient _audiusClient = new();
     private readonly XmltvEpgService? _xmltvEpg;
     private readonly Func<IReadOnlyList<IptvSourceConfig>> _sourceProvider;
     private readonly Func<IReadOnlyList<SourceViewConfig>> _viewProvider;
@@ -59,11 +61,15 @@ public sealed class SourceCatalogService
         StalkerClient? stalkerClient,
         Func<IReadOnlyList<IptvSourceConfig>> sourceProvider,
         Func<IReadOnlyList<SourceViewConfig>> viewProvider,
-        XmltvEpgService? xmltvEpg = null)
+        XmltvEpgService? xmltvEpg = null,
+        RadioBrowserClient? radioClient = null,
+        AudiusClient? audiusClient = null)
     {
         _m3uClient = m3uClient;
         _xtreamClient = xtreamClient;
         _stalkerClient = stalkerClient;
+        _radioClient = radioClient ?? new RadioBrowserClient();
+        _audiusClient = audiusClient ?? new AudiusClient();
         _xmltvEpg = xmltvEpg;
         _sourceProvider = sourceProvider;
         _viewProvider = viewProvider;
@@ -293,7 +299,7 @@ public sealed class SourceCatalogService
                 : (string.IsNullOrWhiteSpace(s.Name) ? s.Type.ToString() : s.Name),
             Type: s.Type.ToString().ToLowerInvariant(),
             Enabled: view?.Enabled ?? s.Enabled,
-            SupportsVod: s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker,
+            SupportsVod: s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker || IsAudiusSource(s),
             SupportsSeries: s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker,
             SupportsEpg: s.Type is IptvSourceType.Xtream or IptvSourceType.Stalker || !string.IsNullOrWhiteSpace(s.EpgUrl),
             AutoEpg: s.AutoEpg,
@@ -306,6 +312,18 @@ public sealed class SourceCatalogService
             IsView: view is not null,
             DisabledItemCount: itemCount);
     }
+
+    public static bool IsRadioBrowserUrl(string? url)
+        => !string.IsNullOrWhiteSpace(url) && url.Contains("radio-browser.info", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsAudiusUrl(string? url)
+        => !string.IsNullOrWhiteSpace(url) && url.Contains("audius.co", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsRadioSource(IptvSourceConfig source)
+        => source.Type == IptvSourceType.Custom && IsRadioBrowserUrl(source.Url);
+
+    public static bool IsAudiusSource(IptvSourceConfig source)
+        => source.Type == IptvSourceType.Custom && IsAudiusUrl(source.Url);
 
     private static string NormalizeUserId(string? userId)
         => (userId ?? string.Empty).Replace("-", string.Empty, StringComparison.Ordinal).Trim();
@@ -346,6 +364,26 @@ public sealed class SourceCatalogService
                 source,
                 $"cats:{normKind}",
                 () => _stalkerClient.GetCategoriesAsync(source, normKind, cancellationToken)).ConfigureAwait(false);
+        }
+
+        if (IsRadioSource(source))
+        {
+            if (normKind != "live") return [];
+            var radio = await GetCachedAsync(
+                source,
+                "radio:catalog",
+                () => _radioClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return radio.Categories;
+        }
+
+        if (IsAudiusSource(source))
+        {
+            if (normKind != "vod") return [];
+            var audius = await GetCachedAsync(
+                source,
+                "audius:catalog",
+                () => _audiusClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return audius.Categories;
         }
 
         throw new NotSupportedException($"Source type '{source.Type}' is not supported.");
@@ -455,6 +493,8 @@ public sealed class SourceCatalogService
                 list = await GetCachedAsync(source, "live:all", () => _xtreamClient.GetLiveStreamsAsync(source, null, cancellationToken)).ConfigureAwait(false);
             else if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
                 list = await GetCachedAsync(source, "live:all", () => _stalkerClient.GetLiveChannelsAsync(source, cancellationToken)).ConfigureAwait(false);
+            else if (IsRadioSource(source))
+                list = (await GetCachedAsync(source, "radio:catalog", () => _radioClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false)).Channels;
             else
                 return [];
 
@@ -479,7 +519,9 @@ public sealed class SourceCatalogService
                 ? await GetCachedAsync(source, "vod:all", () => _xtreamClient.GetVodStreamsAsync(source, null, cancellationToken)).ConfigureAwait(false)
                 : (source.Type == IptvSourceType.Stalker && _stalkerClient is not null
                     ? await GetCachedAsync(source, "vod:all", () => _stalkerClient.GetVodItemsAsync(source, "vod", null, cancellationToken)).ConfigureAwait(false)
-                    : []);
+                    : (IsAudiusSource(source)
+                        ? (await GetCachedAsync(source, "audius:catalog", () => _audiusClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false)).Tracks
+                        : []));
         }
 
         return vlist
@@ -506,10 +548,19 @@ public sealed class SourceCatalogService
         }
         else if (source.Type == IptvSourceType.Xtream)
         {
-            list = await GetCachedAsync(
-                source,
-                "live:all",
-                () => _xtreamClient.GetLiveStreamsAsync(source, null, cancellationToken)).ConfigureAwait(false);
+            var fullLiveKey = $"{source.Id}:live:all";
+            if (!string.IsNullOrWhiteSpace(categoryId)
+                && (!_cache.TryGetValue(fullLiveKey, out var cachedLive) || (DateTimeOffset.UtcNow - cachedLive.CreatedAt) > TimeSpan.FromMinutes(Math.Clamp(source.CacheMinutes <= 0 ? 30 : source.CacheMinutes, 1, 1440))))
+            {
+                list = await _xtreamClient.GetLiveStreamsAsync(source, categoryId, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                list = await GetCachedAsync(
+                    source,
+                    "live:all",
+                    () => _xtreamClient.GetLiveStreamsAsync(source, null, cancellationToken)).ConfigureAwait(false);
+            }
         }
         else if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
         {
@@ -517,6 +568,17 @@ public sealed class SourceCatalogService
                 source,
                 "live:all",
                 () => _stalkerClient.GetLiveChannelsAsync(source, cancellationToken)).ConfigureAwait(false);
+        }
+        else if (IsRadioSource(source))
+        {
+            list = (await GetCachedAsync(
+                source,
+                "radio:catalog",
+                () => _radioClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false)).Channels;
+        }
+        else if (IsAudiusSource(source))
+        {
+            return [];
         }
         else
         {
@@ -622,10 +684,54 @@ public sealed class SourceCatalogService
             return new SourceVodPageDto(aggregated, totalItems, safePage, targetPageSize, hasMore);
         }
 
+        // Fast first-page path for Xtream: when the full VOD/Series catalog isn't cached yet,
+        // return the first allowed category immediately and warm the full catalog in the background
+        // so the UI never blocks on downloading tens of thousands of titles.
+        const int pageSize = 60;
+        if (source.Type == IptvSourceType.Xtream
+            && safePage == 1
+            && string.IsNullOrWhiteSpace(categoryId))
+        {
+            var fullKeySuffix = normKind == "series" ? "series:all" : "vod:all";
+            var fullCacheKey = $"{source.Id}:{fullKeySuffix}";
+            if (!_cache.TryGetValue(fullCacheKey, out var cachedFull) || (DateTimeOffset.UtcNow - cachedFull.CreatedAt) > TimeSpan.FromMinutes(Math.Clamp(source.CacheMinutes <= 0 ? 30 : source.CacheMinutes, 1, 1440)))
+            {
+                var allowedCats = await GetCategoriesAsync(sourceId, normKind, cancellationToken, userId, userFilter).ConfigureAwait(false);
+                if (allowedCats.Count > 0)
+                {
+                    var firstCatId = allowedCats[0].Id;
+                    var firstCatItems = normKind == "series"
+                        ? await _xtreamClient.GetSeriesAsync(source, firstCatId, cancellationToken).ConfigureAwait(false)
+                        : await _xtreamClient.GetVodStreamsAsync(source, firstCatId, cancellationToken).ConfigureAwait(false);
+                    var filteredFirst = await ApplyVodFilterAsync(sourceId, source, view, normKind, firstCatItems, firstCatId, null, cancellationToken, userId, userFilter).ConfigureAwait(false);
+                    var fastSlice = filteredFirst.Take(pageSize).ToList();
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (normKind == "series")
+                                await GetSeriesItemsAsync(sourceId, null, null, CancellationToken.None, userId, userFilter).ConfigureAwait(false);
+                            else
+                                await GetVodItemsAsync(sourceId, null, null, CancellationToken.None, userId, userFilter).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // Best-effort background warmup
+                        }
+                    });
+                    return new SourceVodPageDto(
+                        fastSlice,
+                        filteredFirst.Count,
+                        1,
+                        pageSize,
+                        HasMore: allowedCats.Count > 1 || filteredFirst.Count > pageSize);
+                }
+            }
+        }
+
         var all = normKind == "series"
             ? await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId, userFilter).ConfigureAwait(false)
             : await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId, userFilter).ConfigureAwait(false);
-        const int pageSize = 60;
         var skip = (safePage - 1) * pageSize;
         var slice = all.Skip(skip).Take(pageSize).ToList();
         return new SourceVodPageDto(slice, all.Count, safePage, pageSize, skip + slice.Count < all.Count);
@@ -654,6 +760,13 @@ public sealed class SourceCatalogService
                 source,
                 "vod:all",
                 () => _stalkerClient.GetVodItemsAsync(source, "vod", null, cancellationToken)).ConfigureAwait(false);
+        }
+        else if (IsAudiusSource(source))
+        {
+            list = (await GetCachedAsync(
+                source,
+                "audius:catalog",
+                () => _audiusClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false)).Tracks;
         }
         else
         {
@@ -808,8 +921,24 @@ public sealed class SourceCatalogService
             IptvSourceType.M3u => _m3uClient.TestAsync(config, cancellationToken),
             IptvSourceType.Xtream => _xtreamClient.TestAccountAsync(config, cancellationToken),
             IptvSourceType.Stalker when _stalkerClient is not null => _stalkerClient.TestAccountAsync(config, cancellationToken),
+            IptvSourceType.Custom when IsRadioSource(config) => _radioClient.TestAsync(config, cancellationToken),
+            IptvSourceType.Custom when IsAudiusSource(config) => _audiusClient.TestAsync(config, cancellationToken),
             _ => Task.FromResult(new SourceTestResultDto(false, $"Source type '{config.Type}' is not supported."))
         };
+    }
+
+    public async Task<string?> ResolveRadioStreamAsync(string sourceId, string stationUuid, CancellationToken cancellationToken = default)
+    {
+        var source = GetSourceById(sourceId);
+        if (source is null || !IsRadioSource(source)) return null;
+        return await _radioClient.ResolveStreamUrlAsync(source, stationUuid, cancellationToken).ConfigureAwait(false);
+    }
+
+    public string? ResolveAudiusStream(string sourceId, string trackId)
+    {
+        var source = GetSourceById(sourceId);
+        if (source is null || !IsAudiusSource(source)) return null;
+        return _audiusClient.ResolveStreamUrl(source, trackId);
     }
 
     public async Task<string?> ResolveStalkerEpisodeAsync(

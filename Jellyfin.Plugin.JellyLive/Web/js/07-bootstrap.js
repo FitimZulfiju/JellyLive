@@ -300,6 +300,17 @@
         state.channels = state.jfChannels;
       }
       state.bootstrapped = true;
+      const bootSrcMeta = state.activeSourceId !== "__JELLYFIN__"
+        ? state.sources.find((s) => String(s.id ?? s.Id) === String(state.activeSourceId))
+        : null;
+      const bootIsCustom = String(bootSrcMeta?.type ?? bootSrcMeta?.Type ?? "").toLowerCase() === "custom";
+      const bootCustomTargetTab = bootIsCustom
+        ? (Boolean(bootSrcMeta?.supportsVod ?? bootSrcMeta?.SupportsVod) ? TAB_VOD : TAB_LIVE)
+        : null;
+      syncSourceTabVisibility();
+      if (bootCustomTargetTab && state.activeTab !== bootCustomTargetTab) {
+        switchTab(bootCustomTargetTab);
+      }
 
       renderCategories();
       renderChannels();
@@ -407,22 +418,19 @@
 
     const chEl = rootEl?.querySelector("#lf-channels");
     const catEl = rootEl?.querySelector("#lf-cats");
-    if (chEl) chEl.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading Live TV channels…</div>`;
+    if (chEl) {
+      chEl.innerHTML = Array.from({ length: 10 }, () =>
+        `<div class="lf-vod-card lf-vod-skel-card" style="display:flex;align-items:center;gap:0.6rem;padding:0.45rem 0.6rem;" aria-hidden="true"><div class="lf-vod-skel-poster" style="width:2.2rem;height:2.2rem;aspect-ratio:1/1;flex:0 0 auto;"></div><div style="flex:1 1 auto;min-width:0;"><div class="lf-vod-skel-line" style="margin-top:0;width:72%;"></div><div class="lf-vod-skel-line is-short" style="width:42%;"></div></div></div>`
+      ).join("");
+    }
     if (catEl) catEl.innerHTML = `<div style="padding:1rem;color:var(--lf-muted);">Loading categories…</div>`;
     setActivity("source-load", "Loading Live TV…", "Loading channels & categories from source…");
     try {
       const opts = signal ? { signal } : {};
-      const [catsRes, chRes] = await Promise.all([
-        apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/categories`, opts),
-        apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels`, opts),
-      ]);
-      if (seq !== state.sourceSwitchSeq) return;
-      const catMap = new Map();
-      for (const c of catsRes?.categories || []) {
-        catMap.set(c.id ?? c.Id, c.name ?? c.Name);
-      }
-      const favSet = getLiveFavSet(sourceId);
-      const mapped = (chRes?.channels || []).map((c) => {
+      const srcMeta = state.sources.find((s) => String(s.id ?? s.Id) === String(sourceId));
+      const fCount = Number(srcMeta?.disabledCategoryCount ?? srcMeta?.DisabledCategoryCount ?? 0);
+      const srcType = String(srcMeta?.type ?? srcMeta?.Type ?? "").toLowerCase();
+      const mapLiveChannel = (c, catMap, favSet) => {
         const catId = c.categoryId ?? c.CategoryId ?? "";
         const id = c.id ?? c.Id;
         return {
@@ -432,14 +440,71 @@
           __category: catMap.get(catId) || "Uncategorized",
           __sourceId: sourceId,
           __logoUrl: c.logoUrl ?? c.LogoUrl ?? "",
+          __codec: c.codec ?? c.Codec ?? "",
+          __bitrateKbps: Number(c.bitrateKbps ?? c.BitrateKbps ?? 0),
+          __tags: c.tags ?? c.Tags ?? "",
+          __country: c.country ?? c.Country ?? "",
           UserData: { IsFavorite: favSet.has(String(id)) },
           CurrentProgram: null,
         };
-      });
-      const srcMeta = state.sources.find((s) => String(s.id ?? s.Id) === String(sourceId));
-      const fCount = Number(srcMeta?.disabledCategoryCount ?? srcMeta?.DisabledCategoryCount ?? 0);
-      state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels: mapped, disabledCount: fCount, cachedAt: Date.now() });
-      state.channels = mapped;
+      };
+
+      let catsRes;
+      let chRes;
+      if (srcType === "xtream") {
+        catsRes = await apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/categories`, opts);
+        if (seq !== state.sourceSwitchSeq) return;
+        const cats = catsRes?.categories || [];
+        const firstCatId = cats.length ? (cats[0].id ?? cats[0].Id) : null;
+        if (firstCatId) {
+          const catMap = new Map();
+          for (const c of cats) catMap.set(c.id ?? c.Id, c.name ?? c.Name);
+          const favSet = getLiveFavSet(sourceId);
+          const firstRes = await apiJson(
+            `JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels?categoryId=${encodeURIComponent(firstCatId)}`,
+            opts
+          );
+          if (seq !== state.sourceSwitchSeq) return;
+          const firstMapped = (firstRes?.channels || []).map((c) => mapLiveChannel(c, catMap, favSet));
+          if (firstMapped.length) {
+            state.channels = firstMapped;
+            renderCategories();
+            renderChannels(CHANNELS_PAGE_SIZE);
+          }
+          // Load full Live TV catalog in background without blocking first paint
+          void apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels`, { silent: true })
+            .then((fullRes) => {
+              if (seq !== state.sourceSwitchSeq || String(state.activeSourceId) !== String(sourceId)) return;
+              const fullFav = getLiveFavSet(sourceId);
+              const fullMapped = (fullRes?.channels || []).map((c) => mapLiveChannel(c, catMap, fullFav));
+              if (!fullMapped.length) return;
+              state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels: fullMapped, disabledCount: fCount, cachedAt: Date.now() });
+              state.channels = fullMapped;
+              renderCategories();
+              renderChannels(CHANNELS_PAGE_SIZE);
+            })
+            .catch(() => { /* keep first category visible */ });
+          chRes = null;
+        } else {
+          chRes = await apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels`, opts);
+        }
+      } else {
+        [catsRes, chRes] = await Promise.all([
+          apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/categories`, opts),
+          apiJson(`JellyLive/sources/${encodeURIComponent(sourceId)}/live/channels`, opts),
+        ]);
+      }
+      if (seq !== state.sourceSwitchSeq) return;
+      if (chRes !== null) {
+        const catMap = new Map();
+        for (const c of catsRes?.categories || []) {
+          catMap.set(c.id ?? c.Id, c.name ?? c.Name);
+        }
+        const favSet = getLiveFavSet(sourceId);
+        const mapped = (chRes?.channels || []).map((c) => mapLiveChannel(c, catMap, favSet));
+        state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels: mapped, disabledCount: fCount, cachedAt: Date.now() });
+        state.channels = mapped;
+      }
 
       // Defer VOD & Series page-1 prefetch slightly so initial Live TV load after hard refresh stays instant
       window.setTimeout(() => {
@@ -453,6 +518,7 @@
               if (seq !== state.sourceSwitchSeq || String(state.activeSourceId) !== String(sourceId)) return;
               const seen = new Set();
               const items = [];
+              const isCustomSrc = String(srcMeta?.type ?? srcMeta?.Type ?? "").toLowerCase() === "custom";
               for (const raw of res?.items || []) {
                 const vid = raw.id ?? raw.Id;
                 if (vid && !seen.has(vid)) {
@@ -460,7 +526,7 @@
                   items.push({
                     Id: vid,
                     Name: raw.name ?? raw.Name ?? "Untitled",
-                    Type: "Movie",
+                    Type: isCustomSrc ? "Audio" : "Movie",
                     ProductionYear: raw.year ?? raw.Year ?? "",
                     CommunityRating: raw.rating ?? raw.Rating ?? null,
                     Overview: raw.plot ?? raw.Plot ?? "",
@@ -468,6 +534,10 @@
                     __posterUrl: raw.posterUrl ?? raw.PosterUrl ?? "",
                     __ext: raw.containerExtension ?? raw.ContainerExtension ?? "mp4",
                     __duration: raw.duration ?? raw.Duration ?? "",
+                    Artists: (raw.artist ?? raw.Artist) ? [raw.artist ?? raw.Artist] : [],
+                    Genres: (raw.genre ?? raw.Genre) ? [raw.genre ?? raw.Genre] : [],
+                    __codec: raw.codec ?? raw.Codec ?? "",
+                    __bitrateKbps: Number(raw.bitrateKbps ?? raw.BitrateKbps ?? 0),
                   });
                 }
               }
@@ -506,6 +576,10 @@
                     __posterUrl: raw.posterUrl ?? raw.PosterUrl ?? "",
                     __ext: raw.containerExtension ?? raw.ContainerExtension ?? "mp4",
                     __duration: raw.duration ?? raw.Duration ?? "",
+                    Artists: (raw.artist ?? raw.Artist) ? [raw.artist ?? raw.Artist] : [],
+                    Genres: (raw.genre ?? raw.Genre) ? [raw.genre ?? raw.Genre] : [],
+                    __codec: raw.codec ?? raw.Codec ?? "",
+                    __bitrateKbps: Number(raw.bitrateKbps ?? raw.BitrateKbps ?? 0),
                   });
                 }
               }
@@ -573,6 +647,49 @@
     }
   }
 
+  function isCustomSourceActive() {
+    if (!state.activeSourceId || state.activeSourceId === "__JELLYFIN__") return false;
+    const s = state.sources.find((x) => String(x.id ?? x.Id) === String(state.activeSourceId));
+    return String(s?.type ?? s?.Type ?? "").toLowerCase() === "custom";
+  }
+
+  function syncSourceTabVisibility() {
+    if (!rootEl) return;
+    const isCustom = isCustomSourceActive();
+    const src = isCustom ? state.sources.find((x) => String(x.id ?? x.Id) === String(state.activeSourceId)) : null;
+    const isMusic = Boolean(src?.supportsVod ?? src?.SupportsVod);
+
+    const liveTab = rootEl.querySelector('.lf-tab[data-tab="live"]');
+    const vodTab = rootEl.querySelector('.lf-tab[data-tab="vod"]');
+    const customTab = rootEl.querySelector("#lf-topbar-custom-tab");
+
+    if (liveTab) liveTab.hidden = isCustom;
+    if (vodTab) vodTab.hidden = isCustom || !state.showVodTab;
+    for (const epgTab of rootEl.querySelectorAll('.lf-tab[data-tab="epg"]')) {
+      epgTab.hidden = isCustom || !state.showEpgTab;
+    }
+
+    if (customTab) {
+      customTab.hidden = !isCustom;
+      if (isCustom) {
+        const ico = (typeof AUDIO_ICO !== "undefined" && AUDIO_ICO?.music) ? AUDIO_ICO.music : ICONS.tv;
+        const label = String(src?.name ?? src?.Name ?? (isMusic ? "Music" : "Radio"));
+        customTab.innerHTML = `${ico}<span class="lf-tab-label"></span>`;
+        const lbl = customTab.querySelector(".lf-tab-label");
+        if (lbl) lbl.textContent = label;
+        customTab.classList.add("active");
+        if (!customTab.dataset.bound) {
+          customTab.dataset.bound = "1";
+          customTab.addEventListener("click", () => {
+            const cur = state.sources.find((x) => String(x.id ?? x.Id) === String(state.activeSourceId));
+            const target = Boolean(cur?.supportsVod ?? cur?.SupportsVod) ? TAB_VOD : TAB_LIVE;
+            switchTab(target);
+          });
+        }
+      }
+    }
+  }
+
   async function switchActiveSource(sourceId) {
     const seq = ++state.sourceSwitchSeq;
     try { state.sourceAbort?.abort(); } catch { /* noop */ }
@@ -626,8 +743,31 @@
 
       renderCategories();
       renderChannels(CHANNELS_PAGE_SIZE);
-      if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
-      if (state.activeTab === TAB_VOD) void loadVodItems(true);
+      syncSourceTabVisibility();
+      const nextSrcMeta = sourceId !== "__JELLYFIN__"
+        ? state.sources.find((s) => String(s.id ?? s.Id) === String(sourceId))
+        : null;
+      const nextIsCustom = String(nextSrcMeta?.type ?? nextSrcMeta?.Type ?? "").toLowerCase() === "custom";
+      if (nextIsCustom) {
+        const customTargetTab = Boolean(nextSrcMeta?.supportsVod ?? nextSrcMeta?.SupportsVod) ? TAB_VOD : TAB_LIVE;
+        if (state.activeTab !== customTargetTab) {
+          switchTab(customTargetTab);
+        } else if (customTargetTab === TAB_VOD) {
+          void loadVodItems(true);
+        }
+      } else {
+        const shouldAutoSwitchToVod =
+          state.activeTab === TAB_LIVE &&
+          state.channels.length === 0 &&
+          state.showVodTab &&
+          Boolean(nextSrcMeta?.supportsVod ?? nextSrcMeta?.SupportsVod);
+        if (shouldAutoSwitchToVod) {
+          switchTab(TAB_VOD);
+        } else {
+          if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+          if (state.activeTab === TAB_VOD) void loadVodItems(true);
+        }
+      }
       renderNowBar(null);
     } finally {
       if (seq === state.sourceSwitchSeq) {

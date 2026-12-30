@@ -521,7 +521,18 @@ public sealed class SourcesController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     public async Task<IActionResult> TestSource([FromBody] IptvSourceConfig config, CancellationToken cancellationToken)
     {
-        config.Url = XtreamClient.NormalizeBaseUrl(config.Url);
+        if (config.Type == IptvSourceType.Custom && SourceCatalogService.IsRadioBrowserUrl(config.Url))
+        {
+            config.Url = RadioBrowserClient.NormalizeBaseUrl(config.Url);
+        }
+        else if (config.Type == IptvSourceType.Custom && SourceCatalogService.IsAudiusUrl(config.Url))
+        {
+            config.Url = AudiusClient.NormalizeBaseUrl(config.Url);
+        }
+        else
+        {
+            config.Url = XtreamClient.NormalizeBaseUrl(config.Url);
+        }
         var result = await _catalog.TestSourceAsync(config, cancellationToken).ConfigureAwait(false);
         return Ok(result);
     }

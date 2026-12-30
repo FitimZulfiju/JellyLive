@@ -77,6 +77,34 @@
           `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
           { ApiKey: token }
         );
+        const activeSrc = (state.sources || []).find((s) => (s.id ?? s.Id) === channel.__sourceId);
+        const srcType = String(activeSrc?.type ?? activeSrc?.Type ?? "").toLowerCase();
+        if (srcType === "custom" || (typeof isAudioChannel === "function" && isAudioChannel(channel))) {
+          const liveStageBox = rootEl?.querySelector("#lf-live-stage .lf-player-box") || rootEl?.querySelector("#lf-live-stage");
+          if (liveStageBox && typeof openAudioPlayer === "function") {
+            const radioQueue = (state.channels || []).filter((c) => c.__sourceId === channel.__sourceId).map((c) => ({
+              ...c,
+              __audioUrl: api.getUrl(
+                `JellyLive/stream/${encodeURIComponent(c.__sourceId)}/live/${encodeURIComponent(c.Id)}`,
+                { ApiKey: token }
+              ),
+              __categoryName: c.__categoryName || c.CategoryName || "Radio",
+            }));
+            const currentRadio = radioQueue.find((c) => String(c.Id) === String(channel.Id)) || {
+              ...channel,
+              __audioUrl: streamUrl,
+              __categoryName: channel.__categoryName || channel.CategoryName || "Radio",
+            };
+            await openAudioPlayer({
+              item: currentRadio,
+              queue: radioQueue.length ? radioQueue : [currentRadio],
+              containerEl: liveStageBox,
+              isLive: true,
+              onStatus: setPlayerStatus,
+            });
+            return;
+          }
+        }
         const tsUrl = api.getUrl(
           `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`,
           { ApiKey: token, ext: "ts" }

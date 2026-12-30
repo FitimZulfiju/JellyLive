@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.7.0.0"
+version: "2.8.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.7.0.0: Automatic native Live TV enablement via ILiveTvService (with auto RefreshGuide when no native tuner exists and backup-only drawer/home entries); unified top-bar Favorites & Recent screen with individual red trash remove, Clear group, and Clear all controls; all-library VOD support (Movies, Series, Music, etc.); matched List/Grid/Compact layouts across Live TV, VOD, and Unified views; EPG-to-Live-TV scroll fix; source-delete state purge; focus/visibility re-sync; mobile-responsive admin source cards; top-bar & Settings polish (JellyLive logo -> Home, Jellyfin button, EPG label, 50/50 EPG row); updated docs."
+changelog: "v2.8.0.0: Custom sources (IptvSourceType.Custom = 3) with Radio Browser and Audius Music auto-detect and dedicated top-bar tab (hides Live TV/VOD/EPG while active); internal Audio/Music/Radio player with theme-aware horizontal gradient, responsive mobile/fullscreen layout, visualizer picker, artwork fallback chain, and track selection sync; live ICY metadata endpoint (/icy) and polling for StreamTitle, station name, genre, bitrate, and codec; full Android-parity metadata for Radio Browser and Audius; progressive loading with shimmer skeletons and fast first-category Xtream load for Live TV and VOD."

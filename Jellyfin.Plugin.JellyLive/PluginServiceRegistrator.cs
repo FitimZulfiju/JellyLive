@@ -9,6 +9,8 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<M3uSourceClient>();
         serviceCollection.AddSingleton<XtreamClient>();
         serviceCollection.AddSingleton<StalkerClient>();
+        serviceCollection.AddSingleton<RadioBrowserClient>();
+        serviceCollection.AddSingleton<AudiusClient>();
         serviceCollection.AddSingleton<SourceCatalogService>();
         serviceCollection.AddSingleton<StreamProxyService>();
         serviceCollection.AddSingleton<UserStateService>();

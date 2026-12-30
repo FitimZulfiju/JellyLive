@@ -880,3 +880,52 @@ html.jellylive-active .toastContainer {
 .lf-vod-compact .lf-vod-card-live .lf-vod-poster {
   padding: 0.35rem;
 }
+
+/* Progressive VOD loading skeletons */
+@keyframes lf-vod-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.lf-vod-skel-card {
+  pointer-events: none;
+  border-color: transparent;
+  background: transparent;
+}
+
+.lf-vod-skel-poster,
+.lf-vod-skel-line {
+  border-radius: 0.45rem;
+  background: linear-gradient(
+    90deg,
+    var(--lf-surface-2, rgba(255, 255, 255, 0.05)) 25%,
+    var(--lf-surface-hover, rgba(255, 255, 255, 0.11)) 50%,
+    var(--lf-surface-2, rgba(255, 255, 255, 0.05)) 75%
+  );
+  background-size: 200% 100%;
+  animation: lf-vod-shimmer 1.35s ease-in-out infinite;
+}
+
+.lf-vod-skel-poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+.lf-vod-list .lf-vod-skel-poster {
+  width: 2.5rem;
+  height: 2.5rem;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+}
+
+.lf-vod-skel-line {
+  height: 0.72rem;
+  margin-top: 0.4rem;
+  width: 82%;
+}
+
+.lf-vod-skel-line.is-short {
+  height: 0.58rem;
+  margin-top: 0.25rem;
+  width: 48%;
+}

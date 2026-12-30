@@ -330,8 +330,9 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /setActivity\("epg-grid"/);
     assert.match(APP_JS, /setActivity\("vod-load"/);
     assert.match(APP_JS, /setActivity\("source-load"/);
-    assert.match(APP_JS, /Loading Live TV channels…/);
-    assert.match(APP_JS, /Loading VOD titles…/);
+    assert.match(APP_JS, /live\/channels\?categoryId=/);
+    assert.match(APP_JS, /renderVodSkeletonHtml/);
+    assert.match(APP_CSS, /\.lf-vod-skel-card/);
     assert.match(APP_JS, /Switching source…/);
   });
 
@@ -391,5 +392,44 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /year-desc/);
     assert.match(APP_CSS, /\.lf-sort-menu/);
     assert.match(APP_CSS, /\.lf-toggle-divider/);
+  });
+});
+
+describe("Custom sources (Radio / Music) & audio player invariants", () => {
+  it("hides Radio Browser and Audius from Type dropdown and auto-detects both as type 3", () => {
+    assert.doesNotMatch(CONFIG_HTML, /<option[^>]*value="3"[^>]*>/);
+    assert.doesNotMatch(CONFIG_HTML, /<option[^>]*value="6"[^>]*>/);
+    assert.doesNotMatch(CONFIG_HTML, /Radio Browser<\/option>/);
+    assert.doesNotMatch(CONFIG_HTML, /Audius Music<\/option>/);
+    assert.match(CONFIG_HTML, /radio-browser\\\.info/);
+    assert.match(CONFIG_HTML, /audius\\\.co/);
+    assert.match(CONFIG_HTML, /page\.dataset\.autoType/);
+    assert.match(CONFIG_HTML, /CUSTOM SOURCE/);
+    assert.doesNotMatch(CONFIG_HTML, /type:\s*"6"/);
+  });
+
+  it("uses dedicated topbar tab for custom sources and hides Live TV, VOD, and EPG tabs", () => {
+    assert.match(APP_JS, /id="lf-topbar-custom-tab"/);
+    assert.match(APP_JS, /function isCustomSourceActive\(\)/);
+    assert.match(APP_JS, /function syncSourceTabVisibility\(\)/);
+    assert.match(APP_JS, /liveTab\.hidden = isCustom/);
+    assert.match(APP_JS, /vodTab\.hidden = isCustom \|\| !state\.showVodTab/);
+    assert.match(APP_JS, /epgTab\.hidden = isCustom \|\| !state\.showEpgTab/);
+    assert.match(APP_JS, /typeof syncSourceTabVisibility === "function"/);
+    assert.match(APP_JS, /Type: isCustomSrc \? "Audio" : "Movie"/);
+    assert.match(APP_JS, /typeof AUDIO_ICO !== "undefined"/);
+  });
+
+  it("keeps audio player OSD deduplicated, borderless, and container-responsive", () => {
+    assert.match(APP_CSS, /#lf-vod-stage\.lf-is-audio \.lf-player-box > :not\(\.lf-audio-stage\)/);
+    assert.match(APP_CSS, /\.lf-stage-bottom \.lf-controls-bar/);
+    assert.match(APP_CSS, /container-name:\s*lf-audio/);
+    assert.match(APP_CSS, /@container lf-audio/);
+    assert.match(APP_CSS, /container-type:\s*normal/);
+    assert.match(APP_CSS, /\.lf-audio-stage:not\(\.is-fullscreen\)/);
+    assert.match(APP_CSS, /background:\s*transparent !important/);
+    assert.match(APP_JS, /function ensureTrackMeta\(/);
+    assert.match(APP_JS, /function pollIcyMeta\(/);
+    assert.match(APP_CSS, /\.lf-audio-live-info/);
   });
 });

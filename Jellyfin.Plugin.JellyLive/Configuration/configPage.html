@@ -1060,6 +1060,28 @@
           var input = (rawUrl || "").trim();
           if (!input) return null;
 
+          if (/radio-browser\.info/i.test(input)) {
+            return {
+              type: "3",
+              url: "https://de1.api.radio-browser.info",
+              username: "",
+              password: "",
+              macAddress: "",
+              reason: "Detected custom audio/radio source."
+            };
+          }
+
+          if (/audius\.co/i.test(input)) {
+            return {
+              type: "3",
+              url: "https://api.audius.co",
+              username: "",
+              password: "",
+              macAddress: "",
+              reason: "Detected custom music source."
+            };
+          }
+
           // Multi-line or labeled text block (e.g. "Portal : http://.../c/\nMAC Addr: 00:1A:79:...")
           var urlMatch = input.match(/https?:\/\/[^\s"'<>]+/i);
           var macMatch = input.match(/\b(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}\b/i);
@@ -1160,10 +1182,15 @@
           var rawVal = rawOverride !== undefined ? rawOverride : (page.querySelector("#JlSrcUrlArea").value || "");
           var det = detectSourceUrl(rawVal);
           if (!det) return false;
-          sel.value = det.type;
+          if (det.type === "3") {
+            page.dataset.autoType = "3";
+          } else {
+            delete page.dataset.autoType;
+            sel.value = det.type;
+          }
           setSourceUrlValue(det.url);
           if (nameEl && !(nameEl.value || "").trim()) {
-            nameEl.value = suggestSourceName(det.url);
+            nameEl.value = det.type === "3" ? (/audius\.co/i.test(det.url) ? "Music" : "Radio") : suggestSourceName(det.url);
           }
           if (det.type === "1") {
             page.querySelector("#JlSrcUser").value = det.username;
@@ -1178,12 +1205,14 @@
 
         function syncSourceTypeFields() {
           const typeVal = page.querySelector("#JlSrcType").value;
-          const isAuto = typeVal === "auto";
+          const autoType = typeVal === "auto" ? (page.dataset.autoType || "") : "";
+          const effectiveType = autoType || typeVal;
+          const isAuto = typeVal === "auto" && !autoType;
           const urlWrap = page.querySelector("#JlSrcUrlWrap");
           const urlArea = page.querySelector("#JlSrcUrlArea");
           const urlInp = page.querySelector("#JlSrcUrl");
           if (urlWrap) {
-            urlWrap.style.gridColumn = typeVal === "2" ? "auto" : "1 / -1";
+            urlWrap.style.gridColumn = effectiveType === "2" ? "auto" : "1 / -1";
           }
           if (urlArea && urlInp) {
             if (isAuto && !urlArea.value && urlInp.value) urlArea.value = urlInp.value;
@@ -1192,11 +1221,16 @@
             urlInp.style.display = isAuto ? "none" : "";
           }
           page.querySelectorAll(".jl-xt-only").forEach(function (el) {
-            el.style.display = typeVal === "1" ? "" : "none";
+            el.style.display = effectiveType === "1" ? "" : "none";
           });
           page.querySelectorAll(".jl-st-only").forEach(function (el) {
-            el.style.display = typeVal === "2" ? "" : "none";
+            el.style.display = effectiveType === "2" ? "" : "none";
           });
+          if (effectiveType === "3") {
+            const nameEl = page.querySelector("#JlSrcName");
+            const curUrl = (urlInp && urlInp.value) || "";
+            if (nameEl && !nameEl.value.trim()) nameEl.value = /audius\.co/i.test(curUrl) ? "Music" : "Radio";
+          }
         }
 
         function setSrcStatus(text, isErr) {
@@ -1207,6 +1241,7 @@
         }
 
         function resetSourceForm() {
+          delete page.dataset.autoType;
           page.querySelector("#JlSrcId").value = "";
           page.querySelector("#JlSrcName").value = "";
           page.querySelector("#JlSrcType").value = "auto";
@@ -1257,7 +1292,8 @@
               left.className = "lf-src-left";
               left.innerHTML = "<strong></strong> <span style='opacity:0.7;font-size:0.8rem;'></span>";
               left.querySelector("strong").textContent = s.Name || s.name || "Source";
-              const caps = [String(s.Type || s.type || "").toUpperCase()];
+              const rawSrcType = String(s.Type || s.type || "").toLowerCase();
+              const caps = [rawSrcType === "custom" ? "CUSTOM SOURCE" : rawSrcType.toUpperCase()];
               if (s.SupportsVod ?? s.supportsVod) caps.push("VOD");
               if (s.SupportsSeries ?? s.supportsSeries) caps.push("Series");
               caps.push((s.AutoEpg ?? s.autoEpg ?? true) ? "Auto EPG" : "Manual EPG");
@@ -1310,7 +1346,14 @@
                   const cfg = await ApiClient.getJSON(ApiClient.getUrl("JellyLive/sources/" + encodeURIComponent(id) + "/config"));
                   page.querySelector("#JlSrcId").value = cfg.id || id;
                   page.querySelector("#JlSrcName").value = cfg.name || "";
-                  page.querySelector("#JlSrcType").value = String(cfg.type ?? 0);
+                  const cfgType = Number(cfg.type ?? 0);
+                  if (cfgType === 3) {
+                    page.dataset.autoType = "3";
+                    page.querySelector("#JlSrcType").value = "auto";
+                  } else {
+                    delete page.dataset.autoType;
+                    page.querySelector("#JlSrcType").value = String(cfgType);
+                  }
                   setSourceUrlValue(cfg.url || "");
                   page.querySelector("#JlSrcUser").value = cfg.username || "";
                   page.querySelector("#JlSrcPass").value = "";
@@ -1453,8 +1496,9 @@
           applyAutoDetectIfActive();
           const existingId = (page.querySelector("#JlSrcId").value || "").trim();
           const rawType = page.querySelector("#JlSrcType").value;
-          const numericType = rawType === "auto" ? 0 : Number(rawType || 0);
-          const urlVal = (getActiveUrlInput().value || "").trim();
+          const autoType = rawType === "auto" ? (page.dataset.autoType || "") : "";
+          const numericType = autoType ? Number(autoType) : (rawType === "auto" ? 0 : Number(rawType || 0));
+          const urlVal = ((autoType ? page.querySelector("#JlSrcUrl") : getActiveUrlInput()).value || "").trim();
           const nameVal = (page.querySelector("#JlSrcName").value || "").trim() || suggestSourceName(urlVal);
           const isStalker = numericType === 2;
           return {
@@ -1904,7 +1948,10 @@
           setSrcStatus("Generated StbEmu SHA-256 Device IDs from MAC address.", false);
         });
 
-        page.querySelector("#JlSrcType").addEventListener("change", syncSourceTypeFields);
+        page.querySelector("#JlSrcType").addEventListener("change", function () {
+          delete page.dataset.autoType;
+          syncSourceTypeFields();
+        });
         page.querySelector("#JlSrcClearBtn").addEventListener("click", function () {
           resetSourceForm();
           setSrcStatus("Form cleared.", false);

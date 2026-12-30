@@ -27,8 +27,15 @@
       const cachedSrc = state.sourceCache.get(state.activeSourceId) || {};
       const vodCnt = state.directVodTotal > 0 ? state.directVodTotal : (Number(cachedSrc.vodTotal) || 0);
       const seriesCnt = state.directSeriesTotal > 0 ? state.directSeriesTotal : (Number(cachedSrc.seriesTotal) || 0);
+      const isAudius = String(src?.type ?? src?.Type ?? "").toLowerCase() === "custom";
       if (src?.supportsVod ?? src?.SupportsVod) {
-        directLibs.push({ Id: "__DIRECT_VOD__", Name: "Movies", CollectionType: "movies", __directKind: "vod", __count: vodCnt > 0 ? vodCnt : null });
+        directLibs.push({
+          Id: "__DIRECT_VOD__",
+          Name: isAudius ? "Music" : "Movies",
+          CollectionType: isAudius ? "music" : "movies",
+          __directKind: "vod",
+          __count: vodCnt > 0 ? vodCnt : null,
+        });
       }
       if (src?.supportsSeries ?? src?.SupportsSeries) {
         directLibs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series", __count: seriesCnt > 0 ? seriesCnt : null });
@@ -79,19 +86,6 @@
       const bIptv = /iptv|vod/i.test(b.Name || "") ? 0 : 1;
       return aIptv - bIptv || (a.Name || "").localeCompare(b.Name || "");
     });
-    // Fetch live item count for each VOD library so every pill shows its count
-    await Promise.all(
-      libs.map(async (lib) => {
-        try {
-          const r = await apiJson(
-            `Users/${encodeURIComponent(userId)}/Items?ParentId=${encodeURIComponent(lib.Id)}&Recursive=true&IncludeItemTypes=${encodeURIComponent(vodIncludeTypesForLibrary(lib))}&Limit=0`
-          );
-          lib.__count = r?.TotalRecordCount ?? 0;
-        } catch {
-          lib.__count = null;
-        }
-      })
-    );
     const combined = directLibs.length ? [...directLibs, ...libs] : libs;
     state.vodLibraries = combined;
     if (!combined.some((l) => l.Id === state.vodLibraryId)) {
@@ -103,7 +97,27 @@
       if (grid) {
         grid.innerHTML = `<div class="lf-empty">No matching VOD libraries found. Configure <strong>VOD Tab Libraries</strong> in Dashboard → Plugins → JellyLive (or include all Jellyfin libraries).</div>`;
       }
+      return;
     }
+    // Fetch live item counts asynchronously without blocking VOD items rendering
+    libs.forEach((lib) => {
+      void apiJson(
+        `Users/${encodeURIComponent(userId)}/Items?ParentId=${encodeURIComponent(lib.Id)}&Recursive=true&IncludeItemTypes=${encodeURIComponent(vodIncludeTypesForLibrary(lib))}&Limit=0`,
+        { silent: true }
+      ).then((r) => {
+        lib.__count = r?.TotalRecordCount ?? 0;
+        if (state.vodLibraries.includes(lib)) renderVodToolbar();
+      }).catch(() => {
+        lib.__count = null;
+      });
+    });
+  }
+
+  function renderVodSkeletonHtml(count = 12) {
+    const cards = Array.from({ length: count }, () =>
+      `<div class="lf-vod-card lf-vod-skel-card" aria-hidden="true"><div class="lf-vod-skel-poster"></div><div class="lf-vod-meta"><div class="lf-vod-skel-line"></div><div class="lf-vod-skel-line is-short"></div></div></div>`
+    ).join("");
+    return cards;
   }
 
   function syncUnifiedTopbarButtons() {
@@ -183,8 +197,10 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `lf-pill${isActive ? " active" : ""}`;
-      const isShows = (lib.CollectionType || "").toLowerCase() === "tvshows";
-      btn.insertAdjacentHTML("beforeend", isShows ? ICONS.series : ICONS.film);
+      const ct = (lib.CollectionType || "").toLowerCase();
+      const isShows = ct === "tvshows";
+      const isMusic = ct === "music";
+      btn.insertAdjacentHTML("beforeend", isMusic ? ((typeof AUDIO_ICO !== "undefined" && AUDIO_ICO?.music) || ICONS.film) : (isShows ? ICONS.series : ICONS.film));
       const nameSpan = document.createElement("span");
       nameSpan.textContent = lib.Name;
       btn.append(nameSpan);
@@ -284,7 +300,8 @@
         __channel: ch,
         __posterUrl: ch.__logoUrl || ch.LogoUrl || "",
       }));
-      const vodAll = isFavBucket ? getVodFavs() : getVodRecents();
+      const vodAll = (isFavBucket ? getVodFavs() : getVodRecents())
+        .filter((i) => Boolean(String(i?.Name || i?.name || "").trim()));
       const all = [...liveMapped, ...vodAll];
       const filtered = q ? all.filter((i) => (i.Name || "").toLowerCase().includes(q)) : all;
       state.vodItems = filtered;
@@ -304,11 +321,13 @@
     if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
       const vodSeq = ++state.vodReqSeq;
       const isSeries = state.vodLibraryId === "__DIRECT_SERIES__";
-      const label = isSeries ? "Series" : "Movies";
+      const curSrcMeta = state.sources.find((s) => (s.id ?? s.Id) === state.activeSourceId);
+      const isCustomLib = String(curSrcMeta?.type ?? curSrcMeta?.Type ?? "").toLowerCase() === "custom";
+      const label = isSeries ? "Series" : (isCustomLib ? "Music" : "Movies");
       const listEl = rootEl?.querySelector("#lf-vod-list");
       state.vodLoading = true;
       if (reset && listEl) {
-        listEl.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading ${label}…</div>`;
+        listEl.innerHTML = renderVodSkeletonHtml(12);
       }
       setActivity("vod-load", `Loading ${label}…`, `Loading ${label} from source…`);
       try {
@@ -329,10 +348,12 @@
         const baseEndpoint = isSeries
           ? `JellyLive/sources/${encodeURIComponent(targetSourceId)}/series/items`
           : `JellyLive/sources/${encodeURIComponent(targetSourceId)}/vod/items`;
+        const activeDirectSrc = state.sources.find((s) => (s.id ?? s.Id) === targetSourceId);
+        const isAudiusSrc = String(activeDirectSrc?.type ?? activeDirectSrc?.Type ?? "").toLowerCase() === "custom";
         const mapItem = (it) => ({
           Id: it.id ?? it.Id,
           Name: it.name ?? it.Name ?? "Untitled",
-          Type: isSeries ? "Series" : "Movie",
+          Type: isSeries ? "Series" : (isAudiusSrc ? "Audio" : "Movie"),
           ProductionYear: it.year ?? it.Year ?? "",
           CommunityRating: it.rating ?? it.Rating ?? null,
           Overview: it.plot ?? it.Plot ?? "",
@@ -340,6 +361,10 @@
           __posterUrl: it.posterUrl ?? it.PosterUrl ?? "",
           __ext: it.containerExtension ?? it.ContainerExtension ?? "mp4",
           __duration: it.duration ?? it.Duration ?? "",
+          Artists: (it.artist ?? it.Artist) ? [it.artist ?? it.Artist] : [],
+          Genres: (it.genre ?? it.Genre) ? [it.genre ?? it.Genre] : [],
+          __codec: it.codec ?? it.Codec ?? "",
+          __bitrateKbps: Number(it.bitrateKbps ?? it.BitrateKbps ?? 0),
         });
 
         const applyFilterAndRender = (totalOverride) => {
@@ -494,7 +519,7 @@
     const listEl = rootEl?.querySelector("#lf-vod-list");
     state.vodLoading = true;
     if (reset && listEl) {
-      listEl.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading VOD titles…</div>`;
+      listEl.innerHTML = renderVodSkeletonHtml(12);
     }
     setActivity("vod-load", "Loading VOD…", "Loading Movies & Series…");
     try {
@@ -510,7 +535,7 @@
         SortOrder: q ? "Ascending" : "Descending",
         StartIndex: String(state.vodStartIndex),
         Limit: String(pageSize),
-        Fields: "Overview,ProductionYear,CommunityRating",
+        Fields: "Overview,ProductionYear,CommunityRating,Artists,AlbumArtist,Album,Genres,RunTimeTicks,MediaStreams",
       });
       if (q) params.set("SearchTerm", q);
 
@@ -844,6 +869,40 @@
           img.alt = "";
           img.src = api.getUrl(`Items/${item.Id}/Images/Primary`, { maxWidth: 260, tag: item.ImageTags.Primary });
           card.append(img);
+        } else if (api && (
+          (item.AlbumPrimaryImageTag && item.AlbumId)
+          || item.AlbumArtists?.[0]?.Id
+          || item.ArtistItems?.[0]?.Id
+        )) {
+          const img = document.createElement("img");
+          img.className = "lf-vod-poster";
+          img.loading = "lazy";
+          img.alt = "";
+          const candidates = [
+            item.AlbumPrimaryImageTag && item.AlbumId
+              ? api.getUrl(`Items/${item.AlbumId}/Images/Primary`, { maxWidth: 260, tag: item.AlbumPrimaryImageTag })
+              : "",
+            item.AlbumArtists?.[0]?.Id
+              ? api.getUrl(`Items/${item.AlbumArtists[0].Id}/Images/Primary`, { maxWidth: 260 })
+              : "",
+            item.ArtistItems?.[0]?.Id
+              ? api.getUrl(`Items/${item.ArtistItems[0].Id}/Images/Primary`, { maxWidth: 260 })
+              : "",
+          ].filter((u, i, a) => Boolean(u) && a.indexOf(u) === i);
+          let cIdx = 0;
+          img.src = candidates[0];
+          img.addEventListener("error", () => {
+            cIdx += 1;
+            if (cIdx < candidates.length) {
+              img.src = candidates[cIdx];
+            } else {
+              const empty = document.createElement("span");
+              empty.className = "lf-vod-poster-empty";
+              empty.textContent = item.Name || "Audio";
+              img.replaceWith(empty);
+            }
+          });
+          card.append(img);
         } else {
           const empty = document.createElement("span");
           empty.className = "lf-vod-poster-empty";
@@ -986,9 +1045,11 @@
     const topClearLabel = rootEl?.querySelector("#lf-vod-clear-all-label");
     if (isGroupedBucket) {
       const liveItems = sortedVod.filter((i) => i.__isLiveChannel);
-      const movieItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type !== "Series");
+      const isMusicItem = (i) => !i.__isLiveChannel && ["Audio", "MusicAlbum", "AudioBook"].includes(String(i.Type || ""));
+      const musicItems = sortedVod.filter(isMusicItem);
+      const movieItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type !== "Series" && !isMusicItem(i));
       const seriesItems = sortedVod.filter((i) => !i.__isLiveChannel && i.Type === "Series");
-      const totalAll = liveItems.length + movieItems.length + seriesItems.length;
+      const totalAll = liveItems.length + movieItems.length + seriesItems.length + musicItems.length;
       if (topClearBtn) {
         topClearBtn.hidden = totalAll === 0;
         topClearBtn.style.display = totalAll === 0 ? "none" : "inline-flex";
@@ -1035,6 +1096,13 @@
           else clearVodRecentsByKind("series");
         });
         renderCards(seriesItems);
+      }
+      if (musicItems.length) {
+        appendGroupHeader(ICONS.film || "", "Music", musicItems.length, () => {
+          if (isFavBucket) clearVodFavsByKind("music");
+          else clearVodRecentsByKind("music");
+        });
+        renderCards(musicItems);
       }
     } else {
       if (topClearBtn) { topClearBtn.hidden = true; topClearBtn.style.display = "none"; }
