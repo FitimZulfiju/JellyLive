@@ -172,13 +172,19 @@
           if (nowMs - lastStatePullMs < 1500) return;
           lastStatePullMs = nowMs;
           apiJson("JellyLive/user-state", { silent: true })
-            .then((fresh) => applyServerUserState(fresh, true))
+            .then((fresh) => {
+              applyServerUserState(fresh, true);
+              if (typeof renderVodToolbar === "function") renderVodToolbar();
+            })
             .catch(() => {});
         };
         document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "visible") refreshServerUserState();
         });
         window.addEventListener("focus", refreshServerUserState);
+        window.setInterval(() => {
+          if (document.visibilityState === "visible") refreshServerUserState();
+        }, 15000);
         const sp = uState?.uiPrefs ?? uState?.UiPrefs;
         if (sp && typeof sp === "object") {
           const srvTheme = sp.theme ?? sp.Theme;
