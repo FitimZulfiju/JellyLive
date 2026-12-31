@@ -84,18 +84,20 @@ jobs:
           yaml_summary = m.group(1).strip().rstrip(".") if m else ""
           # Only use build.yaml changelog when it actually matches the current release version
           if yaml_summary.startswith((f"v{plugin_ver}:", f"{plugin_ver}:", f"v{plugin_ver} ", f"{plugin_ver} ")):
-              summary = yaml_summary
+              summary = re.sub(r'^v?\d+(?:\.\d+){2,3}\s*:\s*', '', yaml_summary).strip()
           else:
               summary = ""
 
           log_range = f"{prev_tag}..{tag}" if prev_tag else tag
           raw_subjects = [
-              line.strip() for line in subprocess.check_output(
+              re.sub(r'^v?\d+(?:\.\d+){2,3}\s*:\s*', '', line.strip()).strip()
+              for line in subprocess.check_output(
                   ["git", "log", log_range, "--no-merges", "--pretty=format:%s"],
                   text=True
               ).splitlines()
               if line.strip() and "chore(release): update manifest.json" not in line
           ]
+          raw_subjects = [s for s in raw_subjects if s]
           commits = [
               line for line in subprocess.check_output(
                   ["git", "log", log_range, "--no-merges", "--pretty=format:- %s (%h)"],
@@ -104,7 +106,7 @@ jobs:
               if line and "chore(release): update manifest.json" not in line
           ]
           if not summary and raw_subjects:
-              summary = f"{tag}: " + "; ".join(raw_subjects)
+              summary = "; ".join(raw_subjects)
 
           dl_base = f"https://github.com/{repo}/releases/download/{tag}"
           lines = [
