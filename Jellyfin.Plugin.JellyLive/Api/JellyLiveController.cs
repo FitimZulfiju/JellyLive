@@ -202,7 +202,11 @@ public sealed class JellyLiveController : ControllerBase
             return NotFound();
         }
 
-        Response.Headers.CacheControl = "no-cache, must-revalidate";
+        // Keep the longer cache time of the vendor scripts
+        if (string.IsNullOrEmpty(Response.Headers.CacheControl))
+        {
+            Response.Headers.CacheControl = "no-cache, must-revalidate";
+        }
         return File(stream, contentType);
     }
 }

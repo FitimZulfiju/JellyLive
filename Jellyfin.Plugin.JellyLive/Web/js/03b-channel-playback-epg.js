@@ -110,7 +110,9 @@
           { ApiKey: token, ext: "ts" }
         );
         const onDirectPlaying = () => {
-          if (!isStale()) setPlayerStatus("");
+          if (isStale()) return;
+          started = true;
+          setPlayerStatus("");
         };
         videoEl.addEventListener("playing", onDirectPlaying, { signal: abort.signal });
 
@@ -120,8 +122,47 @@
             state.hls = null;
           }
         };
+        let mpegtsRetries = 0;
+        let mpegtsReconnectTimer = null;
+        const clearMpegtsTimer = () => {
+          if (mpegtsReconnectTimer) {
+            window.clearTimeout(mpegtsReconnectTimer);
+            mpegtsReconnectTimer = null;
+          }
+        };
+        const destroyMpegts = () => {
+          if (!state.mpegts) return;
+          try {
+            state.mpegts.pause?.();
+            state.mpegts.unload?.();
+            state.mpegts.detachMediaElement?.();
+            state.mpegts.destroy?.();
+          } catch { /* noop */ }
+          state.mpegts = null;
+        };
+        let stopMonitor = null;
+        let started = false;
+        // Reports a stream that never starts or freezes; every new attempt restarts the watch
+        const watchStream = (onStalled, startMs = 15000) => {
+          stopMonitor?.();
+          stopMonitor = monitorPlayback(videoEl, {
+            signal: abort.signal,
+            startMs,
+            stallMs: 25000,
+            onStalled,
+            onSoundOnly: () => setPlayerStatus(SOUND_ONLY_MESSAGE),
+          });
+        };
+        const stallText = (running) => (running ? "The stream stopped sending video." : "The stream sent no playable video.");
         const diagnoseAndShow = async (fallbackMsg, ext = "") => {
           if (isStale()) return;
+          // Close the stream first: some providers allow a single connection and would refuse the check
+          stopMonitor?.();
+          clearMpegtsTimer();
+          destroyDirectHls();
+          destroyMpegts();
+          videoEl.removeAttribute("src");
+          videoEl.load();
           const playerLabel = ext === "ts" ? "mpegts.js" : (state.playerMode === "custom" ? "JellyLive OSD (hls.js)" : "HTML5 (hls.js)");
           setPlayerStatus(`${fallbackMsg} Checking why…`);
           try {
@@ -144,16 +185,20 @@
         const tryNativeVideoFallback = (reason, ext = "", useRemux = false) => {
           if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
             destroyDirectHls();
+            // The converted stream needs time to produce its first pieces
+            watchStream((running) => onNativeError(null, stallText(running)), useRemux ? 30000 : 15000);
             const nativeUrl = useRemux ? hlsRemuxUrl : (ext === "ts" ? tsUrl : streamUrl);
-            const onNativeError = () => {
-              if (isStale()) return;
+            let failed = false;
+            const onNativeError = (_ev, stalledText = "") => {
+              if (isStale() || failed) return;
+              failed = true;
               if (!useRemux) {
                 setPlayerStatus(`Converting ${channel.Name} to HLS for iOS…`);
                 tryNativeVideoFallback(reason, ext, true);
                 return;
               }
               const code = videoEl.error?.code || 0;
-              const msg = videoEl.error?.message || reason || `Native playback error (code ${code || "unknown"}).`;
+              const msg = stalledText || videoEl.error?.message || reason || `Native playback error (code ${code || "unknown"}).`;
               void diagnoseAndShow(msg, ext);
             };
             const onNativeReady = () => {
@@ -165,12 +210,7 @@
                   if (err?.name === "NotAllowedError") {
                     setPlayerStatus("Tap Play to start playback.");
                   } else if (err?.name !== "AbortError") {
-                    if (!useRemux) {
-                      setPlayerStatus(`Converting ${channel.Name} to HLS for iOS…`);
-                      tryNativeVideoFallback(`Playback blocked (${err?.message || err?.name || "error"}).`, ext, true);
-                      return;
-                    }
-                    void diagnoseAndShow(`Playback blocked (${err?.message || err?.name || "error"}).`, ext);
+                    onNativeError(null, `Playback blocked (${err?.message || err?.name || "error"}).`);
                   }
                 });
               }
@@ -185,15 +225,7 @@
           void diagnoseAndShow(reason, ext);
           return false;
         };
-        let mpegtsRetries = 0;
-        let mpegtsReconnectTimer = null;
-        const clearMpegtsTimer = () => {
-          if (mpegtsReconnectTimer) {
-            window.clearTimeout(mpegtsReconnectTimer);
-            mpegtsReconnectTimer = null;
-          }
-        };
-        const playWithMpegts = async (hlsReason = "", isReconnect = false) => {
+        const playWithMpegts = async (hlsReason = "") => {
           if (isStale()) return;
           clearMpegtsTimer();
           // Destroy HLS first so max-1 providers never see 2 concurrent connections
@@ -215,15 +247,7 @@
             tryNativeVideoFallback(msg);
             return;
           }
-          if (state.mpegts) {
-            try {
-              state.mpegts.pause?.();
-              state.mpegts.unload?.();
-              state.mpegts.detachMediaElement?.();
-              state.mpegts.destroy?.();
-            } catch {}
-            state.mpegts = null;
-          }
+          destroyMpegts();
           const player = mpegts.createPlayer(
             { type: "mpegts", isLive: true, url: tsUrl },
             {
@@ -243,15 +267,22 @@
           let stableTimer = window.setTimeout(() => {
             if (!isStale() && !videoEl.paused && !videoEl.ended) mpegtsRetries = 0;
           }, 20000);
+          let isFinished = false;
           const scheduleMpegtsReconnect = (reasonText) => {
             window.clearTimeout(stableTimer);
-            if (isStale() || videoEl.paused) return;
-            if (mpegtsRetries < 5) {
+            // The library can report the same end twice, as an error and as a completed download
+            if (isFinished || isStale() || state.mpegts !== player) return;
+            isFinished = true;
+            // Once it has played, paused means the user paused it. Before that it only means it never started.
+            if (started && videoEl.paused) return;
+            const maxRetries = started ? 5 : 1;
+            if (mpegtsRetries < maxRetries) {
               mpegtsRetries++;
               const delayMs = 600 * mpegtsRetries;
-              setPlayerStatus(`Reconnecting ${channel.Name}… (${mpegtsRetries}/5)`);
+              setPlayerStatus(`Reconnecting ${channel.Name}… (${mpegtsRetries}/${maxRetries})`);
+              clearMpegtsTimer();
               mpegtsReconnectTimer = window.setTimeout(() => {
-                if (!isStale() && !videoEl.paused) void playWithMpegts(hlsReason, true);
+                if (!isStale()) void playWithMpegts(hlsReason);
               }, delayMs);
               return;
             }
@@ -267,7 +298,8 @@
             const code = Number(info?.code || 0);
             const isHardBlock = code === 401 || code === 403 || code === 404 || code === 409 || code === 429 || code === 451 || code === 456 || code === 460 || code === 461;
             const detail = `Stream failed (MPEG-TS ${errDetail || errType || "error"}).`;
-            if (isHardBlock) {
+            // A picture or sound format the browser can't decode stays that way, so don't try again
+            if (isHardBlock || (!started && errType === mpegts.ErrorTypes.MEDIA_ERROR)) {
               void diagnoseAndShow(detail, "ts");
               return;
             }
@@ -277,8 +309,11 @@
             window.clearTimeout(stableTimer);
             clearMpegtsTimer();
           }, { once: true });
-          videoEl.play().catch(() => {});
-          if (!isReconnect) setPlayerStatus("");
+          watchStream((running) => {
+            if (running) scheduleMpegtsReconnect(stallText(true));
+            else void diagnoseAndShow(stallText(false), "ts");
+          });
+          playOrAskForClick(videoEl, setPlayerStatus);
         };
         const HlsCtor = await ensureHlsJs();
         if (isStale()) return;
@@ -302,22 +337,28 @@
           });
           state.hls = hls;
           hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
-            if (isStale()) return;
-            setPlayerStatus("");
-            videoEl.play().catch(() => {});
+            if (!isStale()) playOrAskForClick(videoEl, setPlayerStatus);
           });
           let networkRetries = 0;
           let mediaRetries = 0;
           let triedFallback = false;
+          const tryMpegts = (reason) => {
+            triedFallback = true;
+            setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
+            void playWithMpegts(reason);
+          };
           hls.on(HlsCtor.Events.ERROR, (_, data) => {
             if (isStale() || !data?.fatal) return;
             const httpCode = data?.response?.code || 0;
             const hlsDetail = httpCode ? `HTTP ${httpCode}` : (data.details || "HLS error");
             const noRetry = httpCode === 401 || httpCode === 403 || httpCode === 404 || httpCode === 409 || httpCode === 415 || httpCode === 429 || httpCode === 451 || httpCode === 456 || httpCode === 460 || httpCode === 461 || httpCode >= 500;
-            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !noRetry && networkRetries < 3) {
+            const isManifest = isHlsManifestError(HlsCtor, data);
+            if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !noRetry && networkRetries < (isManifest ? 1 : 3)) {
               networkRetries++;
               window.setTimeout(() => {
-                if (!isStale()) hls.startLoad();
+                if (isStale() || state.hls !== hls) return;
+                if (isManifest) hls.loadSource(streamUrl);
+                else hls.startLoad();
               }, 500 * networkRetries);
               return;
             }
@@ -328,15 +369,13 @@
             }
             const isHardBlock = httpCode === 401 || httpCode === 403 || httpCode === 409 || httpCode === 429 || httpCode === 451 || httpCode === 456 || httpCode === 460 || httpCode === 461 || httpCode === 511;
             if (!triedFallback && !isHardBlock) {
-              triedFallback = true;
-              setPlayerStatus(`Retrying ${channel.Name} via MPEG-TS…`);
-              void playWithMpegts(hlsDetail);
+              tryMpegts(hlsDetail);
             } else {
               void diagnoseAndShow(`Stream failed (${hlsDetail}).`);
             }
           });
           const onDirectResume = () => {
-            if (isStale()) return;
+            if (isStale() || state.hls !== hls) return;
             try {
               if (Number.isFinite(hls.liveSyncPosition) && hls.liveSyncPosition - videoEl.currentTime > 20) {
                 videoEl.currentTime = hls.liveSyncPosition;
@@ -345,6 +384,10 @@
             } catch { /* noop */ }
           };
           videoEl.addEventListener("play", onDirectResume, { signal: abort.signal });
+          watchStream((running) => {
+            if (running || triedFallback) void diagnoseAndShow(stallText(running));
+            else tryMpegts("no video received");
+          });
           hls.loadSource(streamUrl);
           hls.attachMedia(videoEl);
         } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {

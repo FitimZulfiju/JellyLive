@@ -1,3 +1,7 @@
+  function escHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
   function formatTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -212,7 +216,46 @@
     await teardownSession("vodHls", "vodSession", vodVideo);
   }
 
-  async function startJellyfinHls({ itemId, videoEl, hlsKey, sessionKey, onStatus, autoOpenLive }) {
+  // Watches a player so a stream that never starts, or stops moving, is reported instead of leaving a
+  // black picture. Returns a function that ends the watch; it also ends with the signal.
+  function monitorPlayback(videoEl, { signal, startMs, stallMs, onStalled, onSoundOnly }) {
+    let lastTime = videoEl.currentTime;
+    let lastTick = Date.now();
+    let idleSince = lastTick;
+    let started = false;
+    let movingTicks = 0;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const hasData = videoEl.readyState >= 2;
+      const moved = hasData && videoEl.currentTime !== lastTime;
+      // Paused by the user, waiting for a click to start, or the browser was asleep: not a stalled stream
+      if (moved || videoEl.ended || (videoEl.paused && hasData) || now - lastTick > 10000) idleSince = now;
+      lastTime = videoEl.currentTime;
+      lastTick = now;
+      if (moved && !videoEl.paused) {
+        started = true;
+        movingTicks++;
+        if (movingTicks === 4 && !videoEl.videoWidth && typeof onSoundOnly === "function") onSoundOnly();
+      }
+      if (now - idleSince >= (started ? stallMs : startMs)) {
+        stop();
+        onStalled(started);
+      }
+    }, 1000);
+    const stop = () => window.clearInterval(timer);
+    signal.addEventListener("abort", stop, { once: true });
+    return stop;
+  }
+
+  function playOrAskForClick(videoEl, onStatus) {
+    videoEl.play()?.catch?.((err) => {
+      if (err?.name === "NotAllowedError") onStatus("Press Play to start playback.");
+    });
+  }
+
+  const SOUND_ONLY_MESSAGE = "Playing sound only: there is no picture, or this browser can't show its video format (for example HEVC).";
+
+  async function startJellyfinHls({ itemId, videoEl, hlsKey, sessionKey, onStatus, autoOpenLive, onWatched }) {
     const api = getApi();
     const userId = api?.getCurrentUserId?.();
     const deviceId = api?.deviceId?.() || `jellylive-${Date.now()}`;
@@ -256,7 +299,6 @@
     try {
       playbackInfo = await apiJson(`Items/${itemId}/PlaybackInfo?UserId=${encodeURIComponent(userId)}`, {
         method: "POST",
-        signal: abort.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           UserId: userId,
@@ -289,9 +331,15 @@
       return;
     }
 
-    if (isStale()) return;
-
     const source = playbackInfo?.MediaSources?.[0];
+    if (isStale()) {
+      // Another title was picked while Jellyfin was opening this one: close it so it does not keep running
+      if (source?.LiveStreamId) {
+        apiJson(`LiveStreams/Close?liveStreamId=${encodeURIComponent(source.LiveStreamId)}`, { method: "POST", silent: true }).catch(() => {});
+      }
+      return;
+    }
+
     if (!source) {
       clearWatchdog();
       if (stopBtn) stopBtn.hidden = true;
@@ -315,6 +363,7 @@
 
     const HlsCtor = await ensureHlsJs();
     if (isStale()) return;
+    if (onWatched) trackWatched(videoEl, abort.signal, onWatched);
 
     if (HlsCtor && HlsCtor.isSupported()) {
       const hls = new HlsCtor({
@@ -340,8 +389,8 @@
 
       hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
         if (isStale()) return;
-        onStatus("");
-        videoEl.play().catch(() => {});
+        // The status stays until the first picture arrives (onMediaReady)
+        playOrAskForClick(videoEl, onStatus);
       });
       hls.on(HlsCtor.Events.ERROR, (_ev, data) => {
         if (isStale() || !data?.fatal) return;
@@ -350,7 +399,9 @@
         if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR && !hardFail && networkRetries < 4) {
           networkRetries++;
           window.setTimeout(() => {
-            if (!isStale()) hls.startLoad();
+            if (isStale()) return;
+            if (isHlsManifestError(HlsCtor, data)) hls.loadSource(streamUrl);
+            else hls.startLoad();
           }, 500 * networkRetries);
         } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR && mediaRetries < 3) {
           mediaRetries++;
@@ -387,6 +438,13 @@
       if (stopBtn) stopBtn.hidden = true;
       onStatus("Browser does not support HLS playback.");
     }
+  }
+
+  // startLoad() doesn't load a playlist again that never arrived, only loadSource() does
+  function isHlsManifestError(HlsCtor, data) {
+    return data?.details === HlsCtor.ErrorDetails.MANIFEST_LOAD_ERROR
+      || data?.details === HlsCtor.ErrorDetails.MANIFEST_LOAD_TIMEOUT
+      || data?.details === HlsCtor.ErrorDetails.MANIFEST_PARSING_ERROR;
   }
 
   function setPlayerStatus(text) {
@@ -445,6 +503,8 @@
       rate_limit: "Too many active connections",
       server_error: "Provider server error",
       html_block: "Provider blocked this request",
+      refused: "Provider rejected this stream",
+      no_data: "Provider sends no video",
       timeout: "Stream timed out",
       network: "Could not reach stream server",
       invalid_url: "Invalid stream address",

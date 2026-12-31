@@ -11,10 +11,22 @@ public sealed record EpgSnapshot(
     int FeedCount,
     int MatchedChannelCount,
     int ProgramCount,
-    IReadOnlyDictionary<string, List<EpgProgramDto>> ByNormalizedName);
+    IReadOnlyDictionary<string, List<EpgProgramDto>> ByNormalizedName,
+    DateTimeOffset? RetryAt = null)
+{
+    /// <summary>Whether the guide can still be served from memory. After a failed download it is retried early.</summary>
+    public bool IsFresh(int cacheMinutes)
+        => DateTimeOffset.UtcNow - UpdatedAt < TimeSpan.FromMinutes(cacheMinutes)
+            && (RetryAt is null || DateTimeOffset.UtcNow < RetryAt);
+}
 
 public sealed class XmltvEpgService
 {
+    // The guide can show up to 24 hours ahead
+    private const int WindowHours = 25;
+    private const int MaxProgramsPerChannel = 60;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(2);
+
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<XmltvEpgService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -40,16 +52,14 @@ public sealed class XmltvEpgService
             .OrderBy(u => u, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var byName = new Dictionary<string, List<EpgProgramDto>>(StringComparer.OrdinalIgnoreCase);
         if (urls.Count == 0)
         {
-            return new EpgSnapshot(DateTimeOffset.UtcNow, 0, 0, 0, byName);
+            return EmptySnapshot();
         }
 
         var cacheKey = string.Join('|', urls);
         var cacheMinutes = Math.Clamp(Plugin.Instance?.Configuration.EpgCacheMinutes ?? 120, 5, 1440);
-        if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out var cached)
-            && (DateTimeOffset.UtcNow - cached.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+        if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out var cached) && cached.IsFresh(cacheMinutes))
         {
             return cached;
         }
@@ -57,34 +67,13 @@ public sealed class XmltvEpgService
         await _refreshLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out cached)
-                && (DateTimeOffset.UtcNow - cached.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+            if (!forceRefresh && _urlSetCache.TryGetValue(cacheKey, out cached) && cached.IsFresh(cacheMinutes))
             {
                 return cached;
             }
 
-            var windowStart = DateTimeOffset.UtcNow.AddHours(-2);
-            var windowEnd = DateTimeOffset.UtcNow.AddHours(12);
-            var totalPrograms = 0;
-
-            foreach (var url in urls)
-            {
-                try
-                {
-                    totalPrograms += await ParseFeedAsync(url, windowStart, windowEnd, byName, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "JellyLive: failed to fetch/parse source XMLTV feed {Url}", url);
-                }
-            }
-
-            foreach (var list in byName.Values)
-            {
-                list.Sort((a, b) => a.StartDate.CompareTo(b.StartDate));
-            }
-
-            var snapshot = new EpgSnapshot(DateTimeOffset.UtcNow, urls.Count, byName.Count, totalPrograms, byName);
+            _urlSetCache.TryGetValue(cacheKey, out var previous);
+            var snapshot = await LoadFeedsAsync(urls, previous, cancellationToken).ConfigureAwait(false);
             _urlSetCache[cacheKey] = snapshot;
             return snapshot;
         }
@@ -98,7 +87,7 @@ public sealed class XmltvEpgService
     {
         var cacheMinutes = Math.Clamp(Plugin.Instance?.Configuration.EpgCacheMinutes ?? 120, 5, 1440);
         var current = _cache;
-        if (!forceRefresh && current is not null && (DateTimeOffset.UtcNow - current.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+        if (!forceRefresh && current is not null && current.IsFresh(cacheMinutes))
         {
             return current;
         }
@@ -107,12 +96,12 @@ public sealed class XmltvEpgService
         try
         {
             current = _cache;
-            if (!forceRefresh && current is not null && (DateTimeOffset.UtcNow - current.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+            if (!forceRefresh && current is not null && current.IsFresh(cacheMinutes))
             {
                 return current;
             }
 
-            var snapshot = await BuildSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await BuildSnapshotAsync(current, cancellationToken).ConfigureAwait(false);
             _cache = snapshot;
             return snapshot;
         }
@@ -122,7 +111,7 @@ public sealed class XmltvEpgService
         }
     }
 
-    private async Task<EpgSnapshot> BuildSnapshotAsync(CancellationToken cancellationToken)
+    private async Task<EpgSnapshot> BuildSnapshotAsync(EpgSnapshot? previous, CancellationToken cancellationToken)
     {
         var rawUrls = Plugin.Instance?.Configuration.FallbackXmltvUrls ?? string.Empty;
         var urls = rawUrls
@@ -130,16 +119,30 @@ public sealed class XmltvEpgService
             .Where(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-
-        var byName = new Dictionary<string, List<EpgProgramDto>>(StringComparer.OrdinalIgnoreCase);
         if (urls.Count == 0)
         {
-            return new EpgSnapshot(DateTimeOffset.UtcNow, 0, 0, 0, byName);
+            return EmptySnapshot();
         }
 
+        var snapshot = await LoadFeedsAsync(urls, previous, cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation(
+            "JellyLive: loaded {ProgramCount} fallback EPG programs across {ChannelCount} channel keys from {FeedCount} feed(s)",
+            snapshot.ProgramCount,
+            snapshot.MatchedChannelCount,
+            urls.Count);
+        return snapshot;
+    }
+
+    private static EpgSnapshot EmptySnapshot()
+        => new(DateTimeOffset.UtcNow, 0, 0, 0, new Dictionary<string, List<EpgProgramDto>>(StringComparer.OrdinalIgnoreCase));
+
+    private async Task<EpgSnapshot> LoadFeedsAsync(IReadOnlyList<string> urls, EpgSnapshot? previous, CancellationToken cancellationToken)
+    {
+        var byName = new Dictionary<string, List<EpgProgramDto>>(StringComparer.OrdinalIgnoreCase);
         var windowStart = DateTimeOffset.UtcNow.AddHours(-2);
-        var windowEnd = DateTimeOffset.UtcNow.AddHours(12);
+        var windowEnd = DateTimeOffset.UtcNow.AddHours(WindowHours);
         var totalPrograms = 0;
+        var failed = 0;
 
         foreach (var url in urls)
         {
@@ -147,10 +150,23 @@ public sealed class XmltvEpgService
             {
                 totalPrograms += await ParseFeedAsync(url, windowStart, windowEnd, byName, cancellationToken).ConfigureAwait(false);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The page was closed: don't remember a half-loaded guide
+                throw;
+            }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "JellyLive: failed to fetch/parse fallback XMLTV feed {Url}", url);
+                failed++;
+                _logger.LogWarning("JellyLive: failed to load XMLTV feed from {Host}: {Reason}", M3uCategoryService.HostForLog(url), ex.Message);
             }
+        }
+
+        var retryAt = failed > 0 ? DateTimeOffset.UtcNow + RetryDelay : (DateTimeOffset?)null;
+        if (totalPrograms == 0 && failed > 0 && previous is { ProgramCount: > 0 })
+        {
+            // Keep showing the guide we have until the feed answers again
+            return previous with { UpdatedAt = DateTimeOffset.UtcNow, RetryAt = retryAt };
         }
 
         foreach (var list in byName.Values)
@@ -158,13 +174,7 @@ public sealed class XmltvEpgService
             list.Sort((a, b) => a.StartDate.CompareTo(b.StartDate));
         }
 
-        _logger.LogInformation(
-            "JellyLive: loaded {ProgramCount} fallback EPG programs across {ChannelCount} channel keys from {FeedCount} feed(s)",
-            totalPrograms,
-            byName.Count,
-            urls.Count);
-
-        return new EpgSnapshot(DateTimeOffset.UtcNow, urls.Count, byName.Count, totalPrograms, byName);
+        return new EpgSnapshot(DateTimeOffset.UtcNow, urls.Count, byName.Count, totalPrograms, byName, retryAt);
     }
 
     private async Task<int> ParseFeedAsync(
@@ -220,17 +230,23 @@ public sealed class XmltvEpgService
 
                 var names = new List<string> { NormalizeChannelKey(chId) };
                 using var sub = reader.ReadSubtree();
-                while (await sub.ReadAsync().ConfigureAwait(false))
+                var hasName = await sub.ReadAsync().ConfigureAwait(false);
+                while (hasName)
                 {
                     if (sub.NodeType == XmlNodeType.Element && sub.Name.Equals("display-name", StringComparison.OrdinalIgnoreCase))
                     {
+                        // Reading the text already moves on to the next element, so don't advance again
                         var text = await sub.ReadElementContentAsStringAsync().ConfigureAwait(false);
                         var norm = NormalizeChannelKey(text);
                         if (!string.IsNullOrEmpty(norm) && !names.Contains(norm, StringComparer.OrdinalIgnoreCase))
                         {
                             names.Add(norm);
                         }
+                        hasName = !sub.EOF;
+                        continue;
                     }
+
+                    hasName = await sub.ReadAsync().ConfigureAwait(false);
                 }
 
                 channelIdToNames[chId] = names;
@@ -288,7 +304,7 @@ public sealed class XmltvEpgService
                         byName[key] = list;
                     }
 
-                    if (list.Count < 24)
+                    if (list.Count < MaxProgramsPerChannel)
                     {
                         list.Add(dto);
                     }

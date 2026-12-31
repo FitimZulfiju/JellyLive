@@ -50,6 +50,7 @@
         </form>
       `;
       const input = wrap.querySelector(".lf-pin-input");
+      addRevealButton(input, "PIN");
       const done = (val) => {
         wrap.remove();
         resolve(val);
@@ -256,7 +257,11 @@
         for (const id of existing?.disabledCategoryIds || []) ufState.disabledCats.add(String(id));
         for (const id of existing?.disabledItemIds || []) ufState.disabledItems.add(String(id));
         ufState.hasPin = Boolean(existing?.hasPin);
-      } catch { /* ignore */ }
+      } catch {
+        // Opening with empty filters would erase the saved ones on Save
+        clearActivity("filter-load", "Filters could not be loaded", "err", 4000, "Your saved filters could not be loaded. Try again.");
+        return;
+      }
       syncPinLabel();
       if (ufState.hasPin) {
         let pinErr = "";
@@ -271,8 +276,10 @@
             });
             ufState.unlockedPin = entered;
             break;
-          } catch {
-            pinErr = "Incorrect filter PIN. Try again.";
+          } catch (err) {
+            pinErr = String(err?.message || "").includes("429")
+              ? "Too many wrong PINs. Try again in a few minutes."
+              : "Incorrect filter PIN. Try again.";
           }
         }
       }

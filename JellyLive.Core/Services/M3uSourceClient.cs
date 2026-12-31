@@ -67,9 +67,28 @@ public sealed partial class M3uSourceClient
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             var ua = string.IsNullOrWhiteSpace(userAgent) ? "JellyLive/2.0" : userAgent.Trim();
             req.Headers.TryAddWithoutValidation("User-Agent", ua);
-            using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
-            var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            const long maxBytes = 40L * 1024 * 1024;
+            if (resp.Content.Headers.ContentLength is long len && len > maxBytes)
+            {
+                throw new InvalidOperationException($"M3U playlist is too large ({len / (1024 * 1024)} MB; limit is 40 MB). Use Xtream Codes mode instead for faster filtered loading.");
+            }
+            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var ms = new MemoryStream();
+            var buf = new byte[64 * 1024];
+            long total = 0;
+            int read;
+            while ((read = await stream.ReadAsync(buf, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new InvalidOperationException("M3U playlist exceeded the 40 MB safety limit. Use Xtream Codes mode instead for faster filtered loading.");
+                }
+                ms.Write(buf, 0, read);
+            }
+            var raw = Encoding.UTF8.GetString(ms.ToArray());
             return raw.TrimStart('\uFEFF');
         }
 

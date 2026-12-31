@@ -498,6 +498,35 @@ public sealed class StalkerClient
         }
     }
 
+    public int InvalidateSource(string sourceId)
+    {
+        var cleared = 0;
+        if (_tokens.TryRemove(sourceId, out _)) cleared++;
+        if (_resolvedEndpoints.TryRemove(sourceId, out _)) cleared++;
+
+        var colonPrefix = sourceId + ":";
+        var pipePrefix = sourceId + "|";
+        foreach (var key in _links.Keys)
+        {
+            if (key.StartsWith(colonPrefix, StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith(pipePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_links.TryRemove(key, out _)) cleared++;
+            }
+        }
+
+        foreach (var key in _seriesEpisodes.Keys)
+        {
+            if (key.StartsWith(colonPrefix, StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith(pipePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_seriesEpisodes.TryRemove(key, out _)) cleared++;
+            }
+        }
+
+        return cleared;
+    }
+
     public void InvalidateToken(string sourceId)
     {
         _tokens.TryRemove(sourceId, out _);

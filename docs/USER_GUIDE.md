@@ -63,6 +63,27 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
 
 ---
 
+## Watched Movies & Series
+
+- A movie or episode is marked as watched once you have played 90% of it.
+- Use the **✓** button on a movie, series, or episode to mark it yourself. Click it again to remove the mark.
+- **Season watched** in the episode list marks the whole season. The **✓** on a series marks all of its episodes.
+- A series card shows how many episodes you have watched.
+- Marks are saved per Jellyfin user and are the same on all your devices. For items from your Jellyfin library, Jellyfin's own watched mark is used.
+
+## When a Stream Doesn't Play
+
+JellyLive checks the stream and shows the reason with a **Retry** button:
+
+| Message is about | What to try |
+| --- | --- |
+| Access refused | All allowed connections may be in use, or the subscription has expired. Close other players and retry. |
+| Not found | The provider no longer offers this item. Refresh the source. |
+| No data | The provider answers but sends no picture or sound. Try again later or use another channel. |
+| Unsupported format | The browser can't decode this stream. Try another browser. |
+
+---
+
 ## Per-User Settings
 
 Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and synced server-side via `JellyLive/user-state`):

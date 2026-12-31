@@ -681,6 +681,92 @@
   box-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.35);
 }
 
+.lf-vod-watched {
+  position: absolute;
+  top: 0.375rem;
+  left: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  padding: 0.1875rem 0.3125rem;
+  border-radius: 0.375rem;
+  background: rgba(10, 14, 22, 0.78);
+  border: 0.0625rem solid rgba(255, 255, 255, 0.14);
+  color: #4ade80;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lf-vod-watched[hidden] {
+  display: none;
+}
+
+.lf-vod-watched .lf-ico {
+  width: 0.6875rem;
+  height: 0.6875rem;
+  flex: none;
+}
+
+.lf-vod-card.is-watched .lf-vod-poster,
+.lf-vod-card.is-watched .lf-vod-poster-empty {
+  opacity: 0.55;
+}
+
+.lf-vod-list .lf-vod-watched {
+  top: 0.4375rem;
+  left: 0.4375rem;
+  padding: 0.125rem 0.1875rem;
+}
+
+.lf-vod-compact .lf-vod-watched {
+  top: 1.625rem;
+  left: 0.25rem;
+  padding: 0.125rem 0.25rem;
+}
+
+.lf-watch-btn {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--lf-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.lf-watch-btn:hover {
+  background: var(--lf-surface-hover);
+}
+
+.lf-watch-btn.is-watched {
+  color: #22c55e;
+}
+
+.lf-watch-btn .lf-ico {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.lf-ep-item .lf-watch-btn {
+  width: 2.125rem;
+  height: 2.125rem;
+}
+
+.lf-ep-item.is-watched > span:first-child {
+  opacity: 0.6;
+}
+
+.lf-season-watch-btn {
+  margin-left: auto;
+}
+
 .lf-vod-rating .lf-ico {
   width: 0.6875rem;
   height: 0.6875rem;

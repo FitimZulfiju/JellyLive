@@ -21,8 +21,8 @@ JellyLive/
 │   └── Services/                         # M3uSourceClient, XtreamClient, StalkerClient, SourceAutoDetector,
 │                                         # SourceFilterHelper, StreamProxyService, TextNormalize
 ├── Jellyfin.Plugin.JellyLive/            # Single-DLL Jellyfin plugin (.NET 10)
-├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (123 tests)
-├── tests/                                # Node.js unit/contract tests (26 tests) & Playwright E2E smoke
+├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (155 tests)
+├── tests/                                # Node.js unit/contract tests (29 tests) & Playwright E2E smoke
 └── docs/                                 # Tabbed documentation (PLUGIN, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)
 ```
 
@@ -42,7 +42,7 @@ Jellyfin.Plugin.JellyLive/
 │   ├── SourcesController.cs              # /JellyLive/sources CRUD, edit, filters, views, sync, live/vod/series/epg
 │   ├── StreamController.cs               # /JellyLive/stream/{sourceId}/{kind}/{itemId} & /seg/{token}
 │   ├── TmdbController.cs                 # /JellyLive/tmdb/lookup, test-key, detect-key, cache status/clear
-│   └── UserStateController.cs            # /JellyLive/user-state per-user favorites, recents & UI prefs
+│   └── UserStateController.cs            # /JellyLive/user-state per-user favorites, recents, watched & UI prefs
 ├── Models/
 │   └── SourceModels.cs                   # Source configs, redacted DTOs, paged VOD/Series & EPG models
 ├── Configuration/
@@ -55,16 +55,18 @@ Jellyfin.Plugin.JellyLive/
 │   ├── StalkerClient.cs                  # Stalker/Ministra client (probing, MAG headers, chunked VOD/Series)
 │   ├── SourceAutoDetector.cs             # URL & multi-line block auto-detector
 │   ├── SourceFilterHelper.cs             # Server-side category/item filter enforcement
+│   ├── SourceAccess.cs                   # Which sources and views a Jellyfin user may use
 │   ├── SourceCatalogService.cs           # Cached catalog orchestrator, sync progress & M3U/Xtream auto EPG
 │   ├── StreamProxyService.cs             # Same-origin proxy with HMAC-signed HLS segment rewriting
 │   ├── TmdbMetadataService.cs            # Title normalizer, multi-pass TMDB lookup & cache
-│   ├── UserStateService.cs               # Atomic per-user JSON state (favorites, recents, UI prefs)
+│   ├── UserStateService.cs               # Atomic per-user JSON state (favorites, recents, watched, UI prefs)
 │   ├── XmltvEpgService.cs                # XMLTV (.xml / .xml.gz) parser & per-URL-set cache
 │   └── FileTransformationRegistrar.cs    # Reflection hook into File Transformation for index.html injection
 └── Web/
     ├── js/                               # Ordered modules concatenated into /JellyLive/app.js
     │   ├── 01-state-theme.js
     │   ├── 02-prefs-activity.js
+    │   ├── 02b-watched.js
     │   ├── 03-api-playback.js
     │   ├── 04-live-epg.js
     │   ├── 05-vod.js
@@ -109,10 +111,10 @@ Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 All suites run locally and in GitHub Actions CI on every push and PR:
 
 ```bash
-# Plugin C# xUnit backend tests (123 tests)
+# Plugin C# xUnit backend tests (155 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
-# Node.js frontend utility, CSS invariant & metadata tests (26 tests)
+# Node.js frontend utility, CSS invariant & metadata tests (29 tests)
 node --test tests/app.test.js
 
 # Playwright Chromium E2E smoke test

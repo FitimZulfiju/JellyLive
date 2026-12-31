@@ -106,6 +106,23 @@
         gap: 7px;
       }
 
+      #JellyLiveConfigPage .lf-cfg-secret {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      #JellyLiveConfigPage .lf-cfg-secret input {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      #JellyLiveConfigPage .lf-cfg-secret-btn {
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 0.375rem 0.625rem;
+      }
+
       #JellyLiveConfigPage .lf-spin {
         animation: lf-cfg-spin 0.9s linear infinite;
       }
@@ -396,7 +413,10 @@
               </div>
               <div class="inputContainer jl-xt-only" style="margin-bottom:0;">
                 <label class="inputLabel inputLabelUnfocused" for="JlSrcPass">Password</label>
-                <input id="JlSrcPass" type="password" is="emby-input" autocomplete="new-password" />
+                <div class="lf-cfg-secret">
+                  <input id="JlSrcPass" type="password" is="emby-input" autocomplete="new-password" />
+                  <button type="button" class="raised emby-button lf-cfg-secret-btn" data-secret="password"></button>
+                </div>
               </div>
               <div class="inputContainer jl-st-only" style="margin-bottom:0;display:none;">
                 <label class="inputLabel inputLabelUnfocused" for="JlSrcMac">MAC Address</label>
@@ -443,7 +463,10 @@
                   </div>
                   <div class="inputContainer" style="margin-bottom:0;">
                     <label class="inputLabel inputLabelUnfocused" for="JlSrcStPass">Password (optional)</label>
-                    <input id="JlSrcStPass" type="password" is="emby-input" autocomplete="new-password" />
+                    <div class="lf-cfg-secret">
+                      <input id="JlSrcStPass" type="password" is="emby-input" autocomplete="new-password" />
+                      <button type="button" class="raised emby-button lf-cfg-secret-btn" data-secret="password"></button>
+                    </div>
                   </div>
                   <div class="inputContainer" style="margin-bottom:0;">
                     <label class="inputLabel inputLabelUnfocused" for="JlSrcTz">Timezone</label>
@@ -530,7 +553,10 @@
               </div>
               <div class="inputContainer" style="margin-bottom:0;">
                 <label class="inputLabel inputLabelUnfocused" for="JellyLiveTmdbKey">TMDB API Key (v3)</label>
-                <input id="JellyLiveTmdbKey" type="password" is="emby-input" placeholder="Paste your TMDB v3 API key" autocomplete="new-password" />
+                <div class="lf-cfg-secret">
+                  <input id="JellyLiveTmdbKey" type="password" is="emby-input" placeholder="Paste your TMDB v3 API key" autocomplete="new-password" />
+                  <button type="button" class="raised emby-button lf-cfg-secret-btn" data-secret="API key"></button>
+                </div>
               </div>
               <div class="selectContainer" style="margin-bottom:0;position:relative;">
                 <label class="selectLabel" for="JellyLiveTmdbRegion">Region</label>
@@ -873,6 +899,7 @@
 
         page.addEventListener("pageshow", function () {
           Dashboard.showLoadingMsg();
+          hideSecrets();
           ApiClient.getPluginConfiguration(pluginId).then(function (config) {
             page.querySelector("#JellyLiveEnabled").checked = config.Enabled !== false;
             page.querySelector("#JellyLiveReplaceDefault").checked = config.ReplaceDefaultLiveTvView !== false;
@@ -1240,7 +1267,29 @@
           el.style.color = isErr ? "#f87171" : "#86efac";
         }
 
+        const SVG_EYE = '<svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+        const SVG_EYE_OFF = '<svg class="lf-cfg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A11 11 0 0 1 12 19C5 19 1 12 1 12a20 20 0 0 1 5.1-5.9M9.9 5.1A10 10 0 0 1 12 5c7 0 11 7 11 7a20 20 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+        function setSecretVisible(btn, visible) {
+          btn.previousElementSibling.type = visible ? "text" : "password";
+          btn.innerHTML = visible ? SVG_EYE_OFF : SVG_EYE;
+          btn.title = (visible ? "Hide " : "Show ") + btn.dataset.secret;
+          btn.setAttribute("aria-label", btn.title);
+        }
+
+        function hideSecrets() {
+          page.querySelectorAll(".lf-cfg-secret-btn").forEach(function (btn) { setSecretVisible(btn, false); });
+        }
+
+        page.querySelectorAll(".lf-cfg-secret-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setSecretVisible(btn, btn.previousElementSibling.type === "password");
+          });
+        });
+        hideSecrets();
+
         function resetSourceForm() {
+          hideSecrets();
           delete page.dataset.autoType;
           page.querySelector("#JlSrcId").value = "";
           page.querySelector("#JlSrcName").value = "";
@@ -1248,7 +1297,6 @@
           setSourceUrlValue("");
           page.querySelector("#JlSrcUser").value = "";
           page.querySelector("#JlSrcPass").value = "";
-          page.querySelector("#JlSrcPass").placeholder = "";
           page.querySelector("#JlSrcMac").value = "";
           page.querySelector("#JlSrcSn").value = "";
           page.querySelector("#JlSrcGenDevIds").checked = false;
@@ -1356,8 +1404,8 @@
                   }
                   setSourceUrlValue(cfg.url || "");
                   page.querySelector("#JlSrcUser").value = cfg.username || "";
-                  page.querySelector("#JlSrcPass").value = "";
-                  page.querySelector("#JlSrcPass").placeholder = cfg.hasPassword ? "(leave blank to keep existing)" : "";
+                  hideSecrets();
+                  page.querySelector("#JlSrcPass").value = cfg.type === 2 ? "" : (cfg.password || "");
                   page.querySelector("#JlSrcMac").value = cfg.macAddress || "";
                   page.querySelector("#JlSrcSn").value = cfg.serialNumber || "";
                   page.querySelector("#JlSrcGenDevIds").checked = false;
@@ -1366,7 +1414,7 @@
                   page.querySelector("#JlSrcSig").value = cfg.signature || "";
                   page.querySelector("#JlSrcSig2").value = cfg.signature2 || "";
                   page.querySelector("#JlSrcStUser").value = cfg.type === 2 ? (cfg.username || "") : "";
-                  page.querySelector("#JlSrcStPass").value = "";
+                  page.querySelector("#JlSrcStPass").value = cfg.type === 2 ? (cfg.password || "") : "";
                   page.querySelector("#JlSrcTz").value = cfg.timezone || "UTC";
                   page.querySelector("#JlSrcLang").value = cfg.language || "en";
                   page.querySelector("#JlSrcUa").value = cfg.userAgent || "";

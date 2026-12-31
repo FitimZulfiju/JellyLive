@@ -14,7 +14,10 @@ public sealed partial class StreamProxyService
 
     private const int MaxRedirects = 5;
     private const int MaxPlaylistBytes = 8 * 1024 * 1024;
+    private const int MaxDiagnosePlaylistBytes = 1024 * 1024;
+    private const int MaxPlaylistDepth = 2;
     private const string ProxyUserAgent = "VLC/3.0.20 LibVLC/3.0.20";
+    private static readonly TimeSpan DiagnoseTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan TokenTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan HlsIdleTimeout = TimeSpan.FromSeconds(45);
@@ -43,35 +46,52 @@ public sealed partial class StreamProxyService
     public static string EffectiveUserAgent(string? userAgent)
         => string.IsNullOrWhiteSpace(userAgent) ? ProxyUserAgent : userAgent.Trim();
 
+    /// <summary>
+    /// The status a browser may see for a provider status. Browsers treat a 407 as a broken connection
+    /// and hide it from the page, so the player could never tell the user what happened.
+    /// </summary>
+    public static int ClientStatusCode(int providerStatus)
+        => providerStatus == StatusCodes.Status407ProxyAuthenticationRequired ? StatusCodes.Status403Forbidden : providerStatus;
+
+    /// <summary>What a provider status means for the user, or null when it is not an error.</summary>
+    public static (string Kind, string Message)? ExplainHttpError(int status) => status switch
+    {
+        401 or 403 => ("auth", "The provider refused access (credentials expired, IP/VPN blocked, or max connections reached)."),
+        407 or 456 or 458 or 460 or 461 => ("auth",
+            $"The provider refused this stream (HTTP {status}). Common reasons: all allowed connections are in use, the subscription expired, or your IP address is blocked. Close other players and retry."),
+        404 or 410 => ("not_found", "This channel is offline or no longer available from the provider."),
+        429 => ("rate_limit", "Too many requests or active connections to the provider. Close other streams and retry."),
+        451 => ("auth", "The provider does not offer this stream in your region (HTTP 451)."),
+        511 => ("auth", "The provider blocked this network/VPN IP (HTTP 511). Try turning VPN off or switching servers."),
+        >= 500 => ("server_error", "The provider's server returned an error. This channel is likely down on their side."),
+        >= 400 => ("refused", $"The provider rejected the request for this stream (HTTP {status})."),
+        _ => null
+    };
+
     public async Task<StreamDiagnosticResult> DiagnoseStreamAsync(
         string targetUrl,
         CancellationToken cancellationToken = default,
         string? userAgent = null,
         IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
-        var ua = EffectiveUserAgent(userAgent);
-        var host = RedactedHost(targetUrl);
-        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            return new StreamDiagnosticResult(
-                host,
-                false,
-                null,
-                null,
-                "unknown",
-                "invalid_url",
-                "This channel has an invalid or unsupported stream address.");
-        }
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(DiagnoseTimeout);
+        return await DiagnoseUrlAsync(targetUrl, EffectiveUserAgent(userAgent), extraHeaders, MaxPlaylistDepth, cts.Token).ConfigureAwait(false);
+    }
 
+    private async Task<StreamDiagnosticResult> DiagnoseUrlAsync(
+        string targetUrl,
+        string ua,
+        IReadOnlyDictionary<string, string>? extraHeaders,
+        int playlistDepth,
+        CancellationToken cancellationToken)
+    {
+        var host = RedactedHost(targetUrl);
         var currentUrl = targetUrl;
         HttpResponseMessage? response = null;
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(6));
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(6);
 
             for (var redirects = 0; redirects <= MaxRedirects; redirects++)
             {
@@ -79,15 +99,20 @@ public sealed partial class StreamProxyService
                     || (stepUri.Scheme != Uri.UriSchemeHttp && stepUri.Scheme != Uri.UriSchemeHttps))
                 {
                     return new StreamDiagnosticResult(
-                        RedactedHost(currentUrl), false, null, null, "unknown", "invalid_url",
-                        "This channel redirected to an unsupported stream address.");
+                        host, false, null, null, "unknown", "invalid_url",
+                        redirects == 0
+                            ? "This channel has an invalid or unsupported stream address."
+                            : "This channel redirected to an unsupported stream address.");
                 }
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, stepUri);
                 req.Headers.TryAddWithoutValidation("User-Agent", ua);
                 ApplyExtraHeaders(req, extraHeaders);
-                req.Headers.Range = new RangeHeaderValue(0, 1024);
-                response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                if (!HasPlaylistPath(stepUri))
+                {
+                    req.Headers.Range = new RangeHeaderValue(0, 1023);
+                }
+                response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 var code = (int)response.StatusCode;
                 if (code is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is not null)
                 {
@@ -112,76 +137,75 @@ public sealed partial class StreamProxyService
 
             var status = (int)response.StatusCode;
             var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? string.Empty;
+            if (ExplainHttpError(status) is { } httpError)
+            {
+                return new StreamDiagnosticResult(host, true, status, contentType, "unknown", httpError.Kind, httpError.Message);
+            }
+
+            // A provider can answer "200 OK" and still send nothing, or a web page: only the content tells
+            var head = await ReadStartAsync(response.Content, 512, cancellationToken).ConfigureAwait(false);
+            if (head.Length == 0)
+            {
+                return new StreamDiagnosticResult(
+                    host, true, status, contentType, "unknown", "no_data",
+                    "The provider accepted the request but sent no video. This channel is most likely off air right now.");
+            }
+
             var pathLower = Uri.TryCreate(currentUrl, UriKind.Absolute, out var finalUri)
                 ? finalUri.AbsolutePath.ToLowerInvariant()
                 : string.Empty;
-
-            if (status is 401 or 403)
-            {
-                return new StreamDiagnosticResult(
-                    host, true, status, contentType, "unknown", "auth",
-                    "The provider refused access (credentials expired, IP/VPN blocked, or max connections reached).");
-            }
-            if (status == 404)
-            {
-                return new StreamDiagnosticResult(
-                    host, true, status, contentType, "unknown", "not_found",
-                    "This channel is offline or no longer available from the provider.");
-            }
-            if (status == 429)
-            {
-                return new StreamDiagnosticResult(
-                    host, true, status, contentType, "unknown", "rate_limit",
-                    "Too many requests or active connections to the provider. Close other streams and retry.");
-            }
-            if (status >= 500)
-            {
-                return new StreamDiagnosticResult(
-                    host, true, status, contentType, "unknown", "server_error",
-                    "The provider's server returned an error. This channel is likely down on their side.");
-            }
-            if (contentType.Contains("text/html", StringComparison.Ordinal))
+            var format = DetectFormat(head, contentType, pathLower);
+            if (format == "html")
             {
                 return new StreamDiagnosticResult(
                     host, true, status, contentType, "html", "html_block",
                     "The provider returned a web page instead of a video stream (possibly geo-blocked or login expired).");
             }
 
-            var format = contentType.Contains("mpegurl", StringComparison.Ordinal)
-                ? "hls"
-                : contentType.Contains("mp2t", StringComparison.Ordinal)
-                    ? "mpegts"
-                    : contentType.Contains("matroska", StringComparison.Ordinal)
-                        ? "mkv"
-                        : contentType.Contains("mp4", StringComparison.Ordinal)
-                            ? "mp4"
-                            : pathLower.EndsWith(".m3u8", StringComparison.Ordinal)
-                                ? "hls"
-                                : pathLower.EndsWith(".ts", StringComparison.Ordinal)
-                                    ? "mpegts"
-                                    : pathLower.EndsWith(".mkv", StringComparison.Ordinal)
-                                        ? "mkv"
-                                        : pathLower.EndsWith(".mp4", StringComparison.Ordinal)
-                                            ? "mp4"
-                                            : "unknown";
+            if (format == "hls" && playlistDepth > 0 && Encoding.UTF8.GetString(head).TrimStart('\uFEFF', ' ', '\r', '\n').StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = await ReadStartAsync(response.Content, MaxDiagnosePlaylistBytes, cancellationToken).ConfigureAwait(false);
+                var entry = FindPlaylistEntry(Encoding.UTF8.GetString([.. head, .. rest]), currentUrl);
+                if (entry is null)
+                {
+                    return new StreamDiagnosticResult(
+                        host, true, status, contentType, "hls", "no_data",
+                        "The provider sent an empty playlist. This channel is most likely off air right now.");
+                }
 
-            var friendly = format == "mpegts"
-                ? "The stream is online (MPEG-TS), but your browser couldn't decode it. Check codec support or try standard Jellyfin Live TV."
-                : format == "mkv"
-                    ? "The stream is online (MKV), which this browser cannot play directly."
-                    : format == "hls"
-                        ? "The stream is online (HLS), but playback stalled or the video/audio codec isn't supported in this browser."
-                        : "The provider responded, but the stream format or codec could not be played in this browser.";
+                // Close this connection first: some providers allow only one
+                response.Dispose();
+                response = null;
+                var inner = await DiagnoseUrlAsync(entry, ua, extraHeaders, playlistDepth - 1, cancellationToken).ConfigureAwait(false);
+                if (inner.ErrorKind != "ok")
+                {
+                    return inner with { DetectedFormat = "hls" };
+                }
+            }
+
+            var friendly = format switch
+            {
+                "mpegts" => "The stream is online (MPEG-TS), but your browser couldn't decode it. Check codec support or try standard Jellyfin Live TV.",
+                "mkv" => "The stream is online (MKV), which this browser cannot play directly.",
+                "hls" => "The stream is online (HLS), but playback stalled or the video/audio codec isn't supported in this browser.",
+                _ => "The provider responded, but the stream format or codec could not be played in this browser."
+            };
 
             return new StreamDiagnosticResult(host, true, status, contentType, format, "ok", friendly);
+        }
+        catch (OperationCanceledException) when (response is not null)
+        {
+            return new StreamDiagnosticResult(
+                host, true, (int)response.StatusCode, response.Content.Headers.ContentType?.MediaType, "unknown", "no_data",
+                "The provider accepted the request but sent no video. This channel is most likely off air right now.");
         }
         catch (OperationCanceledException)
         {
             return new StreamDiagnosticResult(
                 host, false, null, null, "unknown", "timeout",
-                "The provider took too long to respond (timed out after 6s). It may be offline or blocked without a VPN.");
+                $"The provider took too long to respond (timed out after {DiagnoseTimeout.TotalSeconds:0}s). It may be offline or blocked without a VPN.");
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             return new StreamDiagnosticResult(
                 host, false, null, null, "unknown", "network",
@@ -197,6 +221,59 @@ public sealed partial class StreamProxyService
         {
             response?.Dispose();
         }
+    }
+
+    private static bool HasPlaylistPath(Uri uri)
+        => uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.EndsWith(".m3u", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<byte[]> ReadStartAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
+    {
+        // The content hands out the same stream every time, so a second call reads on from here
+        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[maxBytes];
+        var length = await stream.ReadAtLeastAsync(buffer, maxBytes, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+        return buffer[..length];
+    }
+
+    private static string DetectFormat(ReadOnlySpan<byte> head, string contentType, string pathLower)
+    {
+        var start = Encoding.ASCII.GetString(head[..Math.Min(head.Length, 64)]).TrimStart('?', ' ', '\t', '\r', '\n');
+        if (start.StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase)) return "hls";
+        if (head[0] == 0x47 && (head.Length <= 188 || head[188] == 0x47)) return "mpegts";
+        if (head.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return "mkv";
+        if (head.Length >= 8 && head[4..8].SequenceEqual("ftyp"u8)) return "mp4";
+        if (start.StartsWith('<')
+            || (contentType.Contains("text/html", StringComparison.Ordinal) && !head.Contains((byte)0)))
+        {
+            return "html";
+        }
+
+        if (contentType.Contains("mpegurl", StringComparison.Ordinal)) return "hls";
+        if (contentType.Contains("mp2t", StringComparison.Ordinal)) return "mpegts";
+        if (contentType.Contains("matroska", StringComparison.Ordinal)) return "mkv";
+        if (contentType.Contains("mp4", StringComparison.Ordinal)) return "mp4";
+        return Path.GetExtension(pathLower) switch
+        {
+            ".m3u8" => "hls",
+            ".ts" => "mpegts",
+            ".mkv" => "mkv",
+            ".mp4" => "mp4",
+            _ => "unknown"
+        };
+    }
+
+    /// <summary>The first variant of a master playlist, or the newest segment of a media playlist.</summary>
+    private static string? FindPlaylistEntry(string playlist, string baseUrl)
+    {
+        var entries = playlist.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => !line.StartsWith('#'))
+            .ToList();
+        if (entries.Count == 0) return null;
+        // The last line can be cut off when the server only sent the requested range
+        var complete = playlist.EndsWith('\n') || entries.Count == 1 ? entries : entries[..^1];
+        var entry = playlist.Contains("#EXT-X-STREAM-INF", StringComparison.OrdinalIgnoreCase) ? complete[0] : complete[^1];
+        return Uri.TryCreate(new Uri(baseUrl), entry, out var absolute) ? absolute.AbsoluteUri : null;
     }
 
     private static string RedactedHost(string rawUrl)
@@ -343,6 +420,7 @@ public sealed partial class StreamProxyService
             CreateNoWindow = true
         };
         psi.ArgumentList.Add("-hide_banner");
+        psi.ArgumentList.Add("-nostats");
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("info");
         psi.ArgumentList.Add("-user_agent");
@@ -385,27 +463,25 @@ public sealed partial class StreamProxyService
             return;
         }
 
-        if (!string.IsNullOrEmpty(durationCacheKey))
+        // Read stderr to the end, also after the duration was found: when its pipe is full, ffmpeg stops
+        // writing the video too and playback freezes after a few minutes.
+        var errReader = proc.StandardError;
+        _ = Task.Run(async () =>
         {
-            var errReader = proc.StandardError;
-            _ = Task.Run(async () =>
+            try
             {
-                try
+                var wanted = !string.IsNullOrEmpty(durationCacheKey);
+                string? line;
+                while ((line = await errReader.ReadLineAsync().ConfigureAwait(false)) is not null)
                 {
-                    string? line;
-                    while ((line = await errReader.ReadLineAsync().ConfigureAwait(false)) is not null)
-                    {
-                        var secs = ParseFfmpegDurationSeconds(line);
-                        if (secs.HasValue)
-                        {
-                            _streamDurations[durationCacheKey] = secs.Value;
-                            break;
-                        }
-                    }
+                    if (!wanted) continue;
+                    if (ParseFfmpegDurationSeconds(line) is not { } secs) continue;
+                    _streamDurations[durationCacheKey!] = secs;
+                    wanted = false;
                 }
-                catch { /* ignore stderr reader exit */ }
-            });
-        }
+            }
+            catch { /* ffmpeg exited */ }
+        });
 
         try
         {
@@ -537,6 +613,12 @@ public sealed partial class StreamProxyService
                     (int)response.StatusCode,
                     string.IsNullOrEmpty(contentType) ? "none" : contentType,
                     ua);
+                // The body is the provider's error page, which nobody needs and which must not run on this site
+                httpContext.Response.StatusCode = ClientStatusCode((int)response.StatusCode);
+                httpContext.Response.Headers["X-JellyLive-Upstream-Status"] = ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
+                httpContext.Response.Headers.CacheControl = "no-store";
+                httpContext.Response.Headers["Access-Control-Allow-Origin"] = "*";
+                return;
             }
             else
             {
@@ -607,7 +689,13 @@ public sealed partial class StreamProxyService
             httpContext.Response.StatusCode = (int)response.StatusCode;
             httpContext.Response.Headers.CacheControl = "no-store";
             httpContext.Response.Headers["Access-Control-Allow-Origin"] = "*";
-            httpContext.Response.ContentType = string.IsNullOrEmpty(contentType) ? "video/mp2t" : contentType;
+            // Some providers label video as HTML. A real web page from them must not run on this site either.
+            httpContext.Response.ContentType = contentType switch
+            {
+                "" => "video/mp2t",
+                "text/html" or "application/xhtml+xml" => "application/octet-stream",
+                _ => contentType
+            };
 
             if (response.Content.Headers.ContentLength.HasValue)
             {

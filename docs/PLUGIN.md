@@ -21,6 +21,8 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 - **Direct IPTV Sources:** Standalone **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** sources with auto-detect, editing, per-user **Source Views**, and server-enforced category/channel filtering with optional PIN protection — no native tuner or `.strm` bloat required.
 - **Fast Loading & Caching:** Per-key request coalescing prevents duplicate catalog downloads, Stalker multi-page aggregation runs in parallel, and VOD/Series page-1 prefetch is deferred briefly after startup so initial Live TV loads stay instant.
 - **Unified Favorites & Recent:** Accessible from persistent top-bar **Favorites** (`★`) and **Recent** (`◷`) buttons next to `EPG`, displaying one grouped screen across Live TV, Movies, and Series (list view by default) with individual, **Clear group**, and top-bar **Clear all** controls — all synced via `/JellyLive/user-state`.
+- **Watched Marks:** Per-user watched state for movies, episodes, seasons, and series, set at 90% or by hand and synced via `/JellyLive/user-state/watched`. Items from the Jellyfin library use Jellyfin's own watched mark.
+- **Playback Error Reports:** Streams that are refused, missing, silent, or unsupported are checked on the server and shown with a reason and **Retry**.
 - **Automatic Native Live TV View:** Registers a lightweight placeholder channel via `ILiveTvService` only when enabled direct sources exist and no native tuner is configured (auto-triggering `RefreshGuide` on add/update/delete), keeping Jellyfin's native **Live TV** visible everywhere with JellyLive's own drawer/home entries as backup only.
 - **Player Modes & Controls:** Switch per user between **JellyLive OSD (Jellyfin-style)** *(default)* and **HTML5 Browser / Jellyfin Player**. Single-row icon-only control bars for both Live TV (**Stop**, **Guide**, **Prev**, **Next**, **Fullscreen**) and VOD (**Stop**, **Details**, **Episodes**, **Fullscreen**).
 - **Rich Series & Episodes UI:** Top horizontal Season selector chips (`icon · SEASON X · count`), clean `E01 · Title` episode formatting, per-episode expandable descriptions (desktop & mobile — tapping the description expands without starting playback), and an auto-sizing mobile Episodes bottom sheet.
@@ -42,7 +44,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 - **[User Guide](USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, and keyboard shortcuts.
 - **[Admin Guide](ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, migration, and troubleshooting.
-- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`123` .NET tests + Node + E2E smoke).
+- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`143` .NET tests + Node + E2E smoke).
 
 ## License
 

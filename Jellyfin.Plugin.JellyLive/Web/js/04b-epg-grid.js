@@ -194,7 +194,7 @@
             const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === ch.__sourceId);
             if ((srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) === false) return;
             const res = await apiJson(
-              `JellyLive/sources/${encodeURIComponent(ch.__sourceId)}/epg/${encodeURIComponent(ch.Id)}?limit=12`,
+              `JellyLive/sources/${encodeURIComponent(ch.__sourceId)}/epg/${encodeURIComponent(ch.Id)}?limit=${Math.max(12, totalHours * 2)}`,
               { silent: true }
             ).catch(() => null);
             if (reqId !== state.epgGridRequestId) return;

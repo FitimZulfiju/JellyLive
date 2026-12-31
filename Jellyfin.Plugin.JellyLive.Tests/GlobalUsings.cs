@@ -11,5 +11,7 @@ global using Microsoft.Extensions.Logging.Abstractions;
 global using Newtonsoft.Json.Linq;
 global using System.IO.Compression;
 global using System.Net;
+global using System.Security.Claims;
 global using System.Text;
+global using System.Text.Json;
 global using Xunit;

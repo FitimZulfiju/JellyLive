@@ -212,6 +212,9 @@ public sealed class XtreamClient
         return result;
     }
 
+    private static int? ParseSeason(string? raw) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
     public async Task<SourceSeriesInfoDto?> GetSeriesInfoAsync(
         IptvSourceConfig source,
         string seriesId,
@@ -222,44 +225,45 @@ public sealed class XtreamClient
             BuildApiUrl(source, "get_series_info", new Dictionary<string, string> { ["series_id"] = seriesId }),
             cancellationToken).ConfigureAwait(false);
 
-        var info = json["info"];
+        var info = json["info"] as JObject; // PHP panels send [] when it is empty
         var seasonsMap = new SortedDictionary<int, List<SourceEpisodeDto>>();
 
-        if (json["episodes"] is JObject epObj)
+        // Usually an object keyed by season number; some panels send an array of seasons or a flat episode list.
+        IEnumerable<(int? Season, JArray? Episodes)> groups = json["episodes"] switch
         {
-            foreach (var prop in epObj.Properties())
+            JObject bySeason => bySeason.Properties().Select(p => (ParseSeason(p.Name), p.Value as JArray)),
+            JArray list when list.Any(x => x is JArray) => list.Select((x, i) => ((int?)(ParseSeason((x as JArray)?.FirstOrDefault()?["season"]?.ToString()) ?? i + 1), x as JArray)),
+            JArray flat => [(null, flat)],
+            _ => []
+        };
+        foreach (var (groupSeason, epArr) in groups)
+        {
+            if (epArr is null) continue;
+            foreach (var ep in epArr)
             {
-                if (!int.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seasonNum))
-                {
-                    seasonNum = 1;
-                }
-
-                if (prop.Value is not JArray epArr) continue;
+                var seasonNum = groupSeason ?? ParseSeason(ep["season"]?.ToString()) ?? 1;
                 if (!seasonsMap.TryGetValue(seasonNum, out var list))
                 {
                     list = [];
                     seasonsMap[seasonNum] = list;
                 }
 
-                foreach (var ep in epArr)
-                {
-                    var epId = ep["id"]?.ToString()?.Trim();
-                    if (string.IsNullOrEmpty(epId)) continue;
+                var epId = ep["id"]?.ToString()?.Trim();
+                if (string.IsNullOrEmpty(epId)) continue;
 
-                    var ext = EmptyToNull(ep["container_extension"]?.ToString()) ?? "mp4";
-                    int.TryParse(ep["episode_num"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var epNum);
-                    var epInfo = ep["info"];
+                var ext = EmptyToNull(ep["container_extension"]?.ToString()) ?? "mp4";
+                int.TryParse(ep["episode_num"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var epNum);
+                var epInfo = ep["info"] as JObject;
 
-                    list.Add(new SourceEpisodeDto(
-                        Id: epId,
-                        SeasonNumber: seasonNum,
-                        EpisodeNumber: epNum,
-                        Title: EmptyToNull(ep["title"]?.ToString()) ?? $"Episode {epNum}",
-                        Overview: EmptyToNull(epInfo?["plot"]?.ToString()),
-                        Duration: EmptyToNull(epInfo?["duration"]?.ToString()),
-                        ContainerExtension: ext,
-                        StreamUrl: BuildEpisodeStreamUrl(source, epId, ext)));
-                }
+                list.Add(new SourceEpisodeDto(
+                    Id: epId,
+                    SeasonNumber: seasonNum,
+                    EpisodeNumber: epNum,
+                    Title: EmptyToNull(ep["title"]?.ToString()) ?? $"Episode {epNum}",
+                    Overview: EmptyToNull(epInfo?["plot"]?.ToString()),
+                    Duration: EmptyToNull(epInfo?["duration"]?.ToString()),
+                    ContainerExtension: ext,
+                    StreamUrl: BuildEpisodeStreamUrl(source, epId, ext)));
             }
         }
 

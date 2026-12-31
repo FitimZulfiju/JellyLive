@@ -332,7 +332,6 @@
       const updated = { ...current, playerMode: nextMode };
       saveStoredUiSettings(updated);
       syncUserState("JellyLive/user-state", "PUT", {
-        recents: getRecents(),
         uiPrefs: {
           theme: updated.theme,
           epgHours: updated.epgHours,
@@ -359,7 +358,6 @@
       saveStoredUiSettings(prefs);
       applyUiSettings(prefs, { applyDefaultTab: false });
       syncUserState("JellyLive/user-state", "PUT", {
-        recents: getRecents(),
         uiPrefs: {
           theme: prefs.theme,
           epgHours: prefs.epgHours,

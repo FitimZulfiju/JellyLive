@@ -40,7 +40,8 @@
     };
     const next = [entry, ...getVodRecents().filter((r) => String(r.Id) !== String(entry.Id))].slice(0, 25);
     try { localStorage.setItem(vodRecentsKey(), JSON.stringify(next)); } catch { /* noop */ }
-    syncVodUserState();
+    syncVodChange("recents", { item: entry });
+    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
   }
 
   function clearVodRecents() {
@@ -49,12 +50,13 @@
       void loadVodItems(true);
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("recents", { clear: true });
   }
 
   function clearVodRecentsByKind(kind) {
     const isMusic = (t) => ["Audio", "MusicAlbum", "AudioBook"].includes(String(t || ""));
-    const next = getVodRecents().filter((r) => {
+    const before = getVodRecents();
+    const next = before.filter((r) => {
       if (kind === "series") return r.Type !== "Series";
       if (kind === "music") return !isMusic(r.Type);
       return r.Type === "Series" || isMusic(r.Type);
@@ -67,7 +69,7 @@
       void loadVodItems(true);
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("recents", { removeIds: removedIds(before, next) });
   }
 
   function clearVodFavs() {
@@ -76,12 +78,13 @@
       void loadVodItems(true);
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("favorites", { clear: true });
   }
 
   function clearVodFavsByKind(kind) {
     const isMusic = (t) => ["Audio", "MusicAlbum", "AudioBook"].includes(String(t || ""));
-    const next = getVodFavs().filter((f) => {
+    const before = getVodFavs();
+    const next = before.filter((f) => {
       if (kind === "series") return f.Type !== "Series";
       if (kind === "music") return !isMusic(f.Type);
       return f.Type === "Series" || isMusic(f.Type);
@@ -94,7 +97,7 @@
       void loadVodItems(true);
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("favorites", { removeIds: removedIds(before, next) });
   }
 
   function clearLiveFavs() {
@@ -109,7 +112,7 @@
     }
     for (const id of prevSet) {
       const syncId = key && key !== "jellyfin" ? `jl|${key}|${id}` : String(id);
-      syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId });
+      syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId, favorite: false });
     }
     renderCategories();
     renderChannels();
@@ -134,52 +137,21 @@
       else renderVodList();
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("recents", { removeIds: [String(itemId)] });
   }
 
   function vodBucketKeyForSource(sourceId = state.activeSourceId) {
     return resolveStorageSourceKey(sourceId) || "__JELLYFIN__";
   }
 
-  function readVodMap(prefix) {
-    const uid = getApi()?.getCurrentUserId?.() || "anon";
-    const fullPrefix = `jellylive:${prefix}:${uid}`;
-    const map = {};
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || (k !== fullPrefix && !k.startsWith(`${fullPrefix}:`))) continue;
-        const bucket = k === fullPrefix ? "__JELLYFIN__" : k.slice(fullPrefix.length + 1);
-        const raw = localStorage.getItem(k);
-        const arr = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(arr) && arr.length) map[bucket] = arr;
-      }
-    } catch { /* noop */ }
-    return map;
+  function removedIds(before, after) {
+    const kept = new Set(after.map((entry) => String(entry.Id)));
+    return before.map((entry) => String(entry.Id)).filter((id) => !kept.has(id));
   }
 
-  function mergeVodArrays(serverArr, localArr, cap) {
-    const seen = new Set();
-    const out = [];
-    for (const entry of [...(Array.isArray(serverArr) ? serverArr : []), ...(Array.isArray(localArr) ? localArr : [])]) {
-      const id = entry?.Id ?? entry?.id;
-      if (!id) continue;
-      const key = String(id);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(entry);
-      if (out.length >= cap) break;
-    }
-    return out;
-  }
-
-  function syncVodUserState() {
-    const favMap = readVodMap("vod-favs");
-    const recMap = readVodMap("vod-recents");
-    syncUserState("JellyLive/user-state", "PUT", {
-      vodFavorites: favMap,
-      vodRecents: recMap,
-    });
+  // Sends only the change: the list on this device may be older than the one on the server
+  function syncVodChange(list, change) {
+    syncUserState("JellyLive/user-state/vod", "POST", { list, bucket: vodBucketKeyForSource(), ...change });
   }
 
   function vodFavsKey() {
@@ -312,7 +284,7 @@
       localStorage.setItem(liveFavsKey(sourceId), JSON.stringify([...set]));
     } catch { /* noop */ }
     const syncId = key && key !== "jellyfin" ? `jl|${key}|${id}` : id;
-    syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId });
+    syncUserState("JellyLive/user-state/favorites/toggle", "POST", { itemId: syncId, favorite: added });
     return added;
   }
 
@@ -360,7 +332,7 @@
       renderVodList();
     }
     renderVodToolbar();
-    syncVodUserState();
+    syncVodChange("favorites", added ? { item: favs[0] } : { removeIds: [String(item.Id)] });
     return added;
   }
 
@@ -858,6 +830,12 @@
     apiJson(path, opts).catch(() => {});
   }
 
+  function recentSyncId(channelId) {
+    const raw = String(channelId);
+    const key = resolveStorageSourceKey(state.activeSourceId);
+    return !key || raw.startsWith("jl|") ? raw : `jl|${key}|${raw}`;
+  }
+
   function pushRecent(channelId) {
     const list = [channelId, ...getRecents().filter((id) => id !== channelId)].slice(0, 25);
     try {
@@ -865,11 +843,8 @@
     } catch {
       /* ignore */
     }
-    const raw = String(channelId);
-    const syncId = state.activeSourceId && state.activeSourceId !== "jellyfin" && !raw.startsWith("jl|")
-      ? `jl|${state.activeSourceId}|${raw}`
-      : raw;
-    syncUserState("JellyLive/user-state/recents", "POST", { itemId: syncId });
+    syncUserState("JellyLive/user-state/recents", "POST", { itemId: recentSyncId(channelId) });
+    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
   }
 
   function removeRecent(channelId) {
@@ -883,11 +858,7 @@
     } catch {
       /* ignore */
     }
-    const raw = String(channelId);
-    const syncId = state.activeSourceId && state.activeSourceId !== "jellyfin" && !raw.startsWith("jl|")
-      ? `jl|${state.activeSourceId}|${raw}`
-      : raw;
-    syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(syncId)}`, "DELETE");
+    syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(recentSyncId(channelId))}`, "DELETE");
     if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
   }
 
@@ -897,7 +868,9 @@
     } catch {
       /* ignore */
     }
-    syncUserState("JellyLive/user-state/recents", "DELETE");
+    // Only the history of the active source is cleared, the same as on this device
+    const sourceId = resolveStorageSourceKey(state.activeSourceId) || "__JELLYFIN__";
+    syncUserState(`JellyLive/user-state/recents?sourceId=${encodeURIComponent(sourceId)}`, "DELETE");
     if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
     clearActivity("clear-recents", "History cleared", "ok", 2800, "Recently watched history cleared.");
   }

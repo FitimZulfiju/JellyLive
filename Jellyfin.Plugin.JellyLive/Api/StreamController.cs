@@ -6,11 +6,13 @@ public sealed class StreamController : ControllerBase
 {
     private readonly SourceCatalogService _catalog;
     private readonly StreamProxyService _proxy;
+    private readonly IUserManager _userManager;
 
-    public StreamController(SourceCatalogService catalog, StreamProxyService proxy)
+    public StreamController(SourceCatalogService catalog, StreamProxyService proxy, IUserManager userManager)
     {
         _catalog = catalog;
         _proxy = proxy;
+        _userManager = userManager;
     }
 
     [HttpGet("{sourceId}/{kind}/{itemId}/probe")]
@@ -60,21 +62,8 @@ public sealed class StreamController : ControllerBase
         catch (HttpRequestException ex)
         {
             var code = ex.StatusCode.HasValue ? (int?)ex.StatusCode.Value : null;
-            var errorKind = code switch
-            {
-                401 or 403 or 456 or 460 or 461 or 511 => "auth",
-                429 => "rate_limit",
-                404 => "not_found",
-                >= 500 => "server_error",
-                _ => "network"
-            };
-            var msg = code switch
-            {
-                429 => "Too many requests to the provider (HTTP 429). Wait a minute and retry.",
-                456 or 460 or 461 => $"The provider rejected this stream session (HTTP {code}). Close other apps or check account/IP status.",
-                511 => "The provider blocked this network/VPN IP (HTTP 511). Try turning VPN off or switching servers.",
-                _ => $"The provider returned an error while resolving this channel{(code.HasValue ? $" (HTTP {code})" : "")}."
-            };
+            var (errorKind, msg) = (code is { } known ? StreamProxyService.ExplainHttpError(known) : null)
+                ?? ("network", "The provider could not be reached while resolving this channel.");
             return Ok(new
             {
                 host = "(portal)",
@@ -166,7 +155,7 @@ public sealed class StreamController : ControllerBase
         }
         catch (HttpRequestException ex)
         {
-            Response.StatusCode = ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : StatusCodes.Status502BadGateway;
+            Response.StatusCode = ResolveErrorStatus(ex);
             return;
         }
         if (string.IsNullOrWhiteSpace(targetUrl))
@@ -188,9 +177,10 @@ public sealed class StreamController : ControllerBase
         await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders, durKey).ConfigureAwait(false);
     }
 
-    private string? CurrentUserId()
-        => User?.FindFirst("Jellyfin-UserId")?.Value
-            ?? User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private static int ResolveErrorStatus(HttpRequestException ex)
+        => ex.StatusCode is { } status ? StreamProxyService.ClientStatusCode((int)status) : StatusCodes.Status502BadGateway;
+
+    private string? CurrentUserId() => SourceAccess.CurrentUserId(User);
 
     private async Task<(string? TargetUrl, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders)> ResolveTargetAsync(
         string sourceId,
@@ -199,7 +189,7 @@ public sealed class StreamController : ControllerBase
         string? ext,
         CancellationToken cancellationToken)
     {
-        var userId = CurrentUserId();
+        var userId = SourceAccess.RestrictedUserId(User, _userManager, _catalog);
         IptvSourceConfig source;
         try
         {
@@ -210,14 +200,16 @@ public sealed class StreamController : ControllerBase
             return (null, null, null);
         }
 
-        // Server-side enforcement: block direct URL playback of excluded categories or items
-        if (!await _catalog.IsItemAllowedForUserAsync(sourceId, kind, itemId, userId, cancellationToken).ConfigureAwait(false))
+        string? targetUrl = null;
+        var normKind = kind.Trim().ToLowerInvariant();
+
+        // Server-side enforcement: block direct URL playback of excluded categories or items.
+        // What plays under "series" is always an episode, so it is checked as one.
+        var accessKind = normKind == "series" ? "episode" : normKind;
+        if (!await _catalog.IsItemAllowedForUserAsync(sourceId, accessKind, itemId, userId, cancellationToken).ConfigureAwait(false))
         {
             return (null, null, null);
         }
-
-        string? targetUrl = null;
-        var normKind = kind.Trim().ToLowerInvariant();
 
         if (normKind == "live")
         {
@@ -299,7 +291,7 @@ public sealed class StreamController : ControllerBase
         }
         catch (HttpRequestException ex)
         {
-            return StatusCode(ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : StatusCodes.Status502BadGateway);
+            return StatusCode(ResolveErrorStatus(ex));
         }
         if (string.IsNullOrWhiteSpace(targetUrl))
         {

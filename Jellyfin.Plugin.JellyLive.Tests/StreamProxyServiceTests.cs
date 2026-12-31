@@ -62,6 +62,9 @@ public sealed class StreamProxyServiceTests
     [InlineData(System.Net.HttpStatusCode.NotFound, "text/plain", "not_found", "unknown")]
     [InlineData(System.Net.HttpStatusCode.TooManyRequests, "text/plain", "rate_limit", "unknown")]
     [InlineData(System.Net.HttpStatusCode.BadGateway, "text/plain", "server_error", "unknown")]
+    [InlineData(System.Net.HttpStatusCode.ProxyAuthenticationRequired, "text/html", "auth", "unknown")]
+    [InlineData((System.Net.HttpStatusCode)456, "text/plain", "auth", "unknown")]
+    [InlineData((System.Net.HttpStatusCode)418, "text/plain", "refused", "unknown")]
     [InlineData(System.Net.HttpStatusCode.OK, "text/html", "html_block", "html")]
     [InlineData(System.Net.HttpStatusCode.OK, "application/vnd.apple.mpegurl", "ok", "hls")]
     [InlineData(System.Net.HttpStatusCode.OK, "video/mp2t", "ok", "mpegts")]
@@ -91,6 +94,69 @@ public sealed class StreamProxyServiceTests
         Assert.DoesNotContain("secretuser", result.Host + result.FriendlyMessage);
         Assert.DoesNotContain("secretpass", result.Host + result.FriendlyMessage);
         Assert.DoesNotContain("supersecret", result.Host + result.FriendlyMessage);
+    }
+
+    [Theory]
+    [InlineData("", "video/mp2t", "no_data")]
+    [InlineData("<html>Subscription expired</html>", "video/mp2t", "html_block")]
+    [InlineData("#EXTM3U\n#EXT-X-VERSION:3\n", "application/vnd.apple.mpegurl", "no_data")]
+    public async Task DiagnoseStreamAsync_LooksAtTheContentOfASuccessfulAnswer(string body, string contentType, string expectedKind)
+    {
+        var handler = new StubHttpHandler(_ => Answer(System.Net.HttpStatusCode.OK, body, contentType));
+        var proxy = new StreamProxyService(new StubHttpClientFactory(handler));
+
+        var result = await proxy.DiagnoseStreamAsync("http://provider.invalid/live/1.ts");
+
+        Assert.Equal(expectedKind, result.ErrorKind);
+    }
+
+    [Theory]
+    [InlineData(407, "auth")]
+    [InlineData(200, "ok")]
+    public async Task DiagnoseStreamAsync_FollowsAPlaylistToItsNewestSegment(int segmentStatus, string expectedKind)
+    {
+        List<string> requested = [];
+        var handler = new StubHttpHandler(req =>
+        {
+            requested.Add(req.RequestUri!.AbsolutePath);
+            return req.RequestUri.AbsolutePath switch
+            {
+                "/live/1.m3u8" => Answer(System.Net.HttpStatusCode.OK, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhd/list.m3u8\n", "application/vnd.apple.mpegurl"),
+                "/live/hd/list.m3u8" => Answer(System.Net.HttpStatusCode.OK, "#EXTM3U\n#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n", "application/vnd.apple.mpegurl"),
+                _ => Answer((System.Net.HttpStatusCode)segmentStatus, "G" + new string('x', 187) + "Gx", "video/mp2t")
+            };
+        });
+        var proxy = new StreamProxyService(new StubHttpClientFactory(handler));
+
+        var result = await proxy.DiagnoseStreamAsync("http://provider.invalid/live/1.m3u8");
+
+        Assert.Equal(["/live/1.m3u8", "/live/hd/list.m3u8", "/live/hd/b.ts"], requested);
+        Assert.Equal(expectedKind, result.ErrorKind);
+        Assert.Equal("hls", result.DetectedFormat);
+    }
+
+    [Fact]
+    public async Task ProxyAsync_NeverPasses407OrTheProvidersErrorPageToTheBrowser()
+    {
+        var handler = new StubHttpHandler(_ => Answer(System.Net.HttpStatusCode.ProxyAuthenticationRequired, "<script>evil()</script>", "text/html"));
+        var proxy = new StreamProxyService(new StubHttpClientFactory(handler));
+        var context = new DefaultHttpContext();
+        using var body = new MemoryStream();
+        context.Response.Body = body;
+        context.Request.Method = "GET";
+
+        await proxy.ProxyAsync(context, "http://provider.invalid/live/1.ts");
+
+        Assert.Equal(403, context.Response.StatusCode);
+        Assert.Equal("407", context.Response.Headers["X-JellyLive-Upstream-Status"]);
+        Assert.Equal(0, body.Length);
+    }
+
+    private static HttpResponseMessage Answer(System.Net.HttpStatusCode status, string body, string contentType)
+    {
+        var response = new HttpResponseMessage(status) { Content = new StringContent(body) };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        return response;
     }
 
     [Fact]

@@ -5,7 +5,14 @@ public sealed record CategorySnapshot(
     IReadOnlyList<string> Categories,
     IReadOnlyDictionary<string, string> ByNumber,
     IReadOnlyDictionary<string, string> ByName,
-    int ChannelCount);
+    int ChannelCount,
+    DateTimeOffset? RetryAt = null)
+{
+    /// <summary>Whether the categories can still be served from memory. After a failed download they are retried early.</summary>
+    public bool IsFresh(int cacheMinutes)
+        => DateTimeOffset.UtcNow - UpdatedAt < TimeSpan.FromMinutes(cacheMinutes)
+            && (RetryAt is null || DateTimeOffset.UtcNow < RetryAt);
+}
 
 public sealed partial class M3uCategoryService
 {
@@ -30,7 +37,7 @@ public sealed partial class M3uCategoryService
     {
         var cacheMinutes = Math.Clamp(Plugin.Instance?.Configuration.CategoryCacheMinutes ?? 30, 1, 1440);
         var current = _cache;
-        if (!forceRefresh && current is not null && (DateTimeOffset.UtcNow - current.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+        if (!forceRefresh && current is not null && current.IsFresh(cacheMinutes))
         {
             return current;
         }
@@ -39,12 +46,12 @@ public sealed partial class M3uCategoryService
         try
         {
             current = _cache;
-            if (!forceRefresh && current is not null && (DateTimeOffset.UtcNow - current.UpdatedAt) < TimeSpan.FromMinutes(cacheMinutes))
+            if (!forceRefresh && current is not null && current.IsFresh(cacheMinutes))
             {
                 return current;
             }
 
-            var snapshot = await BuildSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await BuildSnapshotAsync(current, cancellationToken).ConfigureAwait(false);
             _cache = snapshot;
             return snapshot;
         }
@@ -54,12 +61,13 @@ public sealed partial class M3uCategoryService
         }
     }
 
-    private async Task<CategorySnapshot> BuildSnapshotAsync(CancellationToken cancellationToken)
+    private async Task<CategorySnapshot> BuildSnapshotAsync(CategorySnapshot? previous, CancellationToken cancellationToken)
     {
         var byNumber = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var categorySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var channelCount = 0;
+        var failed = 0;
 
         LiveTvOptions? liveTvOptions = null;
         try
@@ -87,10 +95,23 @@ public sealed partial class M3uCategoryService
 
                 channelCount += ParseM3u(content, byNumber, byName, categorySet);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The page was closed: don't remember a half-loaded list
+                throw;
+            }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "JellyLive: failed to parse M3U tuner {Url}", tuner.Url);
+                failed++;
+                _logger.LogWarning("JellyLive: failed to load M3U tuner from {Host}: {Reason}", HostForLog(tuner.Url), ex.Message);
             }
+        }
+
+        var retryAt = failed > 0 ? DateTimeOffset.UtcNow.AddMinutes(2) : (DateTimeOffset?)null;
+        if (channelCount == 0 && failed > 0 && previous is { ChannelCount: > 0 })
+        {
+            // Keep the categories we have until the tuner answers again
+            return previous with { UpdatedAt = DateTimeOffset.UtcNow, RetryAt = retryAt };
         }
 
         var orderedCategories = OrderCategories(categorySet);
@@ -105,7 +126,8 @@ public sealed partial class M3uCategoryService
             orderedCategories,
             byNumber,
             byName,
-            channelCount);
+            channelCount,
+            retryAt);
     }
 
     private async Task<string> LoadM3uAsync(string url, CancellationToken cancellationToken)
@@ -208,6 +230,10 @@ public sealed partial class M3uCategoryService
             .ThenBy(c => c, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>Only the host: tuner and guide addresses often contain a login.</summary>
+    internal static string HostForLog(string? url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? uri.Host : "a local file";
 
     public static string NormalizeName(string raw) =>
         string.Join(' ', raw.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

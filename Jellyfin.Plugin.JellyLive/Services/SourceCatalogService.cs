@@ -15,6 +15,8 @@ public sealed class SourceCatalogService
     private readonly ConcurrentDictionary<string, int> _stalkerPageSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SourceSyncStatusDto> _syncStatus = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _syncTokens = new(StringComparer.OrdinalIgnoreCase);
+    // Which series an episode belongs to, so episodes of a hidden series stay hidden too
+    private readonly ConcurrentDictionary<string, string> _episodeSeries = new(StringComparer.OrdinalIgnoreCase);
 
     public SourceCatalogService(M3uSourceClient m3uClient, XtreamClient xtreamClient, StalkerClient stalkerClient, XmltvEpgService xmltvEpg)
         : this(
@@ -159,11 +161,31 @@ public sealed class SourceCatalogService
         return _viewProvider().FirstOrDefault(v => v is not null && string.Equals(v.Id, viewId, StringComparison.OrdinalIgnoreCase));
     }
 
+    public bool HasAssignedView(string? userId)
+    {
+        var normUser = NormalizeUserId(userId);
+        return !string.IsNullOrEmpty(normUser)
+            && _viewProvider().Any(v => v is not null && v.Enabled && IsAssignedTo(v, normUser));
+    }
+
+    /// <summary>The user's own views per base source. Empty when the user works with the base sources directly.</summary>
+    public ILookup<string, string> GetAssignedViewIds(string? userId)
+    {
+        var normUser = NormalizeUserId(userId);
+        return _viewProvider()
+            .Where(v => !string.IsNullOrEmpty(normUser) && v is not null && v.Enabled && IsAssignedTo(v, normUser))
+            .ToLookup(v => v.SourceId, v => v.Id, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAssignedTo(SourceViewConfig view, string normUser)
+        => view.AssignedUserIds?.Any(uid => string.Equals(NormalizeUserId(uid), normUser, StringComparison.OrdinalIgnoreCase)) ?? false;
+
+    /// <summary>
+    /// Resolves a source or view for a user. A null user means no restrictions (see <see cref="SourceAccess"/>).
+    /// </summary>
     public (IptvSourceConfig BaseSource, SourceViewConfig? View) ResolveAccess(
         string sourceOrViewId,
-        string? userId = null,
-        bool hasNativeLiveTvAccess = false,
-        bool inheritNativeAccess = false)
+        string? userId = null)
     {
         if (string.IsNullOrWhiteSpace(sourceOrViewId))
         {
@@ -179,10 +201,8 @@ public sealed class SourceCatalogService
             var baseSrc = GetSourceById(explicitView.SourceId)
                 ?? throw new KeyNotFoundException($"Base source for view '{sourceOrViewId}' was not found or is disabled.");
 
-            // Block a user from accessing someone else's assigned view
-            if (!string.IsNullOrEmpty(normUser)
-                && explicitView.AssignedUserIds is { Count: > 0 }
-                && !explicitView.AssignedUserIds.Any(uid => string.Equals(NormalizeUserId(uid), normUser, StringComparison.OrdinalIgnoreCase)))
+            // Only the users a view is assigned to may open it
+            if (!string.IsNullOrEmpty(normUser) && !IsAssignedTo(explicitView, normUser))
             {
                 throw new KeyNotFoundException($"View '{sourceOrViewId}' is not accessible to this user.");
             }
@@ -193,29 +213,16 @@ public sealed class SourceCatalogService
         var source = GetSourceById(sourceOrViewId)
             ?? throw new KeyNotFoundException($"Source '{sourceOrViewId}' was not found or is disabled.");
 
-        // Anti-bypass: when views exist and a non-admin user queries a base source ID directly,
-        // enforce their assigned view if they have one, or block access unless native Live TV inheritance is enabled.
+        // Anti-bypass: once views exist, a base source ID only opens the user's own view of that source
         if (!string.IsNullOrEmpty(normUser))
         {
             var activeViews = _viewProvider().Where(v => v is not null && v.Enabled).ToList();
             if (activeViews.Count > 0)
             {
                 var userView = activeViews.FirstOrDefault(v =>
-                    string.Equals(v.SourceId, source.Id, StringComparison.OrdinalIgnoreCase)
-                    && (v.AssignedUserIds?.Any(uid => string.Equals(NormalizeUserId(uid), normUser, StringComparison.OrdinalIgnoreCase)) ?? false));
-                if (userView is not null)
-                {
-                    return (source, userView);
-                }
-
-                // If user has assigned view(s) elsewhere (or this source has views), disallow raw base source access
-                var hasAnyViewOnThisSource = activeViews.Any(v => string.Equals(v.SourceId, source.Id, StringComparison.OrdinalIgnoreCase));
-                var userHasAnyViewAnywhere = activeViews.Any(v =>
-                    v.AssignedUserIds?.Any(uid => string.Equals(NormalizeUserId(uid), normUser, StringComparison.OrdinalIgnoreCase)) ?? false);
-                if ((hasAnyViewOnThisSource || userHasAnyViewAnywhere) && !(inheritNativeAccess && hasNativeLiveTvAccess))
-                {
-                    throw new KeyNotFoundException($"Source '{sourceOrViewId}' is not accessible to this user.");
-                }
+                    string.Equals(v.SourceId, source.Id, StringComparison.OrdinalIgnoreCase) && IsAssignedTo(v, normUser))
+                    ?? throw new KeyNotFoundException($"Source '{sourceOrViewId}' is not accessible to this user.");
+                return (source, userView);
             }
         }
 
@@ -255,12 +262,23 @@ public sealed class SourceCatalogService
 
         if (normKind == "series" && string.Equals(kind, "episode", StringComparison.OrdinalIgnoreCase))
         {
-            // Episodes inherit series-level restrictions; direct episode ID checks still block explicitly disabled IDs
-            if (IsItemExplicitlyDisabled(source, view, "series", itemId) || IsItemExplicitlyDisabled(source, view, "episode", itemId))
+            if (IsItemExplicitlyDisabled(source, view, "episode", itemId))
             {
                 return false;
             }
-            return true;
+
+            if (!HasSeriesFilters(source, view))
+            {
+                return true;
+            }
+
+            // Episodes follow their series. The series is known once its episode list has been opened.
+            if (!_episodeSeries.TryGetValue($"{source.Id}|{itemId}", out var seriesId))
+            {
+                return false;
+            }
+
+            itemId = seriesId;
         }
 
         if (IsItemExplicitlyDisabled(source, view, normKind, itemId))
@@ -632,6 +650,17 @@ public sealed class SourceCatalogService
         if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
         {
             const int targetPageSize = 60;
+            HashSet<string>? allowedCatIds = null;
+            if (HasCategoryFilters(source, view, userFilter))
+            {
+                var allowedCats = await GetCategoriesAsync(sourceId, normKind, cancellationToken, userId, userFilter).ConfigureAwait(false);
+                allowedCatIds = allowedCats.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (!string.IsNullOrWhiteSpace(categoryId) && !allowedCatIds.Contains(categoryId))
+                {
+                    return new SourceVodPageDto([], 0, safePage, targetPageSize, false);
+                }
+            }
+
             var psKey = $"{source.Id}:{normKind}:{categoryId ?? "*"}";
             SourceVodPageDto? first = null;
             if (!_stalkerPageSizes.TryGetValue(psKey, out var portalPageSize) || portalPageSize <= 0)
@@ -677,7 +706,8 @@ public sealed class SourceCatalogService
             if (HasEffectiveFilters(source, view, userFilter))
             {
                 aggregated = aggregated.Where(i =>
-                    !IsItemExplicitlyDisabled(source, view, normKind, i.Id, userFilter)
+                    (allowedCatIds is null || !string.IsNullOrWhiteSpace(categoryId) || allowedCatIds.Contains(i.CategoryId))
+                    && !IsItemExplicitlyDisabled(source, view, normKind, i.Id, userFilter)
                     && SourceFilterHelper.IsChannelNameAllowed(i.Name, source.ExcludeChannelPatterns)).ToList();
             }
 
@@ -825,12 +855,16 @@ public sealed class SourceCatalogService
             return null;
         }
 
-        if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
+        var info = source.Type == IptvSourceType.Stalker && _stalkerClient is not null
+            ? await _stalkerClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false)
+            : await _xtreamClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false);
+
+        foreach (var episode in info?.Seasons.SelectMany(s => s.Episodes) ?? [])
         {
-            return await _stalkerClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false);
+            _episodeSeries[$"{source.Id}|{episode.Id}"] = seriesId;
         }
 
-        return await _xtreamClient.GetSeriesInfoAsync(source, seriesId, cancellationToken).ConfigureAwait(false);
+        return info;
     }
 
     public async Task<IReadOnlyList<SourceEpgEntryDto>> GetShortEpgAsync(
@@ -1038,7 +1072,9 @@ public sealed class SourceCatalogService
             return;
         }
 
-        _stalkerClient?.InvalidateToken(sourceId);
+        // Views share the cache of their base source
+        sourceId = GetViewById(sourceId)?.SourceId ?? sourceId;
+        _stalkerClient?.InvalidateSource(sourceId);
         _syncStatus.TryRemove(sourceId, out _);
         var prefix = $"{sourceId}:";
         foreach (var key in _cache.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -1103,6 +1139,21 @@ public sealed class SourceCatalogService
             || (source.DisabledCategoryIds is { Count: > 0 })
             || (view?.DisabledCategoryIds is { Count: > 0 })
             || (userFilter?.DisabledCategoryIds is { Count: > 0 });
+
+    private static bool HasSeriesFilters(IptvSourceConfig source, SourceViewConfig? view)
+    {
+        static bool ConcernsSeries(List<string>? ids) => ids?.Any(id =>
+            !id.StartsWith("live:", StringComparison.OrdinalIgnoreCase)
+            && !id.StartsWith("vod:", StringComparison.OrdinalIgnoreCase)) ?? false;
+
+        return !string.IsNullOrWhiteSpace(source.IncludeCategories)
+            || !string.IsNullOrWhiteSpace(source.ExcludeCategories)
+            || !string.IsNullOrWhiteSpace(source.ExcludeChannelPatterns)
+            || ConcernsSeries(source.DisabledCategoryIds)
+            || ConcernsSeries(source.DisabledItemIds)
+            || ConcernsSeries(view?.DisabledCategoryIds)
+            || ConcernsSeries(view?.DisabledItemIds);
+    }
 
     private static bool HasEffectiveFilters(IptvSourceConfig source, SourceViewConfig? view, UserSourceFilterConfig? userFilter = null)
         => HasCategoryFilters(source, view, userFilter)

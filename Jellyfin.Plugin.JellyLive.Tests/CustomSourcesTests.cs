@@ -1,8 +1,3 @@
-using System.Net;
-using System.Text;
-using Jellyfin.Plugin.JellyLive.Models;
-using Jellyfin.Plugin.JellyLive.Services;
-
 namespace Jellyfin.Plugin.JellyLive.Tests;
 
 public sealed class CustomSourcesTests

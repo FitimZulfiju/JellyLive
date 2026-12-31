@@ -82,6 +82,14 @@
           __category: resolveCategory(ch),
         }));
 
+      // Load direct v2.0 sources (M3U / Xtream / Stalker) without breaking Jellyfin Live TV
+      try {
+        const srcRes = await apiJson("JellyLive/sources");
+        state.sources = Array.isArray(srcRes?.sources) ? srcRes.sources.filter((s) => s.enabled ?? s.Enabled) : [];
+      } catch {
+        state.sources = [];
+      }
+
       // Load server-synced per-user state (favorites, recents, UI prefs, active source) silently
       // Server state is authoritative so removals made on Android/other devices are never resurrected.
       const applyServerUserState = (uState, rerender = false) => {
@@ -90,41 +98,39 @@
         if (Array.isArray(uState?.recents ?? uState?.Recents)) {
           const srvRecents = (uState.recents ?? uState.Recents).map(String).filter(Boolean).slice(0, 50);
           const recBySource = new Map();
-          const legacyRecents = [];
+          const jellyfinRecents = [];
+          const unlabelled = [];
+          const add = (arr, id) => { if (!arr.includes(id)) arr.push(id); };
           for (const entry of srvRecents) {
-            if (entry.startsWith("jl|")) {
-              const parts = entry.split("|");
-              if (parts.length >= 3 && parts[1]) {
-                const srcId = parts[1];
-                const rawId = parts.slice(2).join("|");
-                if (!recBySource.has(srcId)) recBySource.set(srcId, []);
-                const arr = recBySource.get(srcId);
-                if (!arr.includes(rawId)) arr.push(rawId);
-              }
-            } else if (!legacyRecents.includes(entry)) {
-              legacyRecents.push(entry);
+            const parts = entry.startsWith("jl|") ? entry.split("|") : [];
+            const rawId = parts.length >= 3 ? parts.slice(2).join("|") : entry;
+            if (parts.length >= 3 && parts[1]) {
+              const srcId = resolveStorageSourceKey(parts[1]) || parts[1];
+              if (!recBySource.has(srcId)) recBySource.set(srcId, []);
+              add(recBySource.get(srcId), rawId);
+            } else if (/^[0-9a-f]{32}$/i.test(rawId)) {
+              add(jellyfinRecents, rawId);
+            } else {
+              // Older versions saved source channels without the source they belong to
+              add(unlabelled, rawId);
             }
           }
-          const recPrefix = `jellylive:recents:${uid}:`;
+          const jellyfinKey = `jellylive:recents:${uid}`;
+          const recPrefix = `${jellyfinKey}:`;
           for (let i = localStorage.length - 1; i >= 0; i--) {
             const k = localStorage.key(i);
             if (k && k.startsWith(recPrefix)) {
               const srcId = k.slice(recPrefix.length);
-              if (srcId && !recBySource.has(srcId) && !legacyRecents.length) {
+              if (srcId && !recBySource.has(srcId) && !unlabelled.length) {
                 localStorage.removeItem(k);
               }
             }
           }
           for (const [srcId, arr] of recBySource.entries()) {
-            const key = `${recPrefix}${srcId}`;
-            if (arr.length) localStorage.setItem(key, JSON.stringify(arr.slice(0, 25)));
-            else localStorage.removeItem(key);
+            localStorage.setItem(`${recPrefix}${srcId}`, JSON.stringify(arr.slice(0, 25)));
           }
-          if (legacyRecents.length) {
-            localStorage.setItem(recentsKey(), JSON.stringify(legacyRecents.slice(0, 25)));
-          } else if (!recBySource.size) {
-            localStorage.removeItem(recentsKey());
-          }
+          if (jellyfinRecents.length) localStorage.setItem(jellyfinKey, JSON.stringify(jellyfinRecents.slice(0, 25)));
+          else localStorage.removeItem(jellyfinKey);
         }
         try {
           const srvFavs = Array.isArray(uState?.favorites ?? uState?.Favorites)
@@ -136,7 +142,7 @@
               if (!entry.startsWith("jl|")) continue;
               const parts = entry.split("|");
               if (parts.length >= 3 && parts[1]) {
-                const srcId = parts[1];
+                const srcId = resolveStorageSourceKey(parts[1]) || parts[1];
                 const rawId = parts.slice(2).join("|");
                 if (!bySource.has(srcId)) bySource.set(srcId, new Set());
                 bySource.get(srcId).add(rawId);
@@ -176,7 +182,7 @@
           const keepKeys = new Set();
           for (const [bucket, srvArr] of Object.entries(serverMap)) {
             if (!Array.isArray(srvArr)) continue;
-            const storageKey = bucket === "__JELLYFIN__" ? keyPrefix : `${keyPrefix}:${bucket}`;
+            const storageKey = bucket === "__JELLYFIN__" ? keyPrefix : `${keyPrefix}:${resolveStorageSourceKey(bucket) || bucket}`;
             keepKeys.add(storageKey);
             const cleaned = srvArr.slice(0, cap);
             if (cleaned.length) localStorage.setItem(storageKey, JSON.stringify(cleaned));
@@ -200,25 +206,35 @@
         const uState = await apiJson("JellyLive/user-state");
         applyServerUserState(uState, false);
         renderVodToolbar();
+        state.userStateStamp = uState?.updatedAt ?? uState?.UpdatedAt ?? "";
+        loadWatchedIfChanged(uState);
         let lastStatePullMs = 0;
         const refreshServerUserState = () => {
           const nowMs = Date.now();
-          if (nowMs - lastStatePullMs < 1500) return;
+          if (!rootEl || rootEl.hidden || nowMs - lastStatePullMs < 1500) return;
           lastStatePullMs = nowMs;
           apiJson("JellyLive/user-state", { silent: true })
             .then((fresh) => {
+              const stamp = fresh?.updatedAt ?? fresh?.UpdatedAt ?? "";
+              if (stamp && stamp === state.userStateStamp) return;
+              state.userStateStamp = stamp;
               applyServerUserState(fresh, true);
+              loadWatchedIfChanged(fresh);
               if (typeof renderVodToolbar === "function") renderVodToolbar();
             })
             .catch(() => {});
         };
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible") refreshServerUserState();
-        });
-        window.addEventListener("focus", refreshServerUserState);
-        window.setInterval(() => {
-          if (document.visibilityState === "visible") refreshServerUserState();
-        }, 15000);
+        // loadData runs on every visit to Live TV, the listeners are only needed once
+        if (!state.userStateSyncBound) {
+          state.userStateSyncBound = true;
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") refreshServerUserState();
+          });
+          window.addEventListener("focus", refreshServerUserState);
+          window.setInterval(() => {
+            if (document.visibilityState === "visible") refreshServerUserState();
+          }, 15000);
+        }
         const sp = uState?.uiPrefs ?? uState?.UiPrefs;
         if (sp && typeof sp === "object") {
           const srvTheme = sp.theme ?? sp.Theme;
@@ -258,14 +274,6 @@
         }
       } catch {
         /* local-only fallback */
-      }
-
-      // Load direct v2.0 sources (M3U / Xtream / Stalker) without breaking Jellyfin Live TV
-      try {
-        const srcRes = await apiJson("JellyLive/sources");
-        state.sources = Array.isArray(srcRes?.sources) ? srcRes.sources.filter((s) => s.enabled ?? s.Enabled) : [];
-      } catch {
-        state.sources = [];
       }
 
       // Prune deleted sources and invalidate cached entries whose filter count changed
@@ -379,7 +387,6 @@
   function persistActiveSourceId(sourceId) {
     try { localStorage.setItem(activeSourceKey(), sourceId); } catch { /* noop */ }
     syncUserState("JellyLive/user-state", "PUT", {
-      recents: getRecents(),
       uiPrefs: {
         theme: state.theme,
         epgHours: state.epgHours,

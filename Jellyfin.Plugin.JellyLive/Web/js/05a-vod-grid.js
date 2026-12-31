@@ -541,6 +541,7 @@
 
       const res = await apiJson(`Users/${encodeURIComponent(userId)}/Items?${params.toString()}`);
       const items = res?.Items || [];
+      for (const item of items) state.nativePlayed.delete(String(item.Id));
       state.vodTotal = res?.TotalRecordCount ?? items.length;
       state.vodItems = reset ? items : [...state.vodItems, ...items];
       state.vodStartIndex = state.vodItems.length;
@@ -637,67 +638,83 @@
     el.textContent = text;
   }
 
-  async function diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, expectedSrc, onRetry) {
-    if (!sourceId || !itemId || videoEl.src !== expectedSrc) return;
-    const fallbackMsg = "The browser could not play this stream.";
-    setVodStatus(`${fallbackMsg} Checking why…`);
-    try {
-      const q = ext ? `?ext=${encodeURIComponent(ext)}` : "";
-      const d = await apiJson(
-        `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/diagnose${q}`,
-        { silent: true }
-      );
-      if (videoEl.src !== expectedSrc) return;
-      const diagKind = d?.errorKind ?? d?.ErrorKind ?? "";
-      const diagMime = String(d?.contentType ?? d?.ContentType ?? "").toLowerCase();
-      const diagFmt = String(d?.detectedFormat ?? d?.DetectedFormat ?? "").toLowerCase();
-      const isAlreadyRemuxed = expectedSrc.includes("audio=aac");
-      const isAlreadyHlsRemux = expectedSrc.includes("/hls/live.m3u8");
-      if (!isAlreadyRemuxed && !isAlreadyHlsRemux && diagKind === "ok" && (diagFmt === "mkv" || diagMime.includes("matroska") || diagMime.includes("x-msvideo"))) {
-        const sep = expectedSrc.includes("?") ? "&" : "?";
-        const remuxUrl = `${expectedSrc}${sep}audio=aac`;
+  // Plays a movie or episode of a plugin source. What the browser can't play directly is converted by the
+  // server ("remux", or "hls" on iOS); when nothing works the user sees why.
+  function playDirectVod({ sourceId, kind, itemId, ext, label, durationSec, onWatched, onRetry }) {
+    const videoEl = rootEl?.querySelector("#lf-vod-video");
+    const api = getApi();
+    if (!videoEl || !api) return;
+    const ctrl = clearStreamControl("vodHls");
+    const abort = new AbortController();
+    ctrl.abort = abort;
+    const { signal } = abort;
+    const itemPath = `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}`;
+    const query = { ApiKey: api.accessToken?.() || "", ext };
+    const directUrl = api.getUrl(itemPath, query);
+    let mode = "direct";
+    let stopMonitor = null;
+    let failing = false;
+
+    for (const key of ["lfKnownDuration", "lfUnknownDuration", "lfSeekOffset", "lfAacBaseUrl"]) delete videoEl.dataset[key];
+    if (durationSec > 0) videoEl.dataset.lfKnownDuration = String(durationSec);
+
+    const load = (url, nextMode, status) => {
+      mode = nextMode;
+      failing = false;
+      setVodStatus(status);
+      videoEl.src = url;
+      stopMonitor?.();
+      stopMonitor = monitorPlayback(videoEl, {
+        signal,
+        startMs: 30000,
+        stallMs: 45000,
+        onStalled: (running) => void fail(running ? "The stream stopped sending video." : "The stream sent no playable video."),
+        onSoundOnly: () => setVodStatus(SOUND_ONLY_MESSAGE),
+      });
+      playOrAskForClick(videoEl, setVodStatus);
+    };
+
+    const fail = async (reason) => {
+      if (signal.aborted || failing) return;
+      failing = true;
+      stopMonitor?.();
+      setVodStatus(`${reason} Checking why…`);
+      // Close the stream first: some providers allow a single connection and would refuse the check
+      videoEl.removeAttribute("src");
+      videoEl.load();
+      let diag = null;
+      try {
+        diag = await apiJson(`${itemPath}/diagnose?ext=${encodeURIComponent(ext)}`, { silent: true, signal });
+      } catch { /* the card then only shows what the browser reported */ }
+      if (signal.aborted) return;
+      const isOnline = (diag?.errorKind ?? diag?.ErrorKind) === "ok";
+      const mime = String(diag?.contentType ?? diag?.ContentType ?? "").toLowerCase();
+      const isMkvOrAvi = (diag?.detectedFormat ?? diag?.DetectedFormat) === "mkv" || mime.includes("matroska") || mime.includes("x-msvideo");
+      if (isOnline && mode === "direct" && isMkvOrAvi) {
+        const remuxUrl = `${directUrl}&audio=aac`;
         videoEl.dataset.lfAacBaseUrl = remuxUrl;
         videoEl.dataset.lfSeekOffset = "0";
         if (!Number(videoEl.dataset.lfKnownDuration)) videoEl.dataset.lfUnknownDuration = "1";
-        videoEl.src = remuxUrl;
-        videoEl.addEventListener("error", () => {
-          void diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, remuxUrl, onRetry);
-        }, { once: true });
-        videoEl.play().catch(() => {});
-        setVodStatus("");
-        setActivity("audio-fix", "Remuxing MKV → MP4", "Browser cannot play MKV directly — remuxing to MP4/AAC.");
-        window.setTimeout(() => clearActivity("audio-fix", "Remuxing MKV → MP4", "ok", 2500), 1500);
+        load(remuxUrl, "remux", `Converting ${label}…`);
         return;
       }
-      if (isAlreadyRemuxed && !isAlreadyHlsRemux && diagKind === "ok" && videoEl.canPlayType?.("application/vnd.apple.mpegurl")) {
-        const api = getApi();
-        const token = api?.accessToken?.() || "";
-        const hlsUrl = api.getUrl(
-          `JellyLive/stream/${encodeURIComponent(sourceId)}/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/hls/live.m3u8`,
-          ext ? { ApiKey: token, ext } : { ApiKey: token }
-        );
-        videoEl.src = hlsUrl;
-        videoEl.load();
-        videoEl.addEventListener("error", () => {
-          void diagnoseVodError(sourceId, kind, itemId, ext, label, videoEl, hlsUrl, onRetry);
-        }, { once: true });
-        videoEl.play().catch(() => {});
-        setVodStatus("Converting to HLS for iOS…");
-        videoEl.addEventListener("playing", () => setVodStatus(""), { once: true });
+      if (isOnline && mode === "remux" && videoEl.canPlayType?.("application/vnd.apple.mpegurl")) {
+        delete videoEl.dataset.lfAacBaseUrl;
+        load(api.getUrl(`${itemPath}/hls/live.m3u8`, query), "hls", "Converting to HLS for iOS…");
         return;
       }
-      showPlayerDiagnosticCard({ Name: label }, d, fallbackMsg, "Direct VOD", {
-        targetSel: "#lf-vod-status",
-        onRetry,
-      });
-      return;
-    } catch { /* fall back to card with generic details */ }
-    if (videoEl.src === expectedSrc) {
-      showPlayerDiagnosticCard({ Name: label }, null, fallbackMsg, "Direct VOD", {
-        targetSel: "#lf-vod-status",
-        onRetry,
-      });
-    }
+      showPlayerDiagnosticCard({ Name: label }, diag, reason, "Direct VOD", { targetSel: "#lf-vod-status", onRetry });
+    };
+
+    videoEl.addEventListener("playing", () => setVodStatus(""), { signal });
+    videoEl.addEventListener("error", () => {
+      if (videoEl.hasAttribute("src")) void fail("The browser could not play this stream.");
+    }, { signal });
+    trackWatched(videoEl, signal, onWatched);
+    load(directUrl, "direct", `Loading ${label}…`);
+    if (!(durationSec > 0)) pollStreamDuration(sourceId, kind, itemId, videoEl, directUrl);
+    const stopBtn = getStopBtn("vodHls");
+    if (stopBtn) stopBtn.hidden = false;
   }
 
   function updateActiveVodHighlight(vodId) {
@@ -831,7 +848,7 @@
     const appendGroupHeader = (iconHtml, label, count, onClearGroup) => {
       const hdr = document.createElement("div");
       hdr.className = "lf-vod-group-hdr";
-      hdr.innerHTML = `<span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span><span style="display:inline-flex;align-items:center;gap:0.375rem;white-space:nowrap;">${iconHtml}<span>${label}</span><span class="lf-pill-count">${count.toLocaleString()}</span></span><span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span>`;
+      hdr.innerHTML = `<span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span><span style="display:inline-flex;align-items:center;gap:0.375rem;white-space:nowrap;">${iconHtml}<span>${escHtml(label)}</span><span class="lf-pill-count">${count.toLocaleString()}</span></span><span style="flex:1;max-width:3rem;height:1px;background:var(--lf-border);"></span>`;
       if (typeof onClearGroup === "function") {
         const clrBtn = document.createElement("button");
         clrBtn.type = "button";
@@ -1025,6 +1042,8 @@
           }
         }
 
+        addCardWatched(card, item, actWrap);
+
         const footer = document.createElement("div");
         footer.className = "lf-vod-footer";
         footer.append(sub, actWrap);
@@ -1109,6 +1128,7 @@
       renderCards(sortedVod);
     }
     listEl.append(frag);
+    if (isGroupedBucket) void loadNativePlayed(sortedVod);
     if (vodScroller && prevVodScrollTop > 0) vodScroller.scrollTop = prevVodScrollTop;
 
     const isLocalBucket = state.vodLibraryId === "__VOD_RECENT__" || state.vodLibraryId === "__VOD_FAV__";

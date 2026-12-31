@@ -1,7 +1,3 @@
-using MediaBrowser.Controller.Library;
-using MediaBrowser.Controller.LiveTv;
-using MediaBrowser.Model.Dto;
-
 namespace Jellyfin.Plugin.JellyLive.Services;
 
 /// <summary>

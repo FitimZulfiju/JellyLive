@@ -21,33 +21,37 @@ public static partial class SourceAutoDetector
         // Multi-line or labeled text block (e.g. "Portal : http://.../c/\nMAC Addr: 00:1A:79:...")
         var macMatch = MacRegex().Match(input);
         var urlMatch = UrlRegex().Match(input);
+        var extractedUrl = urlMatch.Success ? CleanExtractedUrl(urlMatch.Value) : string.Empty;
         if (macMatch.Success && urlMatch.Success)
         {
-            var portalUrl = urlMatch.Value.Trim().TrimEnd(',', ';');
             var mac = StalkerClient.NormalizeMac(macMatch.Value);
             return new AutoDetectResult(
                 IptvSourceType.Stalker,
-                portalUrl,
+                extractedUrl,
                 string.Empty,
                 string.Empty,
                 "Detected Stalker Portal URL + MAC address.",
                 MacAddress: mac);
         }
 
-        var userLabel = UserLabelRegex().Match(input);
-        var passLabel = PassLabelRegex().Match(input);
-        if (urlMatch.Success && userLabel.Success && passLabel.Success && input.Contains('\n'))
+        // Match labeled User:/Pass: credentials outside the URL so query strings like
+        // ?username=...&password=... fall through to the Xtream endpoint normalizer.
+        var inputWithoutUrl = urlMatch.Success ? input.Replace(urlMatch.Value, " ", StringComparison.Ordinal) : input;
+        var userLabel = UserLabelRegex().Match(inputWithoutUrl);
+        var passLabel = PassLabelRegex().Match(inputWithoutUrl);
+        if (urlMatch.Success && userLabel.Success && passLabel.Success)
         {
-            var foundUrl = urlMatch.Value.Trim().TrimEnd(',', ';');
             return new AutoDetectResult(
                 IptvSourceType.Xtream,
-                foundUrl,
+                extractedUrl,
                 userLabel.Groups[1].Value.Trim(),
                 passLabel.Groups[1].Value.Trim(),
                 "Detected Xtream Codes credentials - converted automatically.");
         }
 
-        if (Uri.TryCreate(input, UriKind.Absolute, out var uri)
+        // Parse the extracted URL when there is text before/after it (e.g. "My TV: http://...")
+        var uriCandidate = urlMatch.Success ? extractedUrl : input;
+        if (Uri.TryCreate(uriCandidate, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
             var path = uri.AbsolutePath.ToLowerInvariant();
@@ -79,15 +83,20 @@ public static partial class SourceAutoDetector
             {
                 return new AutoDetectResult(
                     IptvSourceType.Stalker,
-                    input,
+                    uriCandidate,
                     string.Empty,
                     string.Empty,
                     "Detected Stalker Portal URL - enter your MAC address.");
             }
+
+            return new AutoDetectResult(IptvSourceType.M3u, uriCandidate, string.Empty, string.Empty, "Detected M3U playlist URL or file path.");
         }
 
         return new AutoDetectResult(IptvSourceType.M3u, input, string.Empty, string.Empty, "Detected M3U playlist URL or file path.");
     }
+
+    private static string CleanExtractedUrl(string raw)
+        => raw.Trim().TrimEnd(',', ';', '.', ')', ']', '}', '"', '\'');
 
     public static bool LooksLikeXtreamM3uUrl(string? rawUrl)
         => Detect(rawUrl).Type == IptvSourceType.Xtream;

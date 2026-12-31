@@ -170,6 +170,7 @@
     state.vodQueue = { length: 0, index: -1, playAt: null };
     if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
     state.selectedVodId = item.Id;
+    state.openSeries = null;
     pushVodRecent(item);
     updateActiveVodHighlight(item.Id);
     await stopActiveStream();
@@ -340,31 +341,20 @@
       if (item.Type === "Movie") {
         detailsTitle.textContent = "Overview";
         detailsCard.hidden = !item.Overview;
-        setVodStatus(`Loading ${item.Name}…`);
-        const url = api.getUrl(
-          `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/vod/${encodeURIComponent(item.Id)}`,
-          { ApiKey: token, ext: item.__ext || "mp4" }
-        );
-        const clearAacMeta = () => {
-          delete videoEl.dataset.lfKnownDuration;
-          delete videoEl.dataset.lfUnknownDuration;
-          delete videoEl.dataset.lfSeekOffset;
-          delete videoEl.dataset.lfAacBaseUrl;
-        };
-        clearAacMeta();
-        const movieDurSec = item.RunTimeTicks > 0
-          ? Math.round(item.RunTimeTicks / 10000000)
-          : parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time);
-        if (movieDurSec > 0) videoEl.dataset.lfKnownDuration = String(movieDurSec);
-        videoEl.src = url;
-        if (!(movieDurSec > 0)) pollStreamDuration(item.__sourceId, "vod", item.Id, videoEl, url);
-        videoEl.addEventListener("error", () => {
-          void diagnoseVodError(item.__sourceId, "vod", item.Id, item.__ext || "mp4", item.Name, videoEl, url, () => void selectVodItem(item));
-        }, { once: true });
-        videoEl.play().catch(() => {});
-        const vodStopBtn = rootEl?.querySelector("#lf-vod-btn-stop");
-        if (vodStopBtn) vodStopBtn.hidden = false;
-        setVodStatus("");
+        playDirectVod({
+          sourceId: item.__sourceId,
+          kind: "vod",
+          itemId: item.Id,
+          ext: item.__ext || "mp4",
+          label: item.Name,
+          durationSec: item.RunTimeTicks > 0
+            ? Math.round(item.RunTimeTicks / 10000000)
+            : parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time),
+          onWatched: () => {
+            if (!getWatchedState(item).watched) void setItemWatched(item, true);
+          },
+          onRetry: () => void selectVodItem(item),
+        });
         return;
       }
 
@@ -392,7 +382,20 @@
           epWrap.innerHTML = `<div style="color:var(--lf-muted);font-size:0.82rem;">No episodes available.</div>`;
           return;
         }
+        const allKeys = directEpisodeKeys(item, seasons);
+        const keyOf = (ep) => watchedKey(item.__sourceId, "episode", item.Id, ep.id ?? ep.Id);
+        const seasonId = (season) => String(season.seasonNumber ?? season.SeasonNumber);
+        const marks = createSeriesMarks({
+          item,
+          seasonBar,
+          seasons: seasons.map((season) => ({ id: seasonId(season), season, episodes: season.episodes ?? season.Episodes ?? [] })),
+          isWatched: (ep) => state.watched.has(keyOf(ep)),
+          setWatched: (episodes, watched) => saveDirectEpisodesWatched(item, allKeys, episodes.map(keyOf), watched),
+        });
+        // New episodes may have arrived since the series was finished
+        void saveDirectEpisodesWatched(item, allKeys, [], true);
         const renderDirectSeason = (season) => {
+          marks.showSeason(seasonId(season));
           for (const sb of seasonBar.querySelectorAll(".lf-pill")) {
             sb.classList.toggle("active", sb.dataset.season === String(season.seasonNumber ?? season.SeasonNumber));
           }
@@ -414,10 +417,6 @@
             state.vodQueue = { length: eps.length, index: idx, playAt: (i) => void playDirectAt(i) };
             if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
             await stopVodStream();
-            const epUrl = api.getUrl(
-              `JellyLive/stream/${encodeURIComponent(item.__sourceId)}/episode/${encodeURIComponent(ep.id ?? ep.Id)}`,
-              { ApiKey: token, ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4" }
-            );
             const epOverview = ep.overview ?? ep.Overview ?? "";
             const epTitle = ep.title ?? ep.Title ?? "Episode";
             const ovBlock = detailsBody.querySelector(".lf-vod-ov-block");
@@ -440,23 +439,17 @@
                 Overview: epOverview || item.Overview || "",
               }, epOverview ? { ...(item.__tmdb || {}), title: `${item.Name} · ${code} · ${epTitle}`, overview: epOverview } : (item.__tmdb || null));
             }
-            delete videoEl.dataset.lfKnownDuration;
-            delete videoEl.dataset.lfUnknownDuration;
-            delete videoEl.dataset.lfSeekOffset;
-            delete videoEl.dataset.lfAacBaseUrl;
-            const epDurSec = parseDurationSeconds(ep.duration ?? ep.Duration)
-              || parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time);
-            if (epDurSec > 0) videoEl.dataset.lfKnownDuration = String(epDurSec);
-            const epExt = ep.containerExtension ?? ep.ContainerExtension ?? "mp4";
-            videoEl.src = epUrl;
-            if (!(epDurSec > 0)) pollStreamDuration(item.__sourceId, "episode", ep.id ?? ep.Id, videoEl, epUrl);
-            videoEl.addEventListener("error", () => {
-              void diagnoseVodError(item.__sourceId, "episode", ep.id ?? ep.Id, epExt, `${item.Name} ${code}`, videoEl, epUrl, () => void playDirectAt(idx));
-            }, { once: true });
-            videoEl.play().catch(() => {});
-            const vodStopBtn = rootEl?.querySelector("#lf-vod-btn-stop");
-            if (vodStopBtn) vodStopBtn.hidden = false;
-            setVodStatus("");
+            playDirectVod({
+              sourceId: item.__sourceId,
+              kind: "episode",
+              itemId: ep.id ?? ep.Id,
+              ext: ep.containerExtension ?? ep.ContainerExtension ?? "mp4",
+              label: `${item.Name} ${code}`,
+              durationSec: parseDurationSeconds(ep.duration ?? ep.Duration)
+                || parseDurationSeconds(item.Duration ?? item.__duration ?? item.__time),
+              onWatched: () => marks.markWatched(ep),
+              onRetry: () => void playDirectAt(idx),
+            });
           };
           eps.forEach((ep, idx) => {
             const btn = document.createElement("div");
@@ -469,8 +462,8 @@
             const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
             const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
             const epDesc = ep.overview ?? ep.Overview ?? "";
-            const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${epDesc.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div></div>` : "";
-            btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
+            const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${escHtml(epDesc)}</div></div>` : "";
+            btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${escHtml(cleanEpTitle)}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
             const descEl = btn.querySelector(".lf-ep-desc");
             if (descEl) {
               const toggleArrow = document.createElement("button");
@@ -506,7 +499,9 @@
             }
             directBtns.push(btn);
             epWrap.append(btn);
+            marks.addEpisode(btn, ep);
           });
+          marks.sync();
           state.vodQueue = { length: eps.length, index: -1, playAt: (i) => void playDirectAt(i) };
           if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
         };
@@ -517,11 +512,11 @@
           sb.dataset.season = String(season.seasonNumber ?? season.SeasonNumber);
           const sName = String(season.name ?? season.Name ?? `Season ${season.seasonNumber ?? season.SeasonNumber}`).toUpperCase();
           const sCnt = (season.episodes || season.Episodes || []).length;
-          sb.innerHTML = `${ICONS.series || ""}<span>${sName}</span><span class="lf-pill-count">${sCnt.toLocaleString()}</span>`;
+          sb.innerHTML = `${ICONS.series || ""}<span>${escHtml(sName)}</span><span class="lf-pill-count">${sCnt.toLocaleString()}</span>`;
           sb.addEventListener("click", () => renderDirectSeason(season));
           seasonBar.append(sb);
         });
-        renderDirectSeason(seasons[0]);
+        renderDirectSeason(marks.firstSeason.season);
         setVodStatus("");
         openEpSheet();
         refreshEpDescArrows();
@@ -562,6 +557,9 @@
           sessionKey: "vodSession",
           onStatus: setVodStatus,
           autoOpenLive: false,
+          onWatched: () => {
+            if (!getWatchedState(item).watched) void setItemWatched(item, true);
+          },
         });
       } catch (err) {
         setVodStatus(`Playback error: ${err?.message || "failed"}`);
@@ -595,6 +593,33 @@
         return;
       }
 
+      const seasons = [...new Set(eps.map((e) => e.ParentIndexNumber ?? 1))].sort((a, b) => a - b);
+      const isEpWatched = (ep) => Boolean(nativeUserData(ep)?.Played);
+      const marks = createSeriesMarks({
+        item,
+        seasonBar,
+        seasons: seasons.map((number) => ({
+          id: String(number),
+          number,
+          episodes: eps.filter((e) => (e.ParentIndexNumber ?? 1) === number),
+        })),
+        isWatched: isEpWatched,
+        setWatched: async (episodes, watched) => {
+          try {
+            for (const ep of episodes) {
+              if (isEpWatched(ep) !== watched) await saveNativePlayed(ep.Id, watched);
+            }
+          } catch {
+            reportWatchedError();
+          }
+          state.nativePlayed.set(String(item.Id), { Played: eps.every(isEpWatched) });
+          refreshWatchedMarks();
+        },
+        applyAll: (watched) => {
+          for (const ep of eps) state.nativePlayed.set(String(ep.Id), { Played: watched });
+        },
+      });
+
       const playEpisode = async (ep, btnEl) => {
         for (const b of epWrap.querySelectorAll(".lf-ep-item")) b.classList.remove("active");
         if (btnEl) btnEl.classList.add("active");
@@ -615,17 +640,18 @@
             sessionKey: "vodSession",
             onStatus: setVodStatus,
             autoOpenLive: false,
+            onWatched: () => marks.markWatched(ep),
           });
         } catch (err) {
           setVodStatus(`Playback error: ${err?.message || "failed"}`);
         }
       };
 
-      const seasons = [...new Set(eps.map((e) => e.ParentIndexNumber ?? 1))].sort((a, b) => a - b);
-      let activeSeason = seasons[0];
+      let activeSeason = marks.firstSeason.number;
 
       const renderSeasonEpisodes = (seasonNum) => {
         activeSeason = seasonNum;
+        marks.showSeason(String(seasonNum));
         for (const sb of seasonBar.querySelectorAll(".lf-pill")) {
           sb.classList.toggle("active", Number(sb.dataset.season) === seasonNum);
         }
@@ -649,8 +675,8 @@
           const splitEp = rawEpTitle.split(/S\d{1,2}E\d{1,3}\s*[-–:|]\s*/i);
           const cleanEpTitle = splitEp.length >= 2 && splitEp[splitEp.length - 1].trim() ? splitEp[splitEp.length - 1].trim() : rawEpTitle;
           const epDesc = ep.Overview ?? ep.overview ?? "";
-          const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${String(epDesc).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div></div>` : "";
-          btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${cleanEpTitle}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
+          const safeDesc = epDesc ? `<div class="lf-ep-desc-row" style="display:flex;align-items:flex-end;gap:0.125rem;"><div class="lf-ep-desc" style="flex:1;min-width:0;">${escHtml(epDesc)}</div></div>` : "";
+          btn.innerHTML = `<span style="text-align:left;flex:1;min-width:0;"><strong>${code}</strong> · ${escHtml(cleanEpTitle)}${safeDesc}</span><span class="lf-ep-sep" style="width:1px;align-self:stretch;margin:0 0.625rem;background:var(--lf-border);flex:none;"></span><span class="lf-ep-play" title="Play episode" aria-label="Play episode" style="width:2.125rem;height:2.125rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--lf-accent-soft);border:1px solid var(--lf-accent-border);color:var(--lf-accent);flex:none;">${ICONS.play}</span>`;
           const descEl = btn.querySelector(".lf-ep-desc");
           if (descEl) {
             const toggleArrow = document.createElement("button");
@@ -685,8 +711,10 @@
             });
           }
           epWrap.append(btn);
+          marks.addEpisode(btn, ep);
           buttons.push({ ep, btn });
         });
+        marks.sync();
         state.vodQueue = { length: buttons.length, index: -1, playAt: playSeasonAt };
         if (typeof window.__lfSyncVodQueue === "function") window.__lfSyncVodQueue();
         return buttons;

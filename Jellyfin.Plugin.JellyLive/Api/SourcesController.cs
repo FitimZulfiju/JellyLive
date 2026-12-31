@@ -30,42 +30,18 @@ public sealed class SourcesController : ControllerBase
         _catalog = catalog;
     }
 
-    private string? CurrentUserId()
-        => User?.FindFirst("Jellyfin-UserId")?.Value
-            ?? User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserId() => SourceAccess.CurrentUserId(User);
 
-    private bool IsCurrentUserAdmin()
-        => User?.IsInRole("Administrator") == true
-            || string.Equals(User?.FindFirst("Jellyfin-Role")?.Value, "Administrator", StringComparison.OrdinalIgnoreCase);
-
-    private bool HasNativeLiveTvAccess(string? userId)
-    {
-        if (_userManager is null || string.IsNullOrWhiteSpace(userId) || !Guid.TryParse(userId, out var guid))
-        {
-            return false;
-        }
-
-        try
-        {
-            var user = _userManager.GetUserById(guid);
-            return user is not null && user.Permissions.Any(p =>
-                p.Kind == Jellyfin.Database.Implementations.Enums.PermissionKind.EnableLiveTvAccess
-                && p.Value);
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private string? RestrictedUserId() => SourceAccess.RestrictedUserId(User, _userManager, _catalog);
 
     [HttpGet]
     [Authorize]
     public IActionResult ListSources()
     {
         var uid = CurrentUserId();
-        var isAdmin = IsCurrentUserAdmin();
+        var isAdmin = SourceAccess.IsAdmin(User);
         var inherit = Plugin.Instance?.Configuration.InheritNativeLiveTvAccessForUnassignedUsers ?? false;
-        var hasNative = inherit && !isAdmin && HasNativeLiveTvAccess(uid);
+        var hasNative = inherit && !isAdmin && SourceAccess.HasNativeLiveTvAccess(_userManager, uid);
         return Ok(new { sources = _catalog.GetPublicSourcesForUser(uid, isAdmin, hasNative, inherit) });
     }
 
@@ -104,7 +80,7 @@ public sealed class SourcesController : ControllerBase
         var baseSrc = plugin.Configuration.Sources?.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
         if (baseSrc is null) return NotFound(new { error = $"Source '{sourceId}' not found." });
 
-        var views = plugin.Configuration.SourceViews ?? [];
+        List<SourceViewConfig> views = [.. plugin.Configuration.SourceViews ?? []];
         var copyFrom = !string.IsNullOrWhiteSpace(request?.CopyFromViewId)
             ? views.FirstOrDefault(v => string.Equals(v.Id, request.CopyFromViewId, StringComparison.OrdinalIgnoreCase))
             : null;
@@ -136,7 +112,7 @@ public sealed class SourcesController : ControllerBase
         var plugin = Plugin.Instance;
         if (plugin is null) return StatusCode(503, new { error = "Plugin instance not initialized." });
 
-        var views = plugin.Configuration.SourceViews ?? [];
+        List<SourceViewConfig> views = [.. plugin.Configuration.SourceViews ?? []];
         var view = views.FirstOrDefault(v => string.Equals(v.Id, viewId, StringComparison.OrdinalIgnoreCase));
         if (view is null) return NotFound(new { error = $"View '{viewId}' not found." });
 
@@ -167,7 +143,7 @@ public sealed class SourcesController : ControllerBase
         var plugin = Plugin.Instance;
         if (plugin is null) return StatusCode(503, new { error = "Plugin instance not initialized." });
 
-        var views = plugin.Configuration.SourceViews ?? [];
+        List<SourceViewConfig> views = [.. plugin.Configuration.SourceViews ?? []];
         var removed = views.RemoveAll(v => string.Equals(v.Id, viewId, StringComparison.OrdinalIgnoreCase));
         if (removed == 0) return NotFound(new { error = $"View '{viewId}' not found." });
 
@@ -213,6 +189,8 @@ public sealed class SourcesController : ControllerBase
             return NotFound(new { error = $"Source '{sourceId}' not found." });
         }
 
+        // Holds the password in clear text so an administrator can look it up, which no cache may keep
+        Response.Headers.CacheControl = "no-store";
         return Ok(new
         {
             id = src.Id,
@@ -221,7 +199,7 @@ public sealed class SourcesController : ControllerBase
             enabled = src.Enabled,
             url = src.Url,
             username = src.Username,
-            hasPassword = !string.IsNullOrEmpty(src.Password),
+            password = src.Password,
             macAddress = src.MacAddress,
             serialNumber = src.SerialNumber,
             deviceId = src.DeviceId,
@@ -281,6 +259,11 @@ public sealed class SourcesController : ControllerBase
             return Unauthorized(new { error = "User identity required." });
         }
 
+        if (_userState.IsFilterPinLocked(uid))
+        {
+            return TooManyPinAttempts();
+        }
+
         if (_userState.HasFilterPin(uid) && !_userState.VerifyFilterPin(uid, body?.Pin))
         {
             return StatusCode(403, new { error = "Invalid filter PIN." });
@@ -311,6 +294,11 @@ public sealed class SourcesController : ControllerBase
             return Unauthorized(new { error = "User identity required." });
         }
 
+        if (_userState.IsFilterPinLocked(uid))
+        {
+            return TooManyPinAttempts();
+        }
+
         if (!_userState.VerifyFilterPin(uid, body?.Pin))
         {
             return StatusCode(403, new { ok = false, error = "Invalid filter PIN." });
@@ -329,6 +317,11 @@ public sealed class SourcesController : ControllerBase
             return Unauthorized(new { error = "User identity required." });
         }
 
+        if (_userState.IsFilterPinLocked(uid))
+        {
+            return TooManyPinAttempts();
+        }
+
         if (_userState.HasFilterPin(uid) && !_userState.VerifyFilterPin(uid, body?.CurrentPin))
         {
             return StatusCode(403, new { ok = false, error = "Current PIN is incorrect." });
@@ -344,6 +337,9 @@ public sealed class SourcesController : ControllerBase
         return Ok(new { ok = true, hasPin = _userState.HasFilterPin(uid) });
     }
 
+    private ObjectResult TooManyPinAttempts()
+        => StatusCode(StatusCodes.Status429TooManyRequests, new { ok = false, error = "Too many wrong PINs. Try again in a few minutes." });
+
     [HttpGet("{sourceId}/filter-catalog")]
     [Authorize]
     public async Task<IActionResult> GetFilterCatalog(
@@ -351,10 +347,10 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] string kind = "live",
         CancellationToken cancellationToken = default)
     {
-        var uid = CurrentUserId();
+        var access = RestrictedUserId();
         return await WrapAsync(async () =>
         {
-            var categories = await _catalog.GetFilterCatalogAsync(sourceId, kind, cancellationToken, uid).ConfigureAwait(false);
+            var categories = await _catalog.GetFilterCatalogAsync(sourceId, kind, cancellationToken, access).ConfigureAwait(false);
             return new { count = categories.Count, categories };
         }).ConfigureAwait(false);
     }
@@ -367,10 +363,10 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] string categoryId = "",
         CancellationToken cancellationToken = default)
     {
-        var uid = CurrentUserId();
+        var access = RestrictedUserId();
         return await WrapAsync(async () =>
         {
-            var items = await _catalog.GetFilterItemsForCategoryAsync(sourceId, kind, categoryId, cancellationToken, uid).ConfigureAwait(false);
+            var items = await _catalog.GetFilterItemsForCategoryAsync(sourceId, kind, categoryId, cancellationToken, access).ConfigureAwait(false);
             return new { count = items.Count, items };
         }).ConfigureAwait(false);
     }
@@ -379,10 +375,10 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetLiveCategories(string sourceId, CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken, uid, uf).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "live", cancellationToken, access, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -394,11 +390,11 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
         {
-            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
+            var channels = await _catalog.GetLiveChannelsAsync(sourceId, categoryId, search, cancellationToken, access, uf).ConfigureAwait(false);
             var safeChannels = channels.Select(c => c with { StreamUrl = string.Empty }).ToList();
             return new { count = safeChannels.Count, channels = safeChannels };
         }).ConfigureAwait(false);
@@ -408,10 +404,10 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetVodCategories(string sourceId, CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken, uid, uf).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "vod", cancellationToken, access, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -424,17 +420,17 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int? page,
         CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken, uid, uf).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "vod", categoryId, page.Value, cancellationToken, access, uf).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
+            var items = await _catalog.GetVodItemsAsync(sourceId, categoryId, search, cancellationToken, access, uf).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
@@ -444,10 +440,10 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetSeriesCategories(string sourceId, CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
-            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken, uid, uf).ConfigureAwait(false) })
+            new { categories = await _catalog.GetCategoriesAsync(sourceId, "series", cancellationToken, access, uf).ConfigureAwait(false) })
             .ConfigureAwait(false);
     }
 
@@ -460,17 +456,17 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int? page,
         CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
-        var uf = CurrentUserFilter(uid, sourceId);
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
         return await WrapAsync(async () =>
         {
             if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
             {
-                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken, uid, uf).ConfigureAwait(false);
+                var pg = await _catalog.GetVodPageAsync(sourceId, "series", categoryId, page.Value, cancellationToken, access, uf).ConfigureAwait(false);
                 var safePageItems = pg.Items.Select(i => i with { StreamUrl = string.Empty }).ToList();
                 return (object)new { count = safePageItems.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = safePageItems };
             }
-            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken, uid, uf).ConfigureAwait(false);
+            var items = await _catalog.GetSeriesItemsAsync(sourceId, categoryId, search, cancellationToken, access, uf).ConfigureAwait(false);
             var safeItems = items.Select(i => i with { StreamUrl = string.Empty }).ToList();
             return new { count = safeItems.Count, totalItems = safeItems.Count, page = 1, pageSize = safeItems.Count, hasMore = false, items = safeItems };
         }).ConfigureAwait(false);
@@ -485,11 +481,19 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetSeriesInfo(string sourceId, string seriesId, CancellationToken cancellationToken)
     {
-        var uid = CurrentUserId();
+        var access = RestrictedUserId();
         return await WrapAsync(async () =>
         {
-            var info = await _catalog.GetSeriesInfoAsync(sourceId, seriesId, cancellationToken, uid).ConfigureAwait(false);
-            return info ?? throw new KeyNotFoundException($"Series '{seriesId}' not found.");
+            var info = await _catalog.GetSeriesInfoAsync(sourceId, seriesId, cancellationToken, access).ConfigureAwait(false);
+            if (info is null) throw new KeyNotFoundException($"Series '{seriesId}' not found.");
+
+            // Stream URLs can contain the provider login; clients play episodes through the stream endpoint
+            return info with
+            {
+                Seasons = info.Seasons
+                    .Select(s => s with { Episodes = s.Episodes.Select(e => e with { StreamUrl = string.Empty }).ToList() })
+                    .ToList()
+            };
         }).ConfigureAwait(false);
     }
 
@@ -501,10 +505,10 @@ public sealed class SourcesController : ControllerBase
         [FromQuery] int limit = 12,
         CancellationToken cancellationToken = default)
     {
-        var uid = CurrentUserId();
+        var access = RestrictedUserId();
         return await WrapAsync(async () =>
         {
-            var entries = await _catalog.GetShortEpgAsync(sourceId, streamId, limit, cancellationToken, uid).ConfigureAwait(false);
+            var entries = await _catalog.GetShortEpgAsync(sourceId, streamId, limit, cancellationToken, access).ConfigureAwait(false);
             return new { count = entries.Count, entries };
         }).ConfigureAwait(false);
     }
@@ -513,8 +517,16 @@ public sealed class SourcesController : ControllerBase
     [Authorize]
     public IActionResult RefreshSource(string sourceId)
     {
-        _catalog.InvalidateSource(sourceId);
-        return Ok(new { ok = true, sourceId });
+        try
+        {
+            var (source, _) = _catalog.ResolveAccess(sourceId, RestrictedUserId());
+            _catalog.InvalidateSource(source.Id);
+            return Ok(new { ok = true, sourceId });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
     }
 
     [HttpPost("test")]
@@ -533,6 +545,14 @@ public sealed class SourcesController : ControllerBase
         {
             config.Url = XtreamClient.NormalizeBaseUrl(config.Url);
         }
+
+        // A blank password keeps the saved one, so test with the saved one
+        if (string.IsNullOrEmpty(config.Password) && !string.IsNullOrWhiteSpace(config.Id))
+        {
+            config.Password = Plugin.Instance?.Configuration.Sources?
+                .FirstOrDefault(s => string.Equals(s.Id, config.Id, StringComparison.OrdinalIgnoreCase))?.Password ?? string.Empty;
+        }
+
         var result = await _catalog.TestSourceAsync(config, cancellationToken).ConfigureAwait(false);
         return Ok(result);
     }
@@ -552,7 +572,7 @@ public sealed class SourcesController : ControllerBase
             return BadRequest(new { error = "Name and URL are required." });
         }
 
-        var list = plugin.Configuration.Sources ?? [];
+        List<IptvSourceConfig> list = [.. plugin.Configuration.Sources ?? []];
         var id = string.IsNullOrWhiteSpace(input.Id) ? Guid.NewGuid().ToString("N")[..12] : input.Id.Trim();
         input.Id = id;
         input.Name = input.Name.Trim();
@@ -586,6 +606,10 @@ public sealed class SourcesController : ControllerBase
             if (input.DisabledCategoryIds is null || input.DisabledCategoryIds.Count == 0)
             {
                 input.DisabledCategoryIds = list[idx].DisabledCategoryIds ?? [];
+            }
+            if (input.DisabledItemIds is null || input.DisabledItemIds.Count == 0)
+            {
+                input.DisabledItemIds = list[idx].DisabledItemIds ?? [];
             }
             list[idx] = input;
         }
@@ -673,7 +697,7 @@ public sealed class SourcesController : ControllerBase
             return Ok(new { ok = true, disabledCount = view.DisabledCategoryIds.Count, disabledItemCount = view.DisabledItemIds.Count });
         }
 
-        var list = plugin.Configuration.Sources ?? [];
+        List<IptvSourceConfig> list = [.. plugin.Configuration.Sources ?? []];
         var src = list.FirstOrDefault(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
         if (src is null)
         {
@@ -710,7 +734,7 @@ public sealed class SourcesController : ControllerBase
             return StatusCode(503, new { error = "Plugin instance not initialized." });
         }
 
-        var list = plugin.Configuration.Sources ?? [];
+        List<IptvSourceConfig> list = [.. plugin.Configuration.Sources ?? []];
         var removed = list.RemoveAll(s => string.Equals(s.Id, sourceId, StringComparison.OrdinalIgnoreCase));
         if (removed == 0)
         {
@@ -718,7 +742,7 @@ public sealed class SourcesController : ControllerBase
         }
 
         // Cascade-delete any views referencing this base source
-        var views = plugin.Configuration.SourceViews ?? [];
+        List<SourceViewConfig> views = [.. plugin.Configuration.SourceViews ?? []];
         var removedViews = views.Where(v => string.Equals(v.SourceId, sourceId, StringComparison.OrdinalIgnoreCase)).Select(v => v.Id).ToList();
         if (removedViews.Count > 0)
         {
@@ -883,7 +907,7 @@ public sealed class SourcesController : ControllerBase
                 ?.Path?.Trim() ?? string.Empty
             : string.Empty;
 
-        var list = plugin.Configuration.Sources ?? [];
+        List<IptvSourceConfig> list = [.. plugin.Configuration.Sources ?? []];
         var imported = new List<object>();
         var skipped = 0;
 
@@ -1077,6 +1101,14 @@ public sealed class SourcesController : ControllerBase
         catch (NotSupportedException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or Newtonsoft.Json.JsonException or IOException or InvalidOperationException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "The source could not be loaded from the provider." });
+        }
+        catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status504GatewayTimeout, new { error = "The provider took too long to answer." });
         }
     }
 }

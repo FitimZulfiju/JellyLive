@@ -21,7 +21,8 @@ Open **Dashboard → Plugins → JellyLive** to access all three admin tabs.
 Supported source types: **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)**.
 
 - **Auto-detect (Recommended):** Paste a plain M3U URL, an Xtream `get.php` / `player_api.php` URL, or a multi-line Stalker `Portal + MAC Addr` block — JellyLive detects the type, fills credentials, and suggests a source name automatically.
-- **Edit & Remove:** Edit any source (leaving Password blank keeps the existing secret) or remove it with automatic cleanup of user references.
+- **Edit & Remove:** Edit any source (the saved password is filled in but hidden; clearing the field keeps the saved one) or remove it with automatic cleanup of user references.
+- **Show or Hide Passwords:** Use the eye button next to a password or the TMDB API key. Only Jellyfin admins can load saved passwords.
 - **Test Connection:** Runs a live probe with safe diagnostics (no MAC, password, or token exposed).
 - **Per-Source Filtering:** Click **Filter** (`85vw × 85vh` split modal) to enable/disable categories and individual Live TV, VOD, and Series items.
 - **Live Sync Progress:** Adding or removing a source displays sync progress with a **Stop sync** button.

@@ -112,12 +112,12 @@ public sealed class XmltvEpgServiceTests
     }
 
     [Fact]
-    public async Task ParseFeedAsync_CapsAt24ProgramsPerChannelKey()
+    public async Task ParseFeedAsync_CapsProgramsPerChannelKey()
     {
         var now = DateTimeOffset.UtcNow;
         var sb = new StringBuilder();
         sb.Append("""<?xml version="1.0" encoding="utf-8"?><tv><channel id="cap"><display-name>Cap TV</display-name></channel>""");
-        for (var i = 0; i < 30; i++)
+        for (var i = 0; i < 80; i++)
         {
             var s = now.AddMinutes(i * 10).ToString("yyyyMMddHHmmss +0000");
             var e = now.AddMinutes((i + 1) * 10).ToString("yyyyMMddHHmmss +0000");
@@ -143,7 +143,7 @@ public sealed class XmltvEpgServiceTests
             service,
             ["http://example.invalid/cap.xml", now.AddHours(-2), now.AddHours(12), byName, CancellationToken.None])!;
 
-        Assert.Equal(24, byName["cap tv"].Count);
+        Assert.Equal(60, byName["cap tv"].Count);
     }
 
     private sealed class StubHttpClientFactory(Func<HttpRequestMessage, HttpResponseMessage> responder) : IHttpClientFactory

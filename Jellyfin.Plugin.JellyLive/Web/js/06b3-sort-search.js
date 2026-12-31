@@ -70,7 +70,7 @@
       const item = document.createElement("button");
       item.type = "button";
       item.className = `lf-sort-menu-item${active ? " active" : ""}`;
-      item.innerHTML = `<span>${label}</span><span class="lf-sort-check">${badge || (active ? ICONS.check : "")}</span>`;
+      item.innerHTML = `<span>${escHtml(label)}</span><span class="lf-sort-check">${badge || (active ? ICONS.check : "")}</span>`;
       item.addEventListener("click", onClick);
       menu.append(item);
       return item;
