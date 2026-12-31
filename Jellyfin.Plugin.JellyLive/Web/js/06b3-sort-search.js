@@ -413,7 +413,13 @@
         timer = window.setTimeout(onQuery, 180);
       };
       headerInput.addEventListener("input", applyHeaderSearchVal);
-      headerInput.addEventListener("search", applyHeaderSearchVal);
+      headerInput.addEventListener("search", () => {
+        applyHeaderSearchVal();
+        if (!headerInput.value && window.matchMedia?.("(max-width: 860px)").matches) {
+          headerInput.blur();
+          setOpen(false);
+        }
+      });
       if (searchEl) {
         searchEl.addEventListener("input", () => {
           if (headerInput.value !== searchEl.value) {

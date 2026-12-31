@@ -443,8 +443,19 @@
         })
         .sort((a, b) => (Date.parse(a.StartDate || "") || 0) - (Date.parse(b.StartDate || "") || 0))
         .filter((p) => {
-          const sig = `${String(p.Name || "").trim().toLowerCase()}|${Math.round((Date.parse(p.StartDate || "") || 0) / 60000)}|${Math.round((Date.parse(p.EndDate || "") || 0) / 60000)}`;
+          const title = String(p.Name || "").trim().toLowerCase();
+          const sMs = Date.parse(p.StartDate || "") || 0;
+          const eMs = Date.parse(p.EndDate || "") || 0;
+          const sig = `${title}|${Math.round(sMs / 60000)}|${Math.round(eMs / 60000)}`;
           if (seenEpg.has(sig)) return false;
+          if (title && sMs > 0 && eMs > sMs) {
+            for (const prev of seenEpg) {
+              if (typeof prev === "object" && prev.title === title && sMs < prev.eMs && eMs > prev.sMs) {
+                return false;
+              }
+            }
+            seenEpg.add({ title, sMs, eMs });
+          }
           seenEpg.add(sig);
           return true;
         });

@@ -131,7 +131,13 @@
       <div id="lf-view-epg" class="lf-view" hidden>
         <div id="lf-epg-shell" class="lf-epg-grid-shell">
           <aside id="lf-epg-cat-pane" class="lf-pane lf-cats-pane" style="border-right:0;">
-            <div class="lf-pane-header"><span class="lf-pane-title">${ICONS.list}<span>Categories</span></span><span id="lf-epg-cat-count">0</span></div>
+            <div class="lf-pane-header lf-vod-pane-header">
+              <span class="lf-pane-title">${ICONS.list}<span>Categories</span></span>
+              <span class="lf-pane-actions" style="display:inline-flex;align-items:center;gap:6px;margin-left:auto;">
+                ${renderHeaderSearchHtml({ btnId: "lf-epg-header-search-btn", inputId: "lf-epg-header-search", placeholder: "Search EPG…" })}
+                <span id="lf-epg-cat-count">0</span>
+              </span>
+            </div>
             <div id="lf-epg-categories" class="lf-scroll"></div>
           </aside>
           ${renderVSplitterHtml({ id: "lf-epg-split-1", title: "Drag to resize Categories (double-click to auto-size)", leftTitle: "Collapse / expand Categories" })}
@@ -374,23 +380,23 @@
           <section class="lf-filter-pane">
             <div class="lf-filter-bar">
               <span id="lf-flt-cat-summary" class="lf-filter-summary">Total selected: 0 / 0</span>
+              <div class="lf-filter-search-wrap">${ICONS.search}<input id="lf-flt-cat-search" type="search" class="lf-search lf-filter-search" placeholder="Search categories…" /></div>
               <span class="lf-filter-bar-actions">
-                <button type="button" id="lf-flt-cat-all" class="lf-btn lf-btn-xs">${ICONS.check}<span>Select all</span></button>
-                <button type="button" id="lf-flt-cat-none" class="lf-btn lf-btn-xs">${ICONS.close}<span>Deselect all</span></button>
+                <button type="button" id="lf-flt-cat-all" class="lf-btn lf-btn-xs" title="Select all" aria-label="Select all">${ICONS.check}<span>All</span></button>
+                <button type="button" id="lf-flt-cat-none" class="lf-btn lf-btn-xs" title="Deselect all" aria-label="Deselect all">${ICONS.close}<span>None</span></button>
               </span>
             </div>
-            <div class="lf-filter-search-wrap">${ICONS.search}<input id="lf-flt-cat-search" type="search" class="lf-search lf-filter-search" placeholder="Search categories…" /></div>
             <div id="lf-flt-cat-list" class="lf-filter-list"></div>
           </section>
           <section class="lf-filter-pane">
             <div class="lf-filter-bar">
               <span id="lf-flt-item-title" class="lf-filter-summary">Select a category to filter items</span>
+              <div class="lf-filter-search-wrap">${ICONS.search}<input id="lf-flt-item-search" type="search" class="lf-search lf-filter-search" placeholder="Search channels or titles…" disabled /></div>
               <span class="lf-filter-bar-actions">
-                <button type="button" id="lf-flt-item-all" class="lf-btn lf-btn-xs" disabled>${ICONS.check}<span>Select all</span></button>
-                <button type="button" id="lf-flt-item-none" class="lf-btn lf-btn-xs" disabled>${ICONS.close}<span>Deselect all</span></button>
+                <button type="button" id="lf-flt-item-all" class="lf-btn lf-btn-xs" title="Select all" aria-label="Select all" disabled>${ICONS.check}<span>All</span></button>
+                <button type="button" id="lf-flt-item-none" class="lf-btn lf-btn-xs" title="Deselect all" aria-label="Deselect all" disabled>${ICONS.close}<span>None</span></button>
               </span>
             </div>
-            <div class="lf-filter-search-wrap">${ICONS.search}<input id="lf-flt-item-search" type="search" class="lf-search lf-filter-search" placeholder="Search channels or titles…" disabled /></div>
             <div id="lf-flt-item-list" class="lf-filter-list"></div>
           </section>
         </div>

@@ -119,28 +119,56 @@
     // Mobile category dropdown (replaces horizontal scrolling chips on <= 860px)
     const pane = wrap.closest(".lf-cats-pane");
     if (pane) {
-      let sel = pane.querySelector(".lf-cat-mobile-select");
-      if (!sel) {
-        sel = document.createElement("select");
-        sel.className = "lf-cat-mobile-select";
-        sel.setAttribute("aria-label", "Select category");
-        sel.addEventListener("change", () => {
-          state.selectedCategory = sel.value;
-          state.channelLimit = CHANNELS_PAGE_SIZE;
-          state.epgLimit = EPG_PAGE_SIZE;
-          renderCategories();
-          renderChannels(CHANNELS_PAGE_SIZE);
-          if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
-        });
-        pane.append(sel);
-      }
-      sel.replaceChildren();
-      for (const entry of entries) {
-        const opt = document.createElement("option");
-        opt.value = entry.id;
-        opt.textContent = `${entry.label} (${entry.count})`;
-        opt.selected = state.selectedCategory === entry.id;
-        sel.append(opt);
+      if (pane.id === "lf-epg-cat-pane") {
+        let trigger = pane.querySelector(".lf-cat-mobile-trigger");
+        if (!trigger) {
+          trigger = document.createElement("button");
+          trigger.type = "button";
+          trigger.className = "lf-cat-mobile-select lf-cat-mobile-trigger";
+          trigger.setAttribute("aria-label", "Select category");
+          trigger.setAttribute("aria-haspopup", "listbox");
+          trigger.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            rootEl?.dispatchEvent(new CustomEvent("lf:open-cat-sheet", {
+              detail: { listSelector: "#lf-epg-categories", anchor: trigger },
+            }));
+          });
+          pane.append(trigger);
+        }
+        const activeEntry = entries.find((entry) => entry.id === state.selectedCategory) || entries[0];
+        trigger.replaceChildren();
+        const labelSpan = document.createElement("span");
+        labelSpan.className = "lf-cat-mobile-trigger-label";
+        labelSpan.textContent = activeEntry ? `${activeEntry.label} (${activeEntry.count})` : "All Channels";
+        const caret = document.createElement("span");
+        caret.className = "lf-cat-mobile-trigger-caret";
+        caret.setAttribute("aria-hidden", "true");
+        caret.textContent = "▾";
+        trigger.append(labelSpan, caret);
+      } else {
+        let sel = pane.querySelector(".lf-cat-mobile-select");
+        if (!sel) {
+          sel = document.createElement("select");
+          sel.className = "lf-cat-mobile-select";
+          sel.setAttribute("aria-label", "Select category");
+          sel.addEventListener("change", () => {
+            state.selectedCategory = sel.value;
+            state.channelLimit = CHANNELS_PAGE_SIZE;
+            state.epgLimit = EPG_PAGE_SIZE;
+            renderCategories();
+            renderChannels(CHANNELS_PAGE_SIZE);
+            if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+          });
+          pane.append(sel);
+        }
+        sel.replaceChildren();
+        for (const entry of entries) {
+          const opt = document.createElement("option");
+          opt.value = entry.id;
+          opt.textContent = `${entry.label} (${entry.count})`;
+          opt.selected = state.selectedCategory === entry.id;
+          sel.append(opt);
+        }
       }
     }
   }

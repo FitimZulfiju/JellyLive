@@ -89,8 +89,42 @@
         const uid = api?.getCurrentUserId?.() || "anon";
         if (Array.isArray(uState?.recents ?? uState?.Recents)) {
           const srvRecents = (uState.recents ?? uState.Recents).map(String).filter(Boolean).slice(0, 50);
-          if (srvRecents.length) localStorage.setItem(recentsKey(), JSON.stringify(srvRecents));
-          else localStorage.removeItem(recentsKey());
+          const recBySource = new Map();
+          const legacyRecents = [];
+          for (const entry of srvRecents) {
+            if (entry.startsWith("jl|")) {
+              const parts = entry.split("|");
+              if (parts.length >= 3 && parts[1]) {
+                const srcId = parts[1];
+                const rawId = parts.slice(2).join("|");
+                if (!recBySource.has(srcId)) recBySource.set(srcId, []);
+                const arr = recBySource.get(srcId);
+                if (!arr.includes(rawId)) arr.push(rawId);
+              }
+            } else if (!legacyRecents.includes(entry)) {
+              legacyRecents.push(entry);
+            }
+          }
+          const recPrefix = `jellylive:recents:${uid}:`;
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(recPrefix)) {
+              const srcId = k.slice(recPrefix.length);
+              if (srcId && !recBySource.has(srcId) && !legacyRecents.length) {
+                localStorage.removeItem(k);
+              }
+            }
+          }
+          for (const [srcId, arr] of recBySource.entries()) {
+            const key = `${recPrefix}${srcId}`;
+            if (arr.length) localStorage.setItem(key, JSON.stringify(arr.slice(0, 25)));
+            else localStorage.removeItem(key);
+          }
+          if (legacyRecents.length) {
+            localStorage.setItem(recentsKey(), JSON.stringify(legacyRecents.slice(0, 25)));
+          } else if (!recBySource.size) {
+            localStorage.removeItem(recentsKey());
+          }
         }
         try {
           const srvFavs = Array.isArray(uState?.favorites ?? uState?.Favorites)

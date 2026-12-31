@@ -5,10 +5,87 @@
     const gridWrap = rootEl?.querySelector("#lf-epg-grid");
     if (!gridWrap) return;
 
+    const epgHeader = rootEl?.querySelector("#lf-epg-cat-pane .lf-pane-header");
+    const epgSearchBtn = rootEl?.querySelector("#lf-epg-header-search-btn");
+    const epgSearchEl = rootEl?.querySelector("#lf-epg-header-search");
+    if (epgSearchBtn && epgSearchEl && epgHeader && !epgSearchEl.dataset.bound) {
+      epgSearchEl.dataset.bound = "1";
+      let epgTimer = null;
+      const syncDot = () => {
+        const dirty = Boolean(String(state.epgSearch || "").trim());
+        epgSearchBtn.classList.toggle("is-dirty", dirty);
+        const dot = epgSearchBtn.querySelector(".lf-search-dot");
+        if (dot) dot.hidden = !dirty;
+      };
+      const setOpen = (open) => {
+        epgHeader.classList.toggle("search-open", open);
+        epgSearchBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) setTimeout(() => epgSearchEl.focus(), 0);
+      };
+      epgSearchBtn.addEventListener("click", () => {
+        const open = epgHeader.classList.contains("search-open");
+        if (open) {
+          if (epgSearchEl.value) {
+            epgSearchEl.value = "";
+            state.epgSearch = "";
+            syncDot();
+            void renderEpgGrid(state.epgLimit, false, false);
+          } else {
+            setOpen(false);
+          }
+        } else {
+          setOpen(true);
+        }
+      });
+      epgSearchEl.addEventListener("input", () => {
+        state.epgSearch = epgSearchEl.value || "";
+        syncDot();
+        clearTimeout(epgTimer);
+        epgTimer = setTimeout(() => { void renderEpgGrid(state.epgLimit, false, false); }, 180);
+      });
+      epgSearchEl.addEventListener("search", () => {
+        state.epgSearch = epgSearchEl.value || "";
+        syncDot();
+        void renderEpgGrid(state.epgLimit, false, false);
+        if (!state.epgSearch && window.matchMedia?.("(max-width: 860px)").matches) {
+          epgSearchEl.blur();
+          setOpen(false);
+        }
+      });
+      epgSearchEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          epgSearchEl.value = "";
+          state.epgSearch = "";
+          syncDot();
+          setOpen(false);
+          void renderEpgGrid(state.epgLimit, false, false);
+        }
+      });
+      document.addEventListener("click", (ev) => {
+        if (
+          epgHeader.classList.contains("search-open") &&
+          !epgSearchEl.value.trim() &&
+          !epgHeader.querySelector(".lf-vod-header-search-wrap")?.contains(ev.target)
+        ) {
+          setOpen(false);
+        }
+      });
+    }
+    if (epgSearchEl && epgSearchEl.value !== (state.epgSearch || "")) {
+      epgSearchEl.value = state.epgSearch || "";
+    }
+
     const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : EPG_PAGE_SIZE;
     state.epgLimit = limit === Infinity ? Infinity : effectiveLimit;
 
-    const allChannels = filteredChannels();
+    const epgQ = String(state.epgSearch || "").trim().toLowerCase();
+    const baseChannels = filteredChannels();
+    const allChannels = epgQ
+      ? baseChannels.filter((ch) =>
+          String(ch.Name || "").toLowerCase().includes(epgQ) ||
+          String(ch.__group || ch.ChannelType || "").toLowerCase().includes(epgQ)
+        )
+      : baseChannels;
     const channels = state.epgLimit === Infinity ? allChannels : allChannels.slice(0, state.epgLimit);
     if (!channels.length) {
       gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">No channels match this filter.</div>`;
@@ -16,7 +93,7 @@
     }
 
     const totalHours = [6, 12, 24].includes(Number(state.epgHours)) ? Number(state.epgHours) : 12;
-    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${totalHours}|${state.epgLimit}|${channels.length}|${state.epgOnlyOverride}`;
+    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${epgQ}|${totalHours}|${state.epgLimit}|${channels.length}|${state.epgOnlyOverride}`;
     const hasExpiredProgram = state.epgGridFirstEndMs > 0 && Date.now() >= state.epgGridFirstEndMs;
     if (
       !forceRefresh &&
@@ -440,7 +517,8 @@
 
           const prev = cleaned[cleaned.length - 1];
           if (prev) {
-            if (item.pEnd <= prev.pEnd + 60000 && titleKey === String(prev.p.Name || "Live").trim().toLowerCase()) {
+            if (item.pStart < prev.pEnd && titleKey === String(prev.p.Name || "Live").trim().toLowerCase()) {
+              prev.pEnd = Math.max(prev.pEnd, item.pEnd);
               continue;
             }
             if (item.pStart < prev.pEnd) {

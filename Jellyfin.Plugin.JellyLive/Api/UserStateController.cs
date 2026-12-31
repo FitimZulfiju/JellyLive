@@ -1,4 +1,4 @@
-﻿namespace Jellyfin.Plugin.JellyLive.Api;
+namespace Jellyfin.Plugin.JellyLive.Api;
 
 [ApiController]
 [Route("JellyLive/user-state")]
@@ -23,11 +23,25 @@ public sealed class UserStateController : ControllerBase
     }
 
     [HttpPut]
-    public IActionResult Put([FromBody] UserStateData body)
+    public IActionResult Put([FromBody] JsonElement rawBody)
     {
         var userId = ResolveUserId();
         if (userId is null) return Unauthorized();
-        return Ok(_userState.SaveState(userId, body));
+        bool hasFavorites = false;
+        bool hasRecents = false;
+        if (rawBody.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in rawBody.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "favorites", StringComparison.OrdinalIgnoreCase)) hasFavorites = true;
+                else if (string.Equals(prop.Name, "recents", StringComparison.OrdinalIgnoreCase)) hasRecents = true;
+            }
+        }
+        var body = JsonSerializer.Deserialize<UserStateData>(rawBody.GetRawText(), new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        }) ?? new UserStateData();
+        return Ok(_userState.SaveState(userId, body, hasFavorites, hasRecents));
     }
 
     [HttpPost("favorites/toggle")]

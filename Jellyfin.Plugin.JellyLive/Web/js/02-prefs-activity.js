@@ -177,7 +177,6 @@
     const favMap = readVodMap("vod-favs");
     const recMap = readVodMap("vod-recents");
     syncUserState("JellyLive/user-state", "PUT", {
-      recents: getRecents(),
       vodFavorites: favMap,
       vodRecents: recMap,
     });
@@ -866,7 +865,11 @@
     } catch {
       /* ignore */
     }
-    syncUserState("JellyLive/user-state/recents", "POST", { itemId: String(channelId) });
+    const raw = String(channelId);
+    const syncId = state.activeSourceId && state.activeSourceId !== "jellyfin" && !raw.startsWith("jl|")
+      ? `jl|${state.activeSourceId}|${raw}`
+      : raw;
+    syncUserState("JellyLive/user-state/recents", "POST", { itemId: syncId });
   }
 
   function removeRecent(channelId) {
@@ -880,7 +883,11 @@
     } catch {
       /* ignore */
     }
-    syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(channelId)}`, "DELETE");
+    const raw = String(channelId);
+    const syncId = state.activeSourceId && state.activeSourceId !== "jellyfin" && !raw.startsWith("jl|")
+      ? `jl|${state.activeSourceId}|${raw}`
+      : raw;
+    syncUserState(`JellyLive/user-state/recents/${encodeURIComponent(syncId)}`, "DELETE");
     if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
   }
 

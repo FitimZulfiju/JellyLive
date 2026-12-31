@@ -59,12 +59,13 @@
           : rawName;
       liveTabLabel.textContent = label;
     };
-    const openLiveCatSheet = () => {
-      const catList = rootEl.querySelector("#lf-categories");
+    const openCatSheetFor = (listSelector = "#lf-categories", anchor = null) => {
+      const catList = rootEl.querySelector(listSelector);
       if (!catList) return;
       const srcBtns = [...catList.querySelectorAll("button")];
       if (!srcBtns.length) return;
       liveCatSheetEl.replaceChildren();
+      liveCatSheetEl.dataset.anchorSelector = listSelector;
 
       const searchInput = document.createElement("input");
       searchInput.type = "search";
@@ -115,8 +116,22 @@
       liveCatSheetEl.append(searchInput, listWrap);
       liveCatSheetEl.hidden = false;
       syncLiveCatSheetViewport();
-      rootEl.querySelector('.lf-tab[data-tab="live"]')?.classList.add("sheet-open");
+      if (listSelector === "#lf-categories") {
+        rootEl.querySelector('.lf-tab[data-tab="live"]')?.classList.add("sheet-open");
+      }
+      if (anchor) {
+        setTimeout(() => searchInput.focus(), 0);
+      }
     };
+    const openLiveCatSheet = () => openCatSheetFor("#lf-categories", null);
+    rootEl.addEventListener("lf:open-cat-sheet", (ev) => {
+      const sel = ev?.detail?.listSelector || "#lf-categories";
+      if (!liveCatSheetEl.hidden && liveCatSheetEl.dataset.anchorSelector === sel) {
+        closeLiveCatSheet();
+        return;
+      }
+      openCatSheetFor(sel, ev?.detail?.anchor || null);
+    });
 
     const closeVodSheet = () => {
       vodSheetEl.hidden = true;

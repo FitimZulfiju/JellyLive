@@ -43,6 +43,19 @@ If you want sources kept separate in JellyLive, add them **in JellyLive itself**
 
 You can also import your native Jellyfin sources into JellyLive, then remove them from Jellyfin Live TV if you want everything managed in one place.
 
+### EPG display note (`epg only` by default)
+
+By default, the **EPG** tab now displays **only channels that have EPG guide data** (previously, all channels were loaded — including ones without any guide data).
+
+If you don't see all of your channels in the EPG tab, click/tap the **EPG** tab filter menu and switch from **`epg only`** to **`all`**.
+
+### Other helpful notes
+
+- **Favorites & Recent are per-source:** Switching sources shows only that source's favorites and recently watched history — items aren't lost if the list looks empty on another source.
+- **Mobile search:** On mobile/phone, the redundant top-bar search icon is hidden — use the **search button in the list header** right above the channels/VOD list.
+- **Mobile VOD counts:** On mobile/phone, the count badge is hidden on the bottom **VOD** button to keep the bar clean — open the **VOD** menu or check the list header pill to see full counts.
+- **After updating:** Hard-refresh (`Ctrl+Shift+R`, or clear mobile browser cache once) so the updated Web UI CSS/JS loads immediately.
+
 ## Quick Start
 
 1. In Jellyfin (`12.4.0+`, `.NET 10`), install the **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** plugin.

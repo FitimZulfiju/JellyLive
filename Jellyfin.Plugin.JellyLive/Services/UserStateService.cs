@@ -60,7 +60,7 @@ public sealed partial class UserStateService
         }
     }
 
-    public UserStateData SaveState(string userId, UserStateData incoming)
+    public UserStateData SaveState(string userId, UserStateData incoming, bool hasFavorites = true, bool hasRecents = true)
     {
         var key = SanitizeUserId(userId);
         var gate = _locks.GetOrAdd(key, _ => new object());
@@ -69,18 +69,22 @@ public sealed partial class UserStateService
             var existing = ReadUnsafe(key);
             var clean = new UserStateData
             {
-                Favorites = (incoming.Favorites ?? [])
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Select(s => s.Trim())
-                    .Distinct(StringComparer.Ordinal)
-                    .Take(500)
-                    .ToList(),
-                Recents = (incoming.Recents ?? [])
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Select(s => s.Trim())
-                    .Distinct(StringComparer.Ordinal)
-                    .Take(50)
-                    .ToList(),
+                Favorites = hasFavorites && incoming.Favorites is not null
+                    ? incoming.Favorites
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Select(s => s.Trim())
+                        .Distinct(StringComparer.Ordinal)
+                        .Take(500)
+                        .ToList()
+                    : existing.Favorites,
+                Recents = hasRecents && incoming.Recents is not null
+                    ? incoming.Recents
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Select(s => s.Trim())
+                        .Distinct(StringComparer.Ordinal)
+                        .Take(50)
+                        .ToList()
+                    : existing.Recents,
                 VodFavorites = incoming.VodFavorites is not null
                     ? SanitizeVodBucketMap(incoming.VodFavorites, 200)
                     : existing.VodFavorites,
