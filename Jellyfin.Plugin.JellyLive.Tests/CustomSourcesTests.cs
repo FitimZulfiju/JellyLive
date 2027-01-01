@@ -206,7 +206,7 @@ public sealed class CustomSourcesTests
     {
         const int metaInt = 16;
         var audioBytes = new byte[metaInt];
-        var metaPayload = Encoding.UTF8.GetBytes("StreamTitle='Daft Punk - One More Time';");
+        var metaPayload = Encoding.UTF8.GetBytes("StreamTitle='Guns N' Roses - Don't Cry';StreamUrl='';");
         var blocks = (int)Math.Ceiling(metaPayload.Length / 16.0);
         var body = new byte[metaInt + 1 + (blocks * 16)];
         Buffer.BlockCopy(audioBytes, 0, body, 0, metaInt);
@@ -228,7 +228,7 @@ public sealed class CustomSourcesTests
         }));
 
         var icy = await proxy.FetchIcyMetadataAsync("https://stream.invalid/live.mp3");
-        Assert.Equal("Daft Punk - One More Time", icy.LiveInfo);
+        Assert.Equal("Guns N' Roses - Don't Cry", icy.LiveInfo);
         Assert.Equal("Club Radio", icy.StationName);
         Assert.Equal("Electronic", icy.Genre);
         Assert.Equal(192, icy.BitrateKbps);

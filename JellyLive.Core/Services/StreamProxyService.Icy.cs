@@ -10,7 +10,8 @@ public sealed partial class StreamProxyService
         string? Codec,
         string? StreamUrl);
 
-    [GeneratedRegex(@"StreamTitle='([^']*)'", RegexOptions.IgnoreCase)]
+    // A title may contain an apostrophe, so it ends at the semicolon
+    [GeneratedRegex(@"StreamTitle='(.*?)'(?:;|\0|$)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex IcyStreamTitleRegex();
 
     public async Task<IcyMetadataResult> FetchIcyMetadataAsync(
@@ -81,7 +82,7 @@ public sealed partial class StreamProxyService
             var codec = ct switch
             {
                 var s when s.Contains("aac") || s.Contains("mp4") => "AAC",
-                var s when s.Contains("mpeg") || s.Contains("mp3") => "MP3",
+                var s when s.Contains("audio/mpeg") || s.Contains("mp3") => "MP3", // not a playlist (mpegurl)
                 var s when s.Contains("ogg") || s.Contains("vorbis") => "OGG",
                 var s when s.Contains("opus") => "OPUS",
                 var s when s.Contains("flac") => "FLAC",
