@@ -46,9 +46,12 @@ function loadEpgHelpers() {
   const code = [
     extractFunction(APP_JS, "normalizeName"),
     extractFunction(APP_JS, "stripChannelPrefix"),
+    extractFunction(APP_JS, "programEpisodeTitle"),
+    extractFunction(APP_JS, "programLabel"),
+    extractFunction(APP_JS, "withLineBreaks"),
     extractFunction(APP_JS, "isDummyEpgProgram"),
     extractFunction(APP_JS, "filterRealEpgPrograms"),
-    "({ normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms })",
+    "({ normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms, programLabel, withLineBreaks })",
   ].join("\n\n");
   return vm.runInNewContext(code);
 }
@@ -60,7 +63,7 @@ function loadThemes() {
 }
 
 describe("EPG dummy placeholder filtering", () => {
-  const { normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms } = loadEpgHelpers();
+  const { normalizeName, stripChannelPrefix, isDummyEpgProgram, filterRealEpgPrograms, programLabel, withLineBreaks } = loadEpgHelpers();
 
   it("normalizes whitespace and casing", () => {
     assert.equal(normalizeName("  MNE:   PINK   M "), "mne: pink m");
@@ -85,6 +88,25 @@ describe("EPG dummy placeholder filtering", () => {
     assert.equal(isDummyEpgProgram(ch, { Name: "No EPG" }), true);
     assert.equal(isDummyEpgProgram(ch, { Name: "Live Broadcast" }), true);
     assert.equal(isDummyEpgProgram(ch, { Name: "Unknown" }), true);
+  });
+
+  it("shows the episode title next to the program, but not twice", () => {
+    assert.equal(programLabel({ Name: "Space Cats", EpisodeTitle: "The Long Nap" }), "Space Cats · The Long Nap");
+    assert.equal(programLabel({ Name: "Space Cats", EpisodeTitle: " space cats " }), "Space Cats");
+    assert.equal(programLabel({ Name: "Space Cats: The Long Nap", EpisodeTitle: "The Long Nap" }), "Space Cats: The Long Nap");
+    assert.equal(programLabel({ Name: "Space Cats" }), "Space Cats");
+    assert.equal(programLabel(null), "");
+  });
+
+  it("turns written \\n into real line breaks", () => {
+    assert.equal(withLineBreaks("One.\\n\\nTwo.\\r\\nThree.\\n"), "One.\n\nTwo.\nThree.");
+    assert.equal(withLineBreaks("One.\nTwo."), "One.\nTwo.");
+    assert.equal(withLineBreaks(null), "");
+  });
+
+  it("keeps the guide of a channel that is named after its series", () => {
+    assert.equal(isDummyEpgProgram({ Name: "Space Cats" }, { Name: "Space Cats", EpisodeTitle: "The Long Nap" }), false);
+    assert.equal(isDummyEpgProgram({ Name: "Space Cats" }, { Name: "Space Cats", EpisodeTitle: "Space Cats" }), true);
   });
 
   it("keeps real shows even if overview is short or title matches channel with real description", () => {
@@ -114,8 +136,8 @@ describe("EPG dummy placeholder filtering", () => {
 describe("Theme definitions & CSS invariants", () => {
   const themes = loadThemes();
 
-  it("defines 6 unique themes with inherit first", () => {
-    assert.equal(themes.length, 6);
+  it("defines 8 unique themes with inherit first", () => {
+    assert.equal(themes.length, 8);
     assert.equal(themes[0].id, "inherit");
     const ids = new Set(themes.map((t) => t.id));
     assert.equal(ids.size, themes.length);
@@ -192,7 +214,7 @@ describe("Core utility unit tests (parseRgb, programProgress, resolveCategory, i
     const code = [
       `const TAB_LIVE = "live";`,
       `const state = { byNumber: { "7": "Sports" }, byName: { "bbc one": "News" } };`,
-      `const THEME_IDS = new Set(["inherit", "oled", "slate", "crimson", "nord", "light"]);`,
+      `const THEME_IDS = new Set(["inherit", "oled", "slate", "crimson", "nord", "light", "auto", "device"]);`,
       `const uiSettingsKey = () => "jellylive:ui-settings:test";`,
       extractFunction(APP_JS, "normalizeName"),
       extractFunction(APP_JS, "parseRgb"),

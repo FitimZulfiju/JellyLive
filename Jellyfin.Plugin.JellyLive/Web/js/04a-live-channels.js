@@ -3,7 +3,7 @@
     return (
       (ch.Name || "").toLowerCase().includes(q) ||
       String(ch.ChannelNumber || ch.Number || "").toLowerCase().includes(q) ||
-      (ch.CurrentProgram?.Name || "").toLowerCase().includes(q) ||
+      programLabel(ch.CurrentProgram).toLowerCase().includes(q) ||
       (ch.__category || "").toLowerCase().includes(q)
     );
   }
@@ -282,7 +282,8 @@
 
       const progEl = document.createElement("div");
       progEl.className = "lf-ch-prog";
-      progEl.textContent = ch.CurrentProgram?.Name || ch.__category || "Live";
+      progEl.textContent = programLabel(ch.CurrentProgram) || ch.__category || "Live";
+      progEl.title = progEl.textContent;
 
       meta.append(nameEl, progEl);
 
@@ -365,17 +366,20 @@
   // What is on now and next, as far as the guide knows. The category comes last, so it is the first to go when space is short.
   function liveFacts(channel, guide, nowMs) {
     const shows = filterRealEpgPrograms(channel, guide)
-      .map((p) => ({ name: p.Name, start: Date.parse(p.StartDate || ""), end: Date.parse(p.EndDate || "") }))
+      .map((p) => ({ program: p, name: programLabel(p), start: Date.parse(p.StartDate || ""), end: Date.parse(p.EndDate || "") }))
       .filter((p) => p.end > p.start)
       .sort((a, b) => a.start - b.start);
     const now = shows.find((p) => p.start <= nowMs && nowMs < p.end);
-    const next = shows.find((p) => p.start > nowMs);
+    const upcoming = shows.filter((p) => p.start > nowMs).slice(0, 3);
+    const next = upcoming[0];
     return {
       texts: [
         now?.name, now && `until ${formatTime(now.end)}`,
         next && `Next ${formatTime(next.start)}: ${next.name}`, channel.__category,
       ].filter(Boolean),
       changesAt: now?.end ?? next?.start,
+      now,
+      upcoming,
     };
   }
 
@@ -383,6 +387,13 @@
   function showGuideButton(hasGuide) {
     const btn = rootEl?.querySelector("#lf-btn-guide");
     if (btn) btn.hidden = !hasGuide;
+  }
+
+  function showProgramInfoButton(channel, now, upcoming) {
+    const btn = rootEl?.querySelector("#lf-btn-program");
+    if (!btn) return;
+    btn.hidden = !now;
+    btn.onclick = now ? () => openProgramModal(channel, now.program, upcoming) : null;
   }
 
   let nowBarTimer = 0;
@@ -394,6 +405,7 @@
     if (!chEl || !subEl) return;
     if (!channel) {
       showGuideButton(false);
+      showProgramInfoButton(null);
       chEl.textContent = "Select a channel to start watching";
       subEl.title = "";
       subEl.textContent = "Use ↑ / ↓ to zap channels, or / to search.";
@@ -401,7 +413,8 @@
     }
     chEl.textContent = `${channel.ChannelNumber || channel.Number ? `#${channel.ChannelNumber || channel.Number} · ` : ""}${channel.Name}`;
     const nowMs = Date.now();
-    const { texts, changesAt } = liveFacts(channel, guide, nowMs);
+    const { texts, changesAt, now, upcoming } = liveFacts(channel, guide, nowMs);
+    showProgramInfoButton(channel, now, upcoming);
     drawBarFacts(subEl, texts);
     if (changesAt) nowBarTimer = setTimeout(() => renderNowBar(channel, guide), Math.min(changesAt - nowMs + 500, 3600000));
   }

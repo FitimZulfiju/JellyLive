@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.10.0.0"
+version: "2.11.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.10.0.0: New: channels with Dolby sound (AC-3, E-AC-3) or a picture the browser can't decode are converted by the server on their own; a details popup for movies, series and episodes with plot, cast, trailer, rating and quality, filled in from TMDB if a key is set; title facts and the current and next program under the player; each list (Movies, Series, Favorites, Recent) keeps its own layout, and Movies and Series start with posters. Fixed: the message for channels the browser can't play now names the real reason, the season watched button showed the opposite, and watched marks are now easy to see. Changed: the Guide button only shows when a channel has a guide, and the category search on phones is at the bottom. Maintenance: large files split by topic and more tests"
+changelog: "v2.11.0.0: New: episode titles in the channel list, under the player and in the guides; an info button for the program that is on now, with channel logo, episode, time left, full description and the next three programs, plus picture, cast and rating from TMDB if a key is set and the match is clear; two themes that switch between light and dark on their own, by time of day or by the setting of the device. Fixed: the Live TV list no longer jumps to the top after a channel is chosen, descriptions of programs from the Jellyfin guide are shown, channels named after their series keep their guide, line breaks in descriptions, and radio titles with an apostrophe are shown in full"

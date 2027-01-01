@@ -11,7 +11,7 @@
     {
       id: "inherit",
       label: "Inherit (Jellyfin)",
-      swatchBg: "linear-gradient(135deg, #1b1f27 50%, #374151 50%)",
+      swatchBg: "linear-gradient(135deg, #1b1f27 50%, #374151 50%) border-box",
       swatchAccent: "#00a4dc",
     },
     {
@@ -88,6 +88,39 @@
       accent: "#2563eb",
       swatchBg: "#f4f5f7",
       swatchAccent: "#2563eb",
+    },
+    // These two switch between the dark colors below and Daylight on their own
+    {
+      id: "auto",
+      label: "Auto (Day/Night)",
+      isLightNow: () => new Date().getHours() >= 7 && new Date().getHours() < 19,
+      bg: "#101010",
+      surface: "#1b1c1e",
+      surface2: "#282a2e",
+      surfaceHover: "#35383d",
+      stageBg: "#0a0a0b",
+      border: "rgba(241, 245, 249, 0.14)",
+      text: "#f1f5f9",
+      muted: "rgba(241, 245, 249, 0.62)",
+      accent: "#00a4dc",
+      swatchBg: "linear-gradient(135deg, #f4f5f7 50%, #101010 50%) border-box",
+      swatchAccent: "linear-gradient(135deg, #2563eb 50%, #00a4dc 50%) border-box",
+    },
+    {
+      id: "device",
+      label: "Device Theme",
+      isLightNow: () => window.matchMedia("(prefers-color-scheme: light)").matches,
+      bg: "#101010",
+      surface: "#1b1c1e",
+      surface2: "#282a2e",
+      surfaceHover: "#35383d",
+      stageBg: "#0a0a0b",
+      border: "rgba(241, 245, 249, 0.14)",
+      text: "#f1f5f9",
+      muted: "rgba(241, 245, 249, 0.62)",
+      accent: "#00a4dc",
+      swatchBg: "linear-gradient(135deg, #f4f5f7 50%, #101010 50%) border-box",
+      swatchAccent: "#00a4dc",
     },
   ];
   const THEME_IDS = new Set(THEMES.map((t) => t.id));
@@ -267,6 +300,8 @@
     const chStripped = stripChannelPrefix(chName);
     const nameMatchesChannel = (chName && pName === chName) || (chStripped && pStripped === chStripped);
     if (!nameMatchesChannel) return false;
+    // A channel named after the series it shows all day
+    if (programEpisodeTitle(prog)) return false;
     const ov = normalizeName(prog.Overview || "");
     return !ov || ov === chName || ov === pName || /no\s+(epg|info|information|description)/i.test(ov);
   }
@@ -346,6 +381,20 @@
     return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
   }
 
+  function currentPalette(themeId) {
+    const theme = THEMES.find((t) => t.id === themeId);
+    return theme?.isLightNow?.() ? THEMES.find((t) => t.id === "light") : theme;
+  }
+
+  // Switches an open page when the day ends or the device changes between light and dark
+  function followDayAndDevice() {
+    if (!rootEl || rootEl.hidden) return;
+    const themeId = rootEl.dataset.lfTheme;
+    if (!THEMES.find((t) => t.id === themeId)?.isLightNow) return;
+    const isLight = currentPalette(themeId).id === "light";
+    if (isLight !== (rootEl.style.colorScheme === "light")) syncThemeFromJellyfin(themeId);
+  }
+
   function syncThemeFromJellyfin(overrideThemeId) {
     if (!rootEl) return;
     const bodyStyle = window.getComputedStyle(document.body);
@@ -367,10 +416,10 @@
     ].filter(Boolean);
 
     if (themeId !== "inherit") {
-      const preset = THEMES.find((t) => t.id === themeId);
+      const preset = currentPalette(themeId);
       if (preset) {
         for (const el of targets) {
-          el.dataset.lfTheme = preset.id;
+          el.dataset.lfTheme = themeId;
           el.style.colorScheme = preset.id === "light" ? "light" : "dark";
           el.style.setProperty("--lf-bg", preset.bg);
           el.style.setProperty("--lf-surface", preset.surface);

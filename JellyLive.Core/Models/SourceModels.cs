@@ -244,7 +244,10 @@ public sealed record SourceEpgEntryDto(
     string Title,
     string? Description,
     DateTimeOffset StartDate,
-    DateTimeOffset EndDate);
+    DateTimeOffset EndDate,
+    string? EpisodeTitle = null,
+    int? SeasonNumber = null,
+    int? EpisodeNumber = null);
 
 public sealed record SourceTestResultDto(
     bool Ok,

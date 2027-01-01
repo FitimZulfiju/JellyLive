@@ -22,6 +22,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 - **Fast Loading & Caching:** Per-key request coalescing prevents duplicate catalog downloads, Stalker multi-page aggregation runs in parallel, and VOD/Series page-1 prefetch is deferred briefly after startup so initial Live TV loads stay instant.
 - **Unified Favorites & Recent:** Accessible from persistent top-bar **Favorites** (`★`) and **Recent** (`◷`) buttons next to `EPG`, displaying one grouped screen across Live TV, Movies, and Series (list view by default) with individual, **Clear group**, and top-bar **Clear all** controls — all synced via `/JellyLive/user-state`.
 - **Watched Marks:** Per-user watched state for movies, episodes, seasons, and series, set at 90% or by hand and synced via `/JellyLive/user-state/watched`. Items from the Jellyfin library use Jellyfin's own watched mark.
+- **Program Info:** Episode titles in the channel list and the guides, and a popup about the current program, from Jellyfin's guide or XMLTV (`sub-title`, `episode-num`, `desc`), with picture, cast, and rating from TMDB when the match is clear (`/JellyLive/tmdb/program`).
 - **Title Details:** One popup for movies, series, and episodes with everything the provider, TMDB (optional key), or the Jellyfin library knows, via `/JellyLive/sources/{sourceId}/details/{vod|series}/{itemId}`.
 - **Formats Browsers Can't Play:** The player tries one way after another without asking: hls.js, mpegts.js, then a conversion on the server. Live channels with AC-3 or E-AC-3 sound switch to an HLS stream whose sound the server converts to AAC with Jellyfin's ffmpeg; the picture is copied. If the browser can't decode the picture either (interlaced H.264 without key frames, HEVC), the player asks for `?video=h264` and the server converts it to progressive H.264 with at most 1080 lines, which needs much more processor time. The conversion ends when the channel is left (`DELETE /JellyLive/stream/{sourceId}/live/{itemId}/hls`) or after 5 minutes without a viewer.
 - **Playback Error Reports:** Streams that are refused, missing, silent, or unsupported are checked on the server and shown with a reason and **Retry**.
@@ -31,7 +32,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 - **Search, Filter & Dirty-State Indicators:** Inline expanding pane-header search (pressing `Enter` runs the search and collapses back to the icon button while keeping the query active), plus dot badges and accent highlights on active Search, Filter, and Sort buttons (desktop & mobile).
 - **Automatic & Optional Manual EPG:** Pulls Xtream short EPG and `#EXTM3U x-tvg-url` / `url-tvg` XMLTV feeds automatically (gzip or plain XML), plus optional manual/fallback XMLTV URLs and a 6/12/24h horizontal timeline grid.
 - **Same-Origin Stream Proxy & TMDB:** Authenticated proxy with HMAC-signed HLS tokens, `mpegts.js` fallback for `.ts` live streams, and optional TMDB metadata enrichment.
-- **Themes, Settings & About:** `Inherit (Jellyfin)` plus 5 built-in themes, synced per-user Favorites/Recents/preferences, a **50/50 split EPG Guide Window & EPG Data (Refresh EPG)** row, clickable `JellyLive` logo (returns to Jellyfin Home), **Jellyfin** view switcher button, and a clickable footer version pill opening the **About JellyLive** popup (version, GitHub, Releases, Issues, MIT license).
+- **Themes, Settings & About:** `Inherit (Jellyfin)` plus 7 built-in themes (two of them switch between light and dark on their own), synced per-user Favorites/Recents/preferences, a **50/50 split EPG Guide Window & EPG Data (Refresh EPG)** row, clickable `JellyLive` logo (returns to Jellyfin Home), **Jellyfin** view switcher button, and a clickable footer version pill opening the **About JellyLive** popup (version, GitHub, Releases, Issues, MIT license).
 
 ## Installation
 
@@ -46,7 +47,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 - **[User Guide](USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, and keyboard shortcuts.
 - **[Admin Guide](ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, migration, and troubleshooting.
-- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`165` .NET tests + Node + E2E smoke).
+- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`181` .NET tests + Node + E2E smoke).
 
 ## License
 

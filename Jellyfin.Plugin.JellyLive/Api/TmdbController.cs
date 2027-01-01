@@ -37,6 +37,16 @@ public sealed class TmdbController : ControllerBase
         return result is null ? Ok(new { found = false }) : Ok(new { found = true, metadata = result });
     }
 
+    /// <summary>The movie or series behind a program of the guide, or null when there is no clear match.</summary>
+    [HttpGet("program")]
+    [Authorize]
+    public async Task<IActionResult> Program(
+        [FromQuery] string title,
+        [FromQuery] string kind = "movie",
+        [FromQuery] string? year = null,
+        CancellationToken cancellationToken = default)
+        => Ok(new { details = await _tmdb.GetProgramDetailsAsync(title, kind == "series", year, cancellationToken).ConfigureAwait(false) });
+
     [HttpPost("clear-cache")]
     [Authorize(Policy = "RequiresElevation")]
     public IActionResult ClearCache()

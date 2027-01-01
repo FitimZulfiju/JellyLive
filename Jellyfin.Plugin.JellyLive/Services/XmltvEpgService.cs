@@ -4,7 +4,10 @@ public sealed record EpgProgramDto(
     string Title,
     string? Overview,
     DateTimeOffset StartDate,
-    DateTimeOffset EndDate);
+    DateTimeOffset EndDate,
+    string? EpisodeTitle = null,
+    int? SeasonNumber = null,
+    int? EpisodeNumber = null);
 
 public sealed record EpgSnapshot(
     DateTimeOffset UpdatedAt,
@@ -20,7 +23,7 @@ public sealed record EpgSnapshot(
             && (RetryAt is null || DateTimeOffset.UtcNow < RetryAt);
 }
 
-public sealed class XmltvEpgService
+public sealed partial class XmltvEpgService
 {
     // The guide can show up to 24 hours ahead
     private const int WindowHours = 25;
@@ -268,6 +271,8 @@ public sealed class XmltvEpgService
 
                 string? title = null;
                 string? desc = null;
+                string? episodeTitle = null;
+                (int? Season, int? Episode) number = default;
                 using var sub = reader.ReadSubtree();
                 var hasNode = await sub.ReadAsync().ConfigureAwait(false);
                 while (hasNode)
@@ -284,6 +289,19 @@ public sealed class XmltvEpgService
                         hasNode = !sub.EOF;
                         continue;
                     }
+                    if (sub.NodeType == XmlNodeType.Element && episodeTitle is null && sub.Name.Equals("sub-title", StringComparison.OrdinalIgnoreCase))
+                    {
+                        episodeTitle = (await sub.ReadElementContentAsStringAsync().ConfigureAwait(false)).Trim();
+                        hasNode = !sub.EOF;
+                        continue;
+                    }
+                    if (sub.NodeType == XmlNodeType.Element && number.Episode is null && sub.Name.Equals("episode-num", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var system = sub.GetAttribute("system");
+                        number = ParseEpisodeNumber(system, await sub.ReadElementContentAsStringAsync().ConfigureAwait(false));
+                        hasNode = !sub.EOF;
+                        continue;
+                    }
 
                     hasNode = await sub.ReadAsync().ConfigureAwait(false);
                 }
@@ -293,7 +311,7 @@ public sealed class XmltvEpgService
                     continue;
                 }
 
-                var dto = new EpgProgramDto(title, desc, start, stop);
+                var dto = new EpgProgramDto(title, desc, start, stop, string.IsNullOrEmpty(episodeTitle) ? null : episodeTitle, number.Season, number.Episode);
                 var keys = channelIdToNames.TryGetValue(chId, out var mapped) ? mapped : [NormalizeChannelKey(chId)];
                 foreach (var key in keys)
                 {
@@ -348,6 +366,31 @@ public sealed class XmltvEpgService
 
         return cleaned;
     }
+
+    /// <summary>Reads "4.11.0/1" (xmltv_ns, counted from 0) and "S05E12" (all other systems).</summary>
+    private static (int? Season, int? Episode) ParseEpisodeNumber(string? system, string raw)
+    {
+        if (string.Equals(system, "xmltv_ns", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = raw.Split('.');
+            return (FromZeroBased(parts[0]), parts.Length > 1 ? FromZeroBased(parts[1]) : null);
+        }
+
+        var match = EpisodeCodeRegex().Match(raw);
+        if (!match.Success)
+        {
+            return (null, null);
+        }
+
+        return (int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
+    }
+
+    // "4/10" means the fifth of ten
+    private static int? FromZeroBased(string part)
+        => int.TryParse(part.Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and < 100000 ? number + 1 : null;
+
+    [GeneratedRegex(@"S\s*([0-9]{1,4})\s*E\s*([0-9]{1,5})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EpisodeCodeRegex();
 
     private static bool TryParseXmltvDate(string? raw, out DateTimeOffset result)
     {

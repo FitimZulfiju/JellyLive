@@ -323,7 +323,7 @@ public sealed partial class SourceCatalogService
             return found
                 .Where(p => p.EndDate > now)
                 .Take(Math.Clamp(limit, 1, 50))
-                .Select(p => new SourceEpgEntryDto(p.Title, p.Overview, p.StartDate, p.EndDate))
+                .Select(p => new SourceEpgEntryDto(p.Title, p.Overview, p.StartDate, p.EndDate, p.EpisodeTitle, p.SeasonNumber, p.EpisodeNumber))
                 .ToList();
         }
 

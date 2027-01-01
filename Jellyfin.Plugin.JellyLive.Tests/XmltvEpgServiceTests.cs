@@ -112,6 +112,33 @@ public sealed class XmltvEpgServiceTests
     }
 
     [Fact]
+    public async Task ParseFeedAsync_ReadsEpisodeTitleAndNumber()
+    {
+        var now = DateTimeOffset.UtcNow;
+        string Programme(int hour, string details)
+            => $"<programme start=\"{now.AddHours(hour):yyyyMMddHHmmss} +0000\" stop=\"{now.AddHours(hour + 1):yyyyMMddHHmmss} +0000\" channel=\"ep\"><title>Space Cats</title>{details}</programme>";
+        var xml = "<tv><channel id=\"ep\"><display-name>Ep TV</display-name></channel>"
+            + Programme(0, "<sub-title>The Long Nap</sub-title><desc>Plot</desc><episode-num system=\"onscreen\">Part 12</episode-num><episode-num system=\"xmltv_ns\">4 . 11/24 . 0/1</episode-num>")
+            + Programme(1, "<episode-num system=\"onscreen\">s02 e07</episode-num><sub-title>  </sub-title>")
+            + Programme(2, "<episode-num system=\"xmltv_ns\">.3.</episode-num>")
+            + Programme(3, "")
+            + "</tv>";
+        var service = new XmltvEpgService(
+            new StubHttpClientFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(xml, Encoding.UTF8, "application/xml")
+            }),
+            NullLogger<XmltvEpgService>.Instance);
+
+        var snapshot = await service.GetEpgFromUrlsAsync(["http://example.invalid/epg.xml"]);
+
+        Assert.Equal(
+            [("The Long Nap", 5, 12), (null, 2, 7), (null, null, 4), (null, null, null)],
+            snapshot.ByNormalizedName["ep tv"].Select(p => (p.EpisodeTitle, p.SeasonNumber, p.EpisodeNumber)).ToArray());
+        Assert.Equal("Plot", snapshot.ByNormalizedName["ep tv"][0].Overview);
+    }
+
+    [Fact]
     public async Task ParseFeedAsync_CapsProgramsPerChannelKey()
     {
         var now = DateTimeOffset.UtcNow;

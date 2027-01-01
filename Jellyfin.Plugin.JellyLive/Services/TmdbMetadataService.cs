@@ -33,12 +33,13 @@ public sealed partial class TmdbMetadataService
         _settingsProvider = settingsProvider;
     }
 
-    public int CachedCount => _cache.Count + _details.Count;
+    public int CachedCount => _cache.Count + _details.Count + _programs.Count;
 
     public void ClearCache()
     {
         _cache.Clear();
         _details.Clear();
+        _programs.Clear();
     }
 
     public async Task<(bool Ok, string Message)> TestApiKeyAsync(string? apiKey, CancellationToken cancellationToken = default)

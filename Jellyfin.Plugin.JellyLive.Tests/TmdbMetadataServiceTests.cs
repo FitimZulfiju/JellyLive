@@ -133,6 +133,52 @@ public sealed class TmdbMetadataServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("Space Cats", true, null, 1)] // the only one
+    [InlineData("S16E13 - Space Cats: The Long Nap", true, null, 1)]
+    [InlineData("Space Cats Ep.03", true, null, 1)]
+    [InlineData("SPACE-CATS!", true, "2027", 1)] // the year of an episode says nothing about the series
+    [InlineData("Space", true, null, 0)] // only similar names
+    [InlineData("Home", false, null, 0)] // two well-known films
+    [InlineData("Home", false, "2009", 3)]
+    [InlineData("Home", false, "1950", 0)]
+    [InlineData("Arrival", false, null, 5)] // the other one is hardly known
+    [InlineData("Obscure", false, null, 0)] // too few votes to be sure
+    [InlineData("Der Pate", false, null, 8)] // the title of another country
+    [InlineData("Der Pate", false, "1972", 8)]
+    [InlineData("Der Pate", false, "1999", 0)]
+    [InlineData("Der Patenonkel", false, null, 0)]
+    [InlineData("  ", false, null, 0)]
+    public async Task GetProgramDetailsAsync_OnlyTakesClearMatches(string name, bool isSeries, string? year, int expectedId)
+    {
+        var calls = 0;
+        var svc = new TmdbMetadataService(
+            new StubHttpClientFactory(req =>
+            {
+                calls++;
+                var path = req.RequestUri!.AbsolutePath;
+                var query = Uri.UnescapeDataString(req.RequestUri.Query);
+                var json = path switch
+                {
+                    "/3/search/tv" => """{"results":[{"id":1,"name":"Space Cats","vote_count":40,"first_air_date":"2001-01-01"}]}""",
+                    "/3/search/movie" when query.Contains("query=Home") => """{"results":[{"id":2,"title":"Home","vote_count":900,"release_date":"2015-03-01"},{"id":3,"title":"Home","vote_count":800,"release_date":"2009-06-01"}]}""",
+                    "/3/search/movie" when query.Contains("query=Arrival") => """{"results":[{"id":4,"title":"Arrival","vote_count":3},{"id":5,"title":"Arrival","vote_count":18000}]}""",
+                    "/3/search/movie" when query.Contains("query=Obscure") => """{"results":[{"id":6,"title":"Obscure","vote_count":2}]}""",
+                    "/3/search/movie" => """{"results":[{"id":8,"title":"The Godfather","vote_count":20000,"release_date":"1972-03-14"}]}""",
+                    _ => """{"id":$ID,"title":"x","translations":{"translations":[{"data":{"title":"Der Pate"}}]}}""".Replace("$ID", path.Split('/')[^1]),
+                };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            }),
+            () => (true, "demo-key", "US"));
+
+        var first = await svc.GetProgramDetailsAsync(name, isSeries, year);
+        Assert.Equal(expectedId == 0 ? null : expectedId.ToString(), first?.TmdbId);
+
+        var callsBefore = calls;
+        await svc.GetProgramDetailsAsync(name, isSeries, year);
+        Assert.Equal(callsBefore, calls);
+    }
+
     private sealed class StubHttpClientFactory(Func<HttpRequestMessage, HttpResponseMessage> responder) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new StubHandler(responder));

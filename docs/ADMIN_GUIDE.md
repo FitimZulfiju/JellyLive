@@ -93,7 +93,8 @@ Built-in action bar: **Refresh M3U Categories**, **Refresh Fallback EPG**, **Ref
 Dedicated **Metadata (TMDB)** tab for enriching direct VOD/Series titles:
 
 - Optional TMDB v3 API key with **Test API Key** and **Detect Existing Key** (scans other installed Jellyfin plugin configs).
-- With a key, the **Details** popup also shows cast photos, trailer, tagline, age rating, studio, and more. Details from the provider are kept; TMDB fills in what is missing. Without a key, nothing is sent to TMDB.
+- With a key, the **Details** popup also shows cast photos, trailer, tagline, age rating, studio, and more. Details from the provider are kept; TMDB fills in what is missing.
+- The popup about a live program (`ⓘ`) uses the key as well: when a user opens it, the server sends the name of the program to TMDB and shows picture, cast, and rating if exactly one title fits. Without a key, nothing is sent to TMDB.
 - Region selector and **Clear Metadata Cache** with live entry count.
 - Universal title normalizer strips prefixes, tags, scene dots/underscores, trailing years, and `S01E02` markers for multi-pass fallback matching.
 

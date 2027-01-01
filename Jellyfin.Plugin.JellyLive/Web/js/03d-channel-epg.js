@@ -54,9 +54,19 @@
     const to = encodeURIComponent(new Date(nowMs + hours * 3600000).toISOString());
     const limit = Math.max(12, Math.min(48, hours * 2));
     const data = await apiJson(
-      `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${from}&MaxStartDate=${to}&Limit=${limit}&SortBy=StartDate`
+      `LiveTv/Programs?ChannelIds=${encodeURIComponent(channel.Id)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${from}&MaxStartDate=${to}&Limit=${limit}&SortBy=StartDate&Fields=Overview,Genres`
     );
     return filterRealEpgPrograms(channel, data?.Items || []);
+  }
+
+  // The title of the episode, unless the guide only repeats the name of the program
+  function programEpisodeTitle(p) {
+    const title = String(p?.EpisodeTitle || "").trim();
+    return title && !String(p.Name || "").trim().toLowerCase().endsWith(title.toLowerCase()) ? title : "";
+  }
+
+  function programLabel(p) {
+    return [p?.Name, programEpisodeTitle(p)].filter(Boolean).join(" · ");
   }
 
   // In order, without programs that are over and without repeated ones (some guides list the same program twice, a little shifted)
@@ -92,12 +102,12 @@
       info.append(badge);
     }
     const title = document.createElement("strong");
-    title.textContent = p.Name || "Live Broadcast";
+    title.textContent = programLabel(p) || "Live Broadcast";
     info.append(title);
     if (p.Overview) {
       const ov = document.createElement("div");
       ov.style.cssText = "color:var(--lf-muted);font-size:0.75rem;margin-top:2px;";
-      ov.textContent = p.Overview.slice(0, 160);
+      ov.textContent = p.Overview.length > 160 ? `${p.Overview.slice(0, 160).trimEnd()}…` : p.Overview;
       info.append(ov);
     }
     row.append(time, info);

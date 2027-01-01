@@ -110,6 +110,7 @@
                 <div class="lf-controls-actions" style="display:flex;gap:0.375rem;flex-wrap:nowrap;align-items:center;margin-left:auto;flex:0 0 auto;">
                   <button type="button" id="lf-btn-stop" class="lf-btn lf-btn-fs-icon" title="Stop" aria-label="Stop" hidden>${ICONS.stop}</button>
                   <button type="button" id="lf-btn-guide" class="lf-btn lf-btn-fs-icon" title="Program Guide" aria-label="Program Guide" hidden>${ICONS.calendar}</button>
+                  <button type="button" id="lf-btn-program" class="lf-btn lf-btn-fs-icon" title="About this program" aria-label="About this program" hidden>${ICONS.info}</button>
                   <button type="button" id="lf-btn-prev" class="lf-btn lf-btn-fs-icon" title="Previous channel" aria-label="Previous channel">${ICONS.chevUp}</button>
                   <button type="button" id="lf-btn-next" class="lf-btn lf-btn-fs-icon" title="Next channel" aria-label="Next channel">${ICONS.chevDown}</button>
                   <button type="button" id="lf-btn-fs" class="lf-btn lf-btn-primary lf-btn-fs-icon" title="Fullscreen" aria-label="Fullscreen">${ICONS.maximize}</button>
@@ -220,6 +221,7 @@
           ${renderCloseBtnHtml("lf-dm-close", "Close", "lf-btn-icon lf-modal-close")}
           <img id="lf-dm-poster" class="lf-modal-poster" alt="" />
           <div>
+            <img id="lf-dm-logo" class="lf-modal-logo" alt="" referrerpolicy="no-referrer" hidden />
             <h2 id="lf-dm-title" style="margin:0;font-size:1.25rem;line-height:1.2;"></h2>
             <div id="lf-dm-chips" class="lf-detail-chips"></div>
           </div>

@@ -52,6 +52,7 @@
 
   function syncVisibility() {
     buildUi();
+    followDayAndDevice();
     const api = getApi();
     const signedIn = !!api?.getCurrentUserId?.();
     if (signedIn && !state.bootMetaLoaded) {

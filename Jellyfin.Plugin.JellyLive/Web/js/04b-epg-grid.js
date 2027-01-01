@@ -319,14 +319,14 @@
       if (rawS <= time.now && rawE >= time.now) block.classList.add("now");
       else block.style.background = "transparent";
       const times = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
-      block.title = `${p.Name || "Live"} (${times})`;
+      block.title = `${programLabel(p) || "Live"} (${times})`;
       const addLine = (cls, text) => {
         const line = document.createElement("div");
         line.className = cls;
         line.textContent = text;
         block.append(line);
       };
-      if (widthPx >= 44) addLine("lf-epg-block-title", p.Name || "Live");
+      if (widthPx >= 44) addLine("lf-epg-block-title", programLabel(p) || "Live");
       if (widthPx >= 76) addLine("lf-epg-block-time", times);
       blocks.push(block);
     });

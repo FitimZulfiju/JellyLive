@@ -208,19 +208,17 @@
     }).catch(() => { /* the line keeps what the list knows */ });
   }
 
-  function renderDetails(item, d, episode, note) {
-    const isSeries = item.Type === "Series";
-    const heroEl = detailsModalEl.querySelector("#lf-dm-hero");
-    const bodyEl = detailsModalEl.querySelector("#lf-dm-body");
-    const posterEl = heroEl.querySelector("#lf-dm-poster");
-    const webUrl = (url) => (/^https?:\/\//i.test(url || "") ? url : "");
-    const el = (tag, className, text) => {
-      const node = document.createElement(tag);
-      if (className) node.className = className;
-      if (text) node.textContent = text;
-      return node;
-    };
+  function detailsElement(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
 
+  // The upper part of the popup: picture, title and short facts
+  function drawDetailsHead(title, d, chips) {
+    const heroEl = detailsModalEl.querySelector("#lf-dm-hero");
+    const posterEl = heroEl.querySelector("#lf-dm-poster");
     const backdrop = d.backdropUrl ? new URL(d.backdropUrl, location.href).href.replace(/["\\]/g, encodeURIComponent) : "";
     heroEl.style.backgroundImage = backdrop ? `url("${backdrop}")` : "";
     const showPoster = (visible) => {
@@ -230,32 +228,93 @@
     posterEl.onerror = () => showPoster(false);
     if (d.posterUrl && posterEl.getAttribute("src") !== d.posterUrl) posterEl.src = d.posterUrl;
     showPoster(Boolean(d.posterUrl));
-    heroEl.querySelector("#lf-dm-title").textContent = d.title || item.Name || "Details";
+    heroEl.querySelector("#lf-dm-title").textContent = title;
+    const logoEl = heroEl.querySelector("#lf-dm-logo");
+    logoEl.onerror = () => { logoEl.hidden = true; };
+    logoEl.hidden = !d.logoUrl;
+    if (d.logoUrl) logoEl.src = d.logoUrl;
+    else logoEl.removeAttribute("src");
 
     const chipWrap = heroEl.querySelector("#lf-dm-chips");
-    chipWrap.replaceChildren();
-    const chip = (text, icon = "") => {
-      const node = el("span", "lf-detail-chip");
-      node.innerHTML = icon;
-      node.append(el("span", "", text));
-      chipWrap.append(node);
-    };
-    for (const c of titleChips(item, d)) {
+    chipWrap.replaceChildren(...chips.map((c) => {
       const votes = c.votes > 0 ? ` (${Number(c.votes).toLocaleString()})` : "";
-      chip(`${c.text}${votes}${c.isPerEpisode ? " per episode" : ""}`, c.icon);
-    }
+      const node = detailsElement("span", `lf-detail-chip${c.isBadge ? " lf-detail-badge" : ""}`);
+      node.innerHTML = c.icon || "";
+      node.append(detailsElement("span", "", `${c.text}${votes}${c.isPerEpisode ? " per episode" : ""}`));
+      return node;
+    }));
+  }
 
-    bodyEl.replaceChildren();
-    const addFacts = (facts) => {
-      if (!facts.length) return;
-      const wrap = el("dl", "lf-facts");
-      for (const [label, value] of facts) {
-        const row = el("div", "lf-fact");
-        row.append(el("dt", "", label), el("dd", "", String(value)));
-        wrap.append(row);
+  function addDetailFacts(bodyEl, facts) {
+    if (!facts.length) return;
+    const wrap = detailsElement("dl", "lf-facts");
+    for (const [label, value] of facts) {
+      const row = detailsElement("div", "lf-fact");
+      const valueEl = detailsElement("dd", "", Array.isArray(value) ? "" : String(value));
+      if (Array.isArray(value)) valueEl.append(...value.map((line) => detailsElement("div", "", line)));
+      row.append(detailsElement("dt", "", label), valueEl);
+      wrap.append(row);
+    }
+    bodyEl.append(wrap);
+  }
+
+  function addDetailLinks(bodyEl, d, isSeries) {
+    const webUrl = (url) => (/^https?:\/\//i.test(url || "") ? url : "");
+    const links = [
+      ["Trailer", webUrl(d.trailerUrl), ICONS.play],
+      ["TMDB", /^\d+$/.test(d.tmdbId || "") ? `https://www.themoviedb.org/${isSeries ? "tv" : "movie"}/${d.tmdbId}` : "", ""],
+      ["IMDb", /^tt\d+$/.test(d.imdbId || "") ? `https://www.imdb.com/title/${d.imdbId}/` : "", ""],
+    ].filter(([, url]) => url);
+    if (links.length) {
+      const wrap = detailsElement("div", "lf-details-links");
+      for (const [label, url, icon] of links) {
+        const link = detailsElement("a", "lf-pill");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.innerHTML = icon;
+        link.append(detailsElement("span", "", label));
+        wrap.append(link);
       }
       bodyEl.append(wrap);
-    };
+    }
+  }
+
+  function addDetailCast(bodyEl, people) {
+    const cast = (people || []).map((p) => ({ name: p.name ?? p.Name, role: p.role ?? p.Role, photo: p.photoUrl ?? p.PhotoUrl })).filter((p) => p.name);
+    if (cast.length) {
+      const withPhotos = cast.some((p) => p.photo);
+      const grid = detailsElement("div", withPhotos ? "lf-people" : "lf-cast-grid");
+      for (const p of cast) {
+        if (!withPhotos) {
+          grid.append(detailsElement("span", "lf-cast-chip", p.role ? `${p.name} (${p.role})` : p.name));
+          continue;
+        }
+        const card = detailsElement("div", "lf-person");
+        const face = detailsElement("div", "lf-person-photo", p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase());
+        if (p.photo) {
+          const img = detailsElement("img");
+          img.alt = "";
+          img.loading = "lazy";
+          img.onerror = () => img.remove(); // the initials stay
+          img.src = p.photo;
+          face.append(img);
+        }
+        card.append(face, detailsElement("div", "lf-person-name", p.name));
+        if (p.role) card.append(detailsElement("div", "lf-person-role", p.role));
+        grid.append(card);
+      }
+      bodyEl.append(detailsElement("div", "lf-details-heading", "Cast"), grid);
+    }
+  }
+
+  function renderDetails(item, d, episode, note) {
+    const isSeries = item.Type === "Series";
+    const bodyEl = detailsModalEl.querySelector("#lf-dm-body");
+    const el = detailsElement;
+    const addFacts = (facts) => addDetailFacts(bodyEl, facts);
+    drawDetailsHead(d.title || item.Name || "Details", d, titleChips(item, d));
+    bodyEl.replaceChildren();
 
     if (episode) {
       const own = episode.details || {};
@@ -273,52 +332,11 @@
     }
 
     if (d.tagline) bodyEl.append(el("div", "lf-details-tagline", d.tagline));
-    const links = [
-      ["Trailer", webUrl(d.trailerUrl), ICONS.play],
-      ["TMDB", /^\d+$/.test(d.tmdbId || "") ? `https://www.themoviedb.org/${isSeries ? "tv" : "movie"}/${d.tmdbId}` : "", ""],
-      ["IMDb", /^tt\d+$/.test(d.imdbId || "") ? `https://www.imdb.com/title/${d.imdbId}/` : "", ""],
-    ].filter(([, url]) => url);
-    if (links.length) {
-      const wrap = el("div", "lf-details-links");
-      for (const [label, url, icon] of links) {
-        const link = el("a", "lf-pill");
-        link.href = url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.innerHTML = icon;
-        link.append(el("span", "", label));
-        wrap.append(link);
-      }
-      bodyEl.append(wrap);
-    }
+    addDetailLinks(bodyEl, d, isSeries);
     if (d.plot || !note) bodyEl.append(el("div", d.plot ? "lf-details-plot" : "lf-details-note", d.plot || "No description available."));
     addFacts(detailFacts(d, isSeries));
 
-    const cast = (d.cast || []).map((p) => ({ name: p.name ?? p.Name, role: p.role ?? p.Role, photo: p.photoUrl ?? p.PhotoUrl })).filter((p) => p.name);
-    if (cast.length) {
-      const withPhotos = cast.some((p) => p.photo);
-      const grid = el("div", withPhotos ? "lf-people" : "lf-cast-grid");
-      for (const p of cast) {
-        if (!withPhotos) {
-          grid.append(el("span", "lf-cast-chip", p.role ? `${p.name} (${p.role})` : p.name));
-          continue;
-        }
-        const card = el("div", "lf-person");
-        const face = el("div", "lf-person-photo", p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase());
-        if (p.photo) {
-          const img = el("img");
-          img.alt = "";
-          img.loading = "lazy";
-          img.onerror = () => img.remove(); // the initials stay
-          img.src = p.photo;
-          face.append(img);
-        }
-        card.append(face, el("div", "lf-person-name", p.name));
-        if (p.role) card.append(el("div", "lf-person-role", p.role));
-        grid.append(card);
-      }
-      bodyEl.append(el("div", "lf-details-heading", "Cast"), grid);
-    }
+    addDetailCast(bodyEl, d.cast);
     if (note) bodyEl.append(el("div", "lf-details-note", note));
     if (d.fromTmdb) bodyEl.append(el("div", "lf-details-note", "Some details and images come from TMDB."));
   }

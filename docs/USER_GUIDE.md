@@ -20,7 +20,7 @@ All three playback tabs give maximum height to the video player with a uniform `
 
 | Tab | Toolbar Buttons | Drawer / Modal |
 | --- | --- | --- |
-| **Live TV** | `Stop` *(playing)* · `Guide` *(if the channel has one)* · `Prev` · `Next` · `Fullscreen` | **Guide** — upcoming programs (right drawer on desktop, bottom sheet on mobile) |
+| **Live TV** | `Stop` *(playing)* · `Guide` and `About this program` *(if the channel has a guide)* · `Prev` · `Next` · `Fullscreen` | **Guide** — upcoming programs (right drawer on desktop, bottom sheet on mobile) |
 | **Movies** | `Stop` *(playing)* · `Fullscreen` | **Title area** (`Details ›`) — everything known about the title (see [Title Details](#title-details)) |
 | **Series** | `Stop` *(playing)* · `Episodes · SxxExx` · `Fullscreen` | **Episodes** — Seasons + episode picker (right drawer on desktop, bottom sheet on mobile; auto-closes on selection) |
 
@@ -61,6 +61,9 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
   - **Center 30%:** Toggle fullscreen
   - Clicking the `-10s` / `+10s` buttons on desktop triggers the same flash pill.
 - **Now and next:** In Live TV, the line under the player shows the current program, when it ends, and what follows, as far as it fits. Channels without guide data show their category.
+- **Episode titles:** When the guide knows the episode, its title follows the name of the series (`Series · Episode`) in the channel list, under the player, and in both guides.
+- **About this program (`ⓘ`):** The button next to the guide button opens a popup about the current program: channel logo, episode, times, how much is left, the full description, and the next three programs. Jellyfin's own channels can also show **Live**, **Premiere**, **New**, or **Repeat**. The button is hidden when the channel has no guide data. Xtream guides have no separate field for the episode title.
+- **Picture, cast, and rating of a program:** Added from TMDB when the admin has set a key and the name clearly belongs to one movie or series. Names like "News" or "Episode 4", and names shared by several films, get nothing rather than the wrong title.
 - **Mobile categories:** Tap the active **Live TV** tab to pick a category. The search is at the bottom of the list, next to your thumb.
 - **Mobile toolbar (`<= 640px`):** Automatically hides redundant `-10s`, `+10s`, and `1×` row buttons and switches `Stop` and `Guide` to icon-only so every control fits without clipping.
 
@@ -118,7 +121,7 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, or `Daylight`. |
+| **Theme** | `Inherit (Jellyfin)` | Live-preview swatch picker: `Inherit (Jellyfin)`, `Midnight OLED`, `Slate Broadcast`, `Crimson Cinema`, `Nordic Frost`, `Daylight`, `Auto (Day/Night)` (light from 7:00 to 19:00, dark at night), or `Device Theme` (follows the light or dark setting of the device). |
 | **Player** | `JellyLive OSD (Jellyfin-style)` | Selects playback mode (see above). Saves immediately on change. |
 | **Default Tab** | `Live TV` | Landing tab when opening JellyLive (`Live TV`, `VOD`, or `EPG`). |
 | **Show VOD Tab** | `true` | Show or hide the VOD browser tab. |

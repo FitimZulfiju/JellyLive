@@ -72,12 +72,20 @@
     }
   }
 
+  // Some providers write the two characters "\n" where a line should break
+  function withLineBreaks(text) {
+    return String(text || "").replace(/(?:\\r)?\\n/g, "\n").trim();
+  }
+
   // Guide entries of this plugin's server in the shape of Jellyfin programs
   function readGuideEntries(entries, channelId) {
     return (Array.isArray(entries) ? entries : []).map((p) => ({
       ChannelId: channelId,
       Name: p.Title ?? p.title,
-      Overview: p.Description ?? p.description ?? p.Overview ?? p.overview,
+      EpisodeTitle: p.EpisodeTitle ?? p.episodeTitle,
+      ParentIndexNumber: p.SeasonNumber ?? p.seasonNumber,
+      IndexNumber: p.EpisodeNumber ?? p.episodeNumber,
+      Overview: withLineBreaks(p.Description ?? p.description ?? p.Overview ?? p.overview),
       StartDate: p.StartDate ?? p.startDate,
       EndDate: p.EndDate ?? p.endDate,
     }));

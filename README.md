@@ -33,10 +33,11 @@
 - **Direct IPTV Sources:** **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** with auto-detect, editing, per-user category/channel filtering, and optional PIN lock.
 - **Native Jellyfin Integration:** Single-DLL `.NET 10` plugin injected cleanly via **File Transformation** — automatically enables Jellyfin's native **Live TV** view when direct sources exist and no native tuner is configured (with zero Jellyfin core modifications or heavy guide imports).
 - **Live TV, EPG & VOD:** Persistent top-bar **Favorites** & **Recent** buttons opening one unified grouped screen (with individual, per-group, and clear-all delete controls), consistent **List | Grid | Compact** layouts across Live TV & VOD, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
+- **Program Info:** What is on now and next, with episode title, season and episode number, time left, and the full description, as far as the guide has them, plus picture and cast from TMDB when a key is set and the match is clear.
 - **Watched Marks:** Movies and episodes are marked as watched per user, automatically near the end or by hand, also for a whole season or series.
 - **Title Details:** Plot, cast, crew, rating, trailer, and video and audio quality of movies and series in one popup, from the provider and, with an optional key, from TMDB.
 - **Clear Playback Errors:** When a stream can't be played, JellyLive says why (provider refused it, not found, no data, unsupported format) instead of staying black.
-- **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, all-library support in **All** / **Custom** VOD modes (Movies, Series, Music, etc.), EPG window selection (`6/12/24h`) alongside **Refresh EPG**, and an **About** modal with live update checking.
+- **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, including two that switch between light and dark by time of day or device setting, all-library support in **All** / **Custom** VOD modes (Movies, Series, Music, etc.), EPG window selection (`6/12/24h`) alongside **Refresh EPG**, and an **About** modal with live update checking.
 
 ## How sources work - please read
 

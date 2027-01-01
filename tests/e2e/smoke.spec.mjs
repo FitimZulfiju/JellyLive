@@ -27,7 +27,8 @@ const CHANNELS = Array.from({ length: 180 }, (_, i) => ({
   ChannelNumber: String(i + 1),
   Tags: [i < 90 ? "Sports" : "Cinema"],
   UserData: { IsFavorite: i === 0 },
-  CurrentProgram: { Name: `Live Show ${i + 1}` },
+  ImageTags: i === 175 ? { Primary: "logo" } : undefined,
+  CurrentProgram: { Name: `Live Show ${i + 1}`, EpisodeTitle: i === 175 ? "Pilot" : undefined },
 }));
 
 // Channels whose converted stream the page has closed again
@@ -45,6 +46,9 @@ function breakPicture(ts) {
   }
   return broken;
 }
+
+// Programs the page asked TMDB about
+const programSearches = [];
 
 // What the page sends to save favorites, recents and settings
 const changes = [];
@@ -255,6 +259,17 @@ function startMockServer(opts = {}) {
         res.end(JSON.stringify(savedUserState));
         return;
       }
+      if (url.pathname === "/JellyLive/tmdb/program") {
+        programSearches.push(url.search);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ details: { Title: "Late Film", AgeRating: "PG-13", Rating: 7.9, Cast: [{ Name: "Anna Actor", Role: "Hero" }], FromTmdb: true } }));
+        return;
+      }
+      if (url.pathname === "/Items/ch-176/Images/Primary") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml" });
+        res.end('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#e11"/></svg>');
+        return;
+      }
       if (url.pathname === "/LiveTv/Channels") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ Items: jfChannels }));
@@ -265,8 +280,9 @@ function startMockServer(opts = {}) {
         // One channel has a guide, and its program ends a few seconds after it was chosen; the next one overlaps it a little, as in many guides
         const at = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
         res.end(JSON.stringify({ Items: url.searchParams.get("ChannelIds") !== "ch-176" ? [] : [
-          { Name: "Late Film", StartDate: at(3.5), EndDate: at(7200) },
-          { Name: "Evening News", StartDate: at(-1800), EndDate: at(4) },
+          ...["First", "Second", "Third", "Fourth"].map((name, i) => ({ Name: `${name} Later`, StartDate: at(7200 + i * 1800), EndDate: at(9000 + i * 1800) })),
+          { Name: "Late Film", IsRepeat: true, EpisodeTitle: "Part One", ParentIndexNumber: 2, IndexNumber: 5, Genres: ["Drama"], Overview: `${"A long story. ".repeat(20)}The end.`, StartDate: at(3.5), EndDate: at(7200) },
+          { Name: "Evening News", EpisodeTitle: "evening news", StartDate: at(-1800), EndDate: at(4) },
         ] }));
         return;
       }
@@ -308,6 +324,8 @@ try {
   await page.getByRole("button", { name: /Show all \(180\)/ }).click();
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), false);
+  assert.equal(await page.locator("#lf-channels .lf-ch-prog").nth(175).textContent(), "Live Show 176 · Pilot");
+  assert.equal(await page.locator("#lf-btn-program").isVisible(), false);
   await page.locator("#lf-channels .lf-ch-item").nth(175).click();
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
 
@@ -318,9 +336,25 @@ try {
   assert.equal(nowName, "Evening News");
   assert.match(nowTimes, /^until \S/);
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
-  assert.match(nextShow, /^Next .+: Late Film$/);
+  assert.match(nextShow, /^Next .+: Late Film · Part One$/);
   assert.equal(category, "Cinema");
-  await page.waitForFunction(() => document.querySelector("#lf-now-sub > span").textContent === "Late Film");
+  await page.waitForFunction(() => document.querySelector("#lf-now-sub > span").textContent === "Late Film · Part One");
+
+  // The info button tells more about the program that is on now
+  await page.locator("#lf-btn-program").click();
+  const programPopup = page.locator(".lf-modal", { has: page.locator("#lf-dm-body") });
+  assert.equal(await programPopup.locator("#lf-dm-title").textContent(), "Late Film");
+  assert.match(await programPopup.locator("#lf-dm-chips").textContent(), /^Repeat.+ – .*Drama/);
+  await page.waitForFunction(() => document.querySelector("#lf-dm-logo").naturalWidth > 0);
+  assert.equal(await programPopup.locator("#lf-dm-logo").isVisible(), true);
+  await programPopup.getByText("Anna Actor").waitFor();
+  assert.deepEqual(programSearches, ["?title=Late%20Film&kind=series&year="]);
+  assert.match(await programPopup.locator("#lf-dm-chips").textContent(), /PG-13.*7\.9/);
+  const programText = await programPopup.locator("#lf-dm-body").textContent();
+  assert.match(programText, /^(1h 59m|2h 0m) leftS02E05 · Part OneA long story\..*The end\./);
+  const moreText = await programPopup.locator(".lf-program-more").textContent();
+  assert.match(moreText, /^Channel#176 · Test Channel 176 · CinemaNext.+First Later.+Second Later.+Third Later$/);
+  await page.locator("#lf-dm-close").click();
 
   // 2. The Recent button counts the watched channel, lists it, and hides again once it is removed
   const recentButton = page.locator("#lf-topbar-recent-btn");
@@ -346,6 +380,7 @@ try {
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
   await page.locator("#lf-channels .lf-ch-item").first().click();
   await page.locator("#lf-btn-guide").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#lf-btn-program").isVisible(), false);
 
   // On a phone the categories open above the tab bar, with their search at the bottom
   await page.setViewportSize({ width: 390, height: 800 });
@@ -362,6 +397,25 @@ try {
   await page.waitForSelector("#lf-settings-modal:not([hidden])");
   await page.locator('.lf-theme-swatch[data-theme="light"]').click();
   assert.equal(await page.locator("#jellylive-root").getAttribute("data-lf-theme"), "light");
+
+  // Device Theme follows the device, also while the page is open
+  const background = () => page.locator("#jellylive-root").evaluate((el) => el.style.getPropertyValue("--lf-bg"));
+  const waitForBackground = (color) => page.waitForFunction((c) => document.querySelector("#jellylive-root").style.getPropertyValue("--lf-bg") === c, color);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('.lf-theme-swatch[data-theme="device"]').click();
+  assert.equal(await background(), "#101010");
+  await page.emulateMedia({ colorScheme: "light" });
+  await waitForBackground("#f4f5f7");
+
+  // Auto is light from 7:00 to 18:59
+  const themeAt = (hour) => page.evaluate((h) => {
+    const original = Date.prototype.getHours;
+    Date.prototype.getHours = () => h;
+    document.querySelector('.lf-theme-swatch[data-theme="auto"]').click();
+    Date.prototype.getHours = original;
+    return document.querySelector("#jellylive-root").style.getPropertyValue("--lf-bg");
+  }, hour);
+  assert.deepEqual([await themeAt(6), await themeAt(7), await themeAt(18), await themeAt(19)], ["#101010", "#f4f5f7", "#f4f5f7", "#101010"]);
   await page.keyboard.press("Escape");
 
   // 4. Source selector sits inside .lf-topbar-actions before #lf-btn-settings & persists across reload
