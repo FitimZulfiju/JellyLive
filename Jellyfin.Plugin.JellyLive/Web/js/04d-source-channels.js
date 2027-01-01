@@ -65,7 +65,7 @@
           if (channels.length) {
             state.channels = channels;
             renderCategories();
-            renderChannels(CHANNELS_PAGE_SIZE);
+            renderChannelsFromTop();
           }
           void apiJson(`${base}/channels`, { silent: true })
             .then((fullRes) => {
@@ -74,7 +74,7 @@
               if (!all.length) return;
               showChannels(all);
               renderCategories();
-              renderChannels(CHANNELS_PAGE_SIZE);
+              renderChannels();
             })
             .catch(() => { /* keep first category visible */ });
         }
@@ -137,5 +137,5 @@
     await loadDirectSourceChannels(state.activeSourceId, seq, undefined, true);
     if (seq !== state.sourceSwitchSeq) return;
     renderCategories();
-    renderChannels(CHANNELS_PAGE_SIZE);
+    renderChannelsFromTop();
   }

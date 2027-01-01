@@ -110,7 +110,7 @@
         state.channelLimit = CHANNELS_PAGE_SIZE;
         state.epgLimit = EPG_PAGE_SIZE;
         renderCategories();
-        renderChannels(CHANNELS_PAGE_SIZE);
+        renderChannelsFromTop();
         if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
       });
       wrap.append(btn);
@@ -156,7 +156,7 @@
             state.channelLimit = CHANNELS_PAGE_SIZE;
             state.epgLimit = EPG_PAGE_SIZE;
             renderCategories();
-            renderChannels(CHANNELS_PAGE_SIZE);
+            renderChannelsFromTop();
             if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
           });
           pane.append(sel);
@@ -188,6 +188,28 @@
     }
   }
 
+  // For another category, search, order or source. Every other redraw keeps the list where the user left it.
+  function renderChannelsFromTop(limit = CHANNELS_PAGE_SIZE) {
+    renderChannels(limit);
+    const wrap = rootEl?.querySelector("#lf-channels");
+    if (wrap) wrap.scrollTop = 0;
+  }
+
+  // Remembers the first visible channel and returns a function that puts it back in the same place
+  function holdChannelPosition(wrap) {
+    const scrollTop = wrap.scrollTop;
+    if (scrollTop <= 0) return () => {};
+    const listTop = wrap.getBoundingClientRect().top;
+    const firstVisible = [...wrap.querySelectorAll(".lf-ch-item")].find((row) => row.getBoundingClientRect().bottom > listTop);
+    const channelId = firstVisible?.dataset.channelId;
+    const rowTop = firstVisible?.getBoundingClientRect().top;
+    return () => {
+      wrap.scrollTop = scrollTop;
+      const row = [...wrap.querySelectorAll(".lf-ch-item")].find((el) => el.dataset.channelId === channelId);
+      if (row) wrap.scrollTop += row.getBoundingClientRect().top - rowTop;
+    };
+  }
+
   function renderChannels(limit = state.channelLimit) {
     const wrap = rootEl?.querySelector("#lf-channels");
     const countLabel = rootEl?.querySelector("#lf-ch-count");
@@ -198,6 +220,7 @@
 
     const list = filteredChannels();
     if (countLabel) countLabel.textContent = `${list.length.toLocaleString()} ch`;
+    const restorePosition = holdChannelPosition(wrap);
     wrap.replaceChildren();
 
     if (!list.length) {
@@ -210,7 +233,6 @@
       return;
     }
 
-    const prevScrollTop = wrap.scrollTop;
     const api = getApi();
     const frag = document.createDocumentFragment();
     const visible = state.channelLimit === Infinity ? list : list.slice(0, state.channelLimit);
@@ -337,7 +359,7 @@
       frag.append(moreWrap);
     }
     wrap.append(frag);
-    if (prevScrollTop > 0) wrap.scrollTop = prevScrollTop;
+    restorePosition();
   }
 
   // What is on now and next, as far as the guide knows. The category comes last, so it is the first to go when space is short.

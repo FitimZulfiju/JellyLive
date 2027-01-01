@@ -94,7 +94,7 @@
         if (state.activeTab === TAB_LIVE) {
           state.channelLimit = CHANNELS_PAGE_SIZE;
           renderCategories();
-          renderChannels(CHANNELS_PAGE_SIZE);
+          renderChannelsFromTop();
         }
       }
     );
@@ -112,7 +112,7 @@
         liveSearchTimer = window.setTimeout(() => {
           state.channelLimit = CHANNELS_PAGE_SIZE;
           renderCategories();
-          renderChannels(CHANNELS_PAGE_SIZE);
+          renderChannelsFromTop();
         }, 120);
       } else if (state.activeTab === TAB_EPG) {
         window.clearTimeout(liveSearchTimer);

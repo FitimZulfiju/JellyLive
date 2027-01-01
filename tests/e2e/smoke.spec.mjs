@@ -333,6 +333,15 @@ try {
   assert.equal(await page.locator("#lf-vod-list .lf-vod-card").count(), 0);
   await page.locator('.lf-tab[data-tab="live"]').click();
 
+  // The chosen channel stays where it was when the list is drawn again, which happens once the server has saved it as recent
+  await page.locator("#lf-channels .lf-ch-item").nth(175).click();
+  const chosenRow = await page.locator("#lf-channels .lf-ch-item").nth(175).elementHandle();
+  const chosenTop = (await chosenRow.boundingBox()).y;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction((row) => !row.isConnected, chosenRow);
+  const redrawnTop = (await page.locator("#lf-channels .lf-ch-item").nth(175).boundingBox()).y;
+  assert.ok(Math.abs(redrawnTop - chosenTop) <= 1, `the chosen channel moved from ${chosenTop} to ${redrawnTop}`);
+
   // A channel without a guide has no guide button
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
   await page.locator("#lf-channels .lf-ch-item").first().click();

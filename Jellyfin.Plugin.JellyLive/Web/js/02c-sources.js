@@ -174,7 +174,7 @@
       if (seq !== state.sourceSwitchSeq) return;
 
       renderCategories();
-      renderChannels(CHANNELS_PAGE_SIZE);
+      renderChannelsFromTop();
       syncSourceTabVisibility();
       const src = sourceById(sourceId);
       const hasOnlyTitles = state.activeTab === TAB_LIVE && state.channels.length === 0 && state.showVodTab && Boolean(src?.supportsVod ?? src?.SupportsVod);

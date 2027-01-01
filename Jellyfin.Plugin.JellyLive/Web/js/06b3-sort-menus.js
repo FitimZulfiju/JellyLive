@@ -27,20 +27,20 @@
         makeSortItem(menu, "With EPG only", Boolean(state.liveEpgOnly), () => {
           state.liveEpgOnly = !state.liveEpgOnly;
           storeLocal(liveEpgOnlyKey, state.liveEpgOnly ? "1" : "0");
-          renderChannels();
+          renderChannelsFromTop(state.channelLimit);
           done();
         });
         makeSortItem(menu, "★ Favorites only", Boolean(state.liveFavOnly), () => {
           state.liveFavOnly = !state.liveFavOnly;
           storeLocal(liveFavOnlyKey, state.liveFavOnly ? "1" : "0");
-          renderChannels();
+          renderChannelsFromTop(state.channelLimit);
           done();
         });
         menu.append(makeSortLabel("SORT"));
         makeSortItem(menu, "Default", state.liveSort === "default", () => {
           state.liveSort = "default";
           storeLocal(liveSortKey, "default");
-          renderChannels();
+          renderChannelsFromTop(state.channelLimit);
           done();
         });
         const nameActive = state.liveSort === "name-asc" || state.liveSort === "name-desc";
@@ -52,7 +52,7 @@
             const next = state.liveSort === "name-asc" ? "name-desc" : "name-asc";
             state.liveSort = next;
             storeLocal(liveSortKey, next);
-            renderChannels();
+            renderChannelsFromTop(state.channelLimit);
             done();
           },
           nameActive ? (state.liveSort === "name-desc" ? "↓" : "↑") : ""
@@ -66,7 +66,7 @@
             const next = state.liveSort === "number" || state.liveSort === "number-asc" ? "number-desc" : "number-asc";
             state.liveSort = next;
             storeLocal(liveSortKey, next);
-            renderChannels();
+            renderChannelsFromTop(state.channelLimit);
             done();
           },
           numActive ? (state.liveSort === "number-desc" ? "↓" : "↑") : ""
@@ -82,7 +82,7 @@
             localStorage.removeItem(liveEpgOnlyKey);
             localStorage.removeItem(liveFavOnlyKey);
           } catch { /* noop */ }
-          renderChannels();
+          renderChannelsFromTop(state.channelLimit);
           done();
         }));
       },
