@@ -183,6 +183,17 @@ public sealed class StreamProxyServiceTests
         Assert.Null(StreamProxyService.ParseFfmpegDurationSeconds("Duration: N/A, bitrate: N/A"));
     }
 
+    [Fact]
+    public void HlsPictureArguments_CopiesThePictureUnlessAskedToConvertIt()
+    {
+        Assert.Equal(["-c:v", "copy"], StreamProxyService.HlsPictureArguments(convertPicture: false));
+
+        var converted = StreamProxyService.HlsPictureArguments(convertPicture: true);
+        Assert.Contains("libx264", converted);
+        Assert.Contains(converted, a => a.StartsWith("yadif", StringComparison.Ordinal));
+        Assert.DoesNotContain("copy", converted);
+    }
+
     private sealed class StubHttpClientFactory(HttpMessageHandler? handler = null) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name)

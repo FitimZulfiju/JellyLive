@@ -312,7 +312,7 @@
       for (const opt of vizMenu.querySelectorAll(".lf-audio-viz-opt")) {
         opt.addEventListener("click", () => {
           audioState.vizStyle = opt.dataset.viz || "waves";
-          try { localStorage.setItem("jellylive:audio-viz-style", audioState.vizStyle); } catch { /* noop */ }
+          storeLocal("jellylive:audio-viz-style", audioState.vizStyle);
           vizMenu.hidden = true;
           syncAudioUi();
           kickAudioViz();

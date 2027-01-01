@@ -1,6 +1,6 @@
 name: "JellyLive"
 guid: "7f4c9a2e-3b18-4d6f-9e52-8a1c6d4b2f90"
-version: "2.9.0.0"
+version: "2.10.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "All-in-one IPTV player & EPG Guide for Jellyfin: Live TV, VOD Movies/Series, M3U, Xtream Codes & Stalker portals, TMDB metadata, and custom hover controls."
@@ -18,4 +18,4 @@ category: "Live TV"
 imageUrl: "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png"
 artifacts:
   - "Jellyfin.Plugin.JellyLive.dll"
-changelog: "v2.9.0.0: New: watched marks for movies, episodes, seasons and series (at 90% or by hand, per user), show/hide button on password, PIN and TMDB key fields, and a clear reason with Retry when something cannot be played. Security: one set of access rules for listing and opening sources, streams, guides and episodes, so users only reach what is shared with them; provider logins no longer appear in series details; filter PIN data stays on the server and the PIN locks after repeated wrong tries; provider web pages are never shown as pages of your Jellyfin site. Fixed: endless Tuning and black screens, playback freezing after some minutes, guide and categories staying empty after a failed download, login auto-detect from one line of text, and favorites and recents being overwritten by another device or by saving settings. Updated: packages, hls.js, mpegts.js and build actions"
+changelog: "v2.10.0.0: New: channels with Dolby sound (AC-3, E-AC-3) or a picture the browser can't decode are converted by the server on their own; a details popup for movies, series and episodes with plot, cast, trailer, rating and quality, filled in from TMDB if a key is set; title facts and the current and next program under the player; each list (Movies, Series, Favorites, Recent) keeps its own layout, and Movies and Series start with posters. Fixed: the message for channels the browser can't play now names the real reason, the season watched button showed the opposite, and watched marks are now easy to see. Changed: the Guide button only shows when a channel has a guide, and the category search on phones is at the bottom. Maintenance: large files split by topic and more tests"

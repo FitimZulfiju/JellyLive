@@ -182,12 +182,8 @@ public sealed class StreamController : ControllerBase
 
     private string? CurrentUserId() => SourceAccess.CurrentUserId(User);
 
-    private async Task<(string? TargetUrl, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders)> ResolveTargetAsync(
-        string sourceId,
-        string kind,
-        string itemId,
-        string? ext,
-        CancellationToken cancellationToken)
+    /// <summary>The source, if the caller may use it and this item; otherwise null.</summary>
+    private async Task<IptvSourceConfig?> GetAllowedSourceAsync(string sourceId, string kind, string itemId, CancellationToken cancellationToken)
     {
         var userId = SourceAccess.RestrictedUserId(User, _userManager, _catalog);
         IptvSourceConfig source;
@@ -197,19 +193,31 @@ public sealed class StreamController : ControllerBase
         }
         catch (KeyNotFoundException)
         {
-            return (null, null, null);
+            return null;
         }
-
-        string? targetUrl = null;
-        var normKind = kind.Trim().ToLowerInvariant();
 
         // Server-side enforcement: block direct URL playback of excluded categories or items.
         // What plays under "series" is always an episode, so it is checked as one.
+        var normKind = kind.Trim().ToLowerInvariant();
         var accessKind = normKind == "series" ? "episode" : normKind;
-        if (!await _catalog.IsItemAllowedForUserAsync(sourceId, accessKind, itemId, userId, cancellationToken).ConfigureAwait(false))
+        return await _catalog.IsItemAllowedForUserAsync(sourceId, accessKind, itemId, userId, cancellationToken).ConfigureAwait(false) ? source : null;
+    }
+
+    private async Task<(string? TargetUrl, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders)> ResolveTargetAsync(
+        string sourceId,
+        string kind,
+        string itemId,
+        string? ext,
+        CancellationToken cancellationToken)
+    {
+        if (await GetAllowedSourceAsync(sourceId, kind, itemId, cancellationToken).ConfigureAwait(false) is not { } source)
         {
             return (null, null, null);
         }
+
+        var userId = SourceAccess.RestrictedUserId(User, _userManager, _catalog);
+        string? targetUrl = null;
+        var normKind = kind.Trim().ToLowerInvariant();
 
         if (normKind == "live")
         {
@@ -281,28 +289,41 @@ public sealed class StreamController : ControllerBase
         string kind,
         string itemId,
         [FromQuery] string? ext,
+        [FromQuery] string? video,
         CancellationToken cancellationToken)
     {
-        string? targetUrl;
-        string? userAgent;
-        try
+        // "video=h264" also converts the picture, for a browser that can't decode the original
+        var convertPicture = string.Equals(video, "h264", StringComparison.OrdinalIgnoreCase);
+        // The player reads this playlist every few seconds. Only the first time needs a stream address from the provider.
+        var sessionKey = HlsSessionKey(sourceId, kind, itemId, ext);
+        string? targetUrl = null;
+        string? userAgent = null;
+        if (_proxy.IsHlsRemuxRunning(sessionKey, convertPicture))
         {
-            (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+            if (await GetAllowedSourceAsync(sourceId, kind, itemId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                return NotFound();
+            }
         }
-        catch (HttpRequestException ex)
+        else
         {
-            return StatusCode(ResolveErrorStatus(ex));
-        }
-        if (string.IsNullOrWhiteSpace(targetUrl))
-        {
-            return NotFound();
+            try
+            {
+                (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex)
+            {
+                return StatusCode(ResolveErrorStatus(ex));
+            }
+            if (string.IsNullOrWhiteSpace(targetUrl))
+            {
+                return NotFound();
+            }
         }
 
-        var normKind = kind.Trim().ToLowerInvariant();
-        var sessionKey = $"{CurrentUserId() ?? "anon"}|{sourceId}|{normKind}|{itemId}|{ext ?? ""}";
         var basePath = $"{Request.PathBase}/JellyLive/stream/hls-seg";
         var (playlist, error) = await _proxy.GetOrStartHlsRemuxPlaylistAsync(
-            sessionKey, targetUrl, userAgent, basePath, cancellationToken).ConfigureAwait(false);
+            sessionKey, targetUrl, userAgent, basePath, cancellationToken, convertPicture).ConfigureAwait(false);
         if (string.IsNullOrEmpty(playlist))
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = error ?? "Failed to start HLS remux." });
@@ -311,6 +332,18 @@ public sealed class StreamController : ControllerBase
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
         return Content(playlist, "application/vnd.apple.mpegurl", Encoding.UTF8);
     }
+
+    /// <summary>Ends the caller's own conversion of this item.</summary>
+    [HttpDelete("{sourceId}/{kind}/{itemId}/hls")]
+    [Authorize]
+    public IActionResult StopHlsRemux(string sourceId, string kind, string itemId, [FromQuery] string? ext)
+    {
+        _proxy.StopHlsRemux(HlsSessionKey(sourceId, kind, itemId, ext));
+        return NoContent();
+    }
+
+    private string HlsSessionKey(string sourceId, string kind, string itemId, string? ext) =>
+        $"{CurrentUserId() ?? "anon"}|{sourceId}|{kind.Trim().ToLowerInvariant()}|{itemId}|{ext ?? ""}";
 
     [HttpGet("hls-seg/{token}/{fileName}")]
     [HttpHead("hls-seg/{token}/{fileName}")]

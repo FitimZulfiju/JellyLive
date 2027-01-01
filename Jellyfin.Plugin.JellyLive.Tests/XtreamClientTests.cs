@@ -57,7 +57,7 @@ public sealed class XtreamClientTests
             if (q.Contains("action=get_vod_streams"))
                 return JsonResponse("""[{"stream_id":20,"name":"Dune","category_id":"5","container_extension":"mp4","rating":"8.2"}]""");
             if (q.Contains("action=get_series_info"))
-                return JsonResponse("""{"info":{"name":"Severance","plot":"Office thriller"},"episodes":{"1":[{"id":"101","episode_num":2,"title":"Half Loop","container_extension":"mp4"},{"id":"100","episode_num":1,"title":"Good News About Hell","container_extension":"mp4"}]}}""");
+                return JsonResponse("""{"info":{"name":"Severance","plot":"Office thriller"},"episodes":{"1":[{"id":"101","episode_num":2,"title":"Half Loop","container_extension":"mp4"},{"id":"100","episode_num":1,"title":"Good News About Hell","container_extension":"mp4","info":{"duration_secs":3725}}]}}""");
             if (q.Contains("action=get_series"))
                 return JsonResponse("""[{"series_id":30,"name":"Severance","category_id":"9","cover":"http://img/s.jpg"}]""");
             if (q.Contains("action=get_short_epg"))
@@ -90,6 +90,7 @@ public sealed class XtreamClientTests
         Assert.NotNull(info);
         Assert.Single(info!.Seasons);
         Assert.Equal(["Good News About Hell", "Half Loop"], info.Seasons[0].Episodes.Select(e => e.Title).ToArray());
+        Assert.Equal("01:02:05", info.Seasons[0].Episodes[0].Duration);
 
         var epg = await client.GetShortEpgAsync(Source, "10");
         Assert.Single(epg);

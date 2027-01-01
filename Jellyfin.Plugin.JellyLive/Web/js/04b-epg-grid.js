@@ -1,10 +1,371 @@
   /* ── EPG Timeline Grid ────────────────────────────────────────────── */
   const EPG_PAGE_SIZE = 60;
+  const EPG_CACHE_MS = 15 * 60 * 1000;
 
   async function renderEpgGrid(limit = state.epgLimit, forceRefresh = false, preserveScroll = false) {
     const gridWrap = rootEl?.querySelector("#lf-epg-grid");
     if (!gridWrap) return;
+    wireEpgSearch();
 
+    const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : EPG_PAGE_SIZE;
+    state.epgLimit = limit === Infinity ? Infinity : effectiveLimit;
+
+    const epgQ = String(state.epgSearch || "").trim().toLowerCase();
+    const baseChannels = filteredChannels();
+    const allChannels = epgQ
+      ? baseChannels.filter((ch) =>
+          String(ch.Name || "").toLowerCase().includes(epgQ) ||
+          String(ch.__group || ch.ChannelType || "").toLowerCase().includes(epgQ)
+        )
+      : baseChannels;
+    const channels = state.epgLimit === Infinity ? allChannels : allChannels.slice(0, state.epgLimit);
+    if (!channels.length) {
+      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">No channels match this filter.</div>`;
+      return;
+    }
+
+    const time = epgTimeline();
+    const cacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${epgQ}|${time.totalHours}|${state.epgLimit}|${channels.length}|${state.epgOnlyOverride}`;
+    const hasExpiredProgram = state.epgGridFirstEndMs > 0 && Date.now() >= state.epgGridFirstEndMs;
+    const isDrawn = Boolean(gridWrap.querySelector(".lf-epg-timeline-header"));
+    if (!forceRefresh && !hasExpiredProgram && isDrawn && state.epgGridCacheKey === cacheKey && Date.now() - state.epgGridCachedAt < EPG_CACHE_MS) {
+      return;
+    }
+    const reqId = ++state.epgGridRequestId;
+    const prevScrollTop = preserveScroll ? gridWrap.scrollTop : 0;
+    const prevScrollLeft = preserveScroll ? gridWrap.scrollLeft : 0;
+    if (!preserveScroll || !isDrawn) {
+      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading ${time.totalHours}h TV Guide for ${channels.length} of ${allChannels.length} channels…</div>`;
+    }
+
+    const programs = await loadEpgPrograms(channels, time, forceRefresh, () => reqId === state.epgGridRequestId);
+    if (reqId !== state.epgGridRequestId) return;
+    state.epgGridCacheKey = cacheKey;
+
+    gridWrap.replaceChildren();
+    fitEpgChannelColumn(channels);
+    const programsOf = (ch) => programs.get(ch.Id)
+      || (ch.CurrentProgram && !isDummyEpgProgram(ch, ch.CurrentProgram) ? [ch.CurrentProgram] : []);
+    const epgOnly = typeof state.epgOnlyOverride === "boolean" ? state.epgOnlyOverride : true;
+    const shown = epgOnly ? channels.filter((ch) => programsOf(ch).length > 0) : channels;
+    const hasMore = allChannels.length > channels.length;
+    if (hasMore) autoLoadEpgCategory(channels.length, allChannels.length);
+    if (!shown.length) {
+      gridWrap.append(createEpgEmptyMessage(channels.length, allChannels.length));
+      return;
+    }
+
+    let title = `channels (${channels.length}${hasMore ? `/${allChannels.length}` : ""})`;
+    if (epgOnly) title = `epg (${shown.length}/${channels.length})`;
+    const frag = document.createDocumentFragment();
+    for (const ch of shown) {
+      frag.append(createEpgRow(ch, programsOf(ch), time));
+    }
+    if (hasMore) frag.append(createEpgMoreButtons(channels.length, allChannels.length));
+    gridWrap.append(createEpgHeader(`${title} · ${time.totalHours}h`, time), frag);
+    if (preserveScroll) {
+      gridWrap.scrollTop = prevScrollTop;
+      gridWrap.scrollLeft = prevScrollLeft;
+    }
+  }
+
+  // The time shown in the grid, starting with the current half or full hour
+  function epgTimeline() {
+    const totalHours = [6, 12, 24].includes(Number(state.epgHours)) ? Number(state.epgHours) : 12;
+    const slotMs = (totalHours >= 24 ? 60 : 30) * 60000;
+    const slotPx = totalHours === 6 ? 200 : totalHours === 12 ? 150 : 140;
+    const now = Date.now();
+    const startMs = Math.floor(now / slotMs) * slotMs;
+    const totalSlots = (totalHours * 3600000) / slotMs;
+    return {
+      now,
+      startMs,
+      endMs: startMs + totalHours * 3600000,
+      totalHours,
+      totalSlots,
+      slotMs,
+      slotPx,
+      totalPx: totalSlots * slotPx,
+      toPx: (ms) => ((ms - startMs) / slotMs) * slotPx,
+    };
+  }
+
+  function jumpToChannelFromEpg(targetCh) {
+    state.selectedChannelId = targetCh.Id;
+    switchTab(TAB_LIVE);
+    const list = filteredChannels();
+    const idx = list.findIndex((item) => String(item.Id) === String(targetCh.Id));
+    if (idx >= 0 && state.channelLimit !== Infinity && idx >= state.channelLimit) {
+      state.channelLimit = Math.ceil((idx + 1) / CHANNELS_PAGE_SIZE) * CHANNELS_PAGE_SIZE;
+    }
+    renderChannels(state.channelLimit);
+    void playChannel(targetCh);
+    requestAnimationFrame(() => {
+      const listEl = rootEl?.querySelector("#lf-channels");
+      if (!listEl) return;
+      const rowEl = [...listEl.querySelectorAll("[data-channel-id]")].find(
+        (el) => String(el.dataset.channelId) === String(targetCh.Id)
+      );
+      if (!rowEl) return;
+      const top = Math.max(0, rowEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop);
+      listEl.scrollTo({ top, behavior: "smooth" });
+    });
+  }
+
+  function epgChannelLabel(ch) {
+    const number = ch.ChannelNumber || ch.Number;
+    return `${number ? `${number} · ` : ""}${ch.Name || ""}`;
+  }
+
+  // As wide as the longest channel name needs, unless the user has moved the splitter
+  function fitEpgChannelColumn(channels) {
+    const epgStage = rootEl?.querySelector("#lf-epg-stage");
+    if (!epgStage || localStorage.getItem("jellylive:epgChW")) return;
+    const maxLen = channels.reduce((m, ch) => Math.max(m, epgChannelLabel(ch).length), 14);
+    const autoW = Math.max(190, Math.min(360, Math.round(maxLen * 7.6 + 76)));
+    epgStage.dataset.autoChW = String(autoW);
+    if (!epgStage.classList.contains("lf-epg-ch-collapsed")) {
+      epgStage.style.setProperty("--lf-epg-ch-w", `${autoW}px`);
+    }
+  }
+
+  // In a chosen category the remaining channels are loaded by themselves, one batch after the other
+  function autoLoadEpgCategory(loaded, total) {
+    const key = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}`;
+    if (state.epgCatAutoKey === key) return;
+    state.epgCatAutoKey = key;
+    if (!state.selectedCategory || state.selectedCategory === CAT_ALL) return;
+    const runId = (state.epgAutoRunId || 0) + 1;
+    state.epgAutoRunId = runId;
+    state.epgAutoLoading = true;
+    setTimeout(async () => {
+      const isWanted = () => state.epgAutoRunId === runId && `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}` === key;
+      await loadEpgBatches(loaded, total, isWanted);
+      if (state.epgAutoRunId === runId) {
+        state.epgAutoLoading = false;
+      }
+    }, 150);
+  }
+
+  async function loadEpgBatches(loaded, total, isWanted) {
+    for (let count = loaded; state.epgAutoLoading && count < total && state.activeTab === TAB_EPG && isWanted();) {
+      count = Math.min(total, count + EPG_PAGE_SIZE);
+      await renderEpgGrid(count, false, true);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  function createEpgEmptyMessage(loaded, total) {
+    const box = document.createElement("div");
+    box.style.cssText = "padding:1.5rem;color:var(--lf-muted);";
+    box.textContent = total > loaded && state.epgAutoLoading
+      ? `No channels with EPG in first ${loaded} · auto-checking next batch (${loaded}/${total})… `
+      : "No channels with EPG found in this batch. ";
+    const addButton = (text, colors, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = text;
+      btn.style.cssText = `margin-left:8px;padding:3px 10px;border-radius:6px;cursor:pointer;${colors}`;
+      btn.addEventListener("click", onClick);
+      box.append(btn);
+    };
+    addButton("show all", "border:1px solid var(--lf-border);background:transparent;color:inherit;", () => {
+      state.epgOnlyOverride = false;
+      void renderEpgGrid(state.epgLimit, false, false);
+    });
+    if (total > loaded) {
+      addButton(
+        `check more (${total - loaded} remaining)`,
+        "border:1px solid var(--lf-accent);background:var(--lf-accent-soft);color:var(--lf-accent);",
+        () => void renderEpgGrid(loaded + EPG_PAGE_SIZE, false, false)
+      );
+    }
+    return box;
+  }
+
+  function createEpgMoreButtons(loaded, total) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:sticky;left:0;display:flex;justify-content:center;gap:0.5rem;flex-wrap:wrap;padding:0.875rem 0.75rem;width:min(100%,56.25rem);";
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "lf-btn lf-btn-primary";
+    moreBtn.textContent = `Show more (${total - loaded} remaining)`;
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "lf-btn";
+    allBtn.textContent = state.epgAutoLoading ? `Stop (${loaded}/${total})` : `Load all (60/batch)`;
+    moreBtn.addEventListener("click", () => {
+      moreBtn.disabled = true;
+      allBtn.disabled = true;
+      moreBtn.textContent = "Loading more…";
+      void renderEpgGrid(loaded + EPG_PAGE_SIZE, false, true);
+    });
+    allBtn.addEventListener("click", async () => {
+      if (state.epgAutoLoading) {
+        state.epgAutoLoading = false;
+        allBtn.textContent = "Stopping…";
+        return;
+      }
+      state.epgAutoLoading = true;
+      const { activeSourceId, selectedCategory } = state;
+      await loadEpgBatches(loaded, total, () => state.activeSourceId === activeSourceId && state.selectedCategory === selectedCategory);
+      state.epgAutoLoading = false;
+    });
+    wrap.append(moreBtn, allBtn);
+    return wrap;
+  }
+
+  function createEpgHeader(title, time) {
+    const header = document.createElement("div");
+    header.className = "lf-epg-timeline-header";
+    header.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${time.totalPx}px)`;
+    const corner = document.createElement("div");
+    corner.className = "lf-epg-corner";
+    corner.textContent = title;
+    header.append(corner);
+    for (let i = 0; i < time.totalSlots; i++) {
+      const slot = document.createElement("div");
+      slot.className = "lf-epg-slot-head";
+      // The first one is lower, to leave room for the badge with the current minute
+      slot.style.cssText = i === 0 ? "padding-top:14px;padding-bottom:2px;line-height:1;" : "display:flex;align-items:center;";
+      slot.style.width = `${time.slotPx}px`;
+      slot.textContent = formatTime(new Date(time.startMs + i * time.slotMs).toISOString());
+      header.append(slot);
+    }
+
+    const nowPx = time.toPx(time.now);
+    const nowBadge = document.createElement("div");
+    nowBadge.className = "lf-epg-now-dot";
+    nowBadge.title = `Now: ${formatTime(new Date(time.now).toISOString())}`;
+    nowBadge.textContent = `:${String(new Date(time.now).getMinutes()).padStart(2, "0")}`;
+    nowBadge.style.cssText = "position:absolute;top:1px;padding:1px 5px;border-radius:999px;background:#ef4444;color:#ffffff;font-size:10px;font-weight:400;line-height:1.2;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,0.35);pointer-events:none;z-index:5;";
+    nowBadge.style.left = `calc(var(--lf-epg-ch-w, 220px) + ${nowPx}px)`;
+    if (nowPx % time.slotPx > time.slotPx - 40) nowBadge.style.transform = "translateX(-100%)";
+    header.append(nowBadge);
+    return header;
+  }
+
+  function createEpgRow(ch, programs, time) {
+    const row = document.createElement("div");
+    row.className = "lf-epg-ch-row";
+    row.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${time.totalPx}px)`;
+    const track = document.createElement("div");
+    track.className = "lf-epg-track";
+    track.style.width = `${time.totalPx}px`;
+    if (programs.length) {
+      track.append(...createEpgBlocks(programs, time));
+    } else {
+      const block = createEpgBlock(0, Math.max(220, time.slotPx * 2));
+      block.style.opacity = "0.55";
+      block.style.background = "transparent";
+      block.innerHTML = `<div class="lf-epg-block-title">No EPG available</div><div class="lf-epg-block-time">Click to watch live</div>`;
+      track.append(block);
+    }
+    track.addEventListener("click", (ev) => {
+      if (ev.target.closest(".lf-epg-block")) jumpToChannelFromEpg(ch);
+    });
+    row.append(createEpgChannelCell(ch), track);
+    return row;
+  }
+
+  function createEpgChannelCell(ch) {
+    const cell = document.createElement("div");
+    cell.className = "lf-epg-ch-cell";
+    cell.title = `Watch ${ch.Name}`;
+    const api = getApi();
+    if (ch.__logoUrl || (ch.ImageTags?.Primary && api)) {
+      const img = document.createElement("img");
+      img.className = "lf-ch-logo";
+      img.loading = "lazy";
+      if (ch.__logoUrl) {
+        img.decoding = "async";
+        img.referrerPolicy = "no-referrer";
+        img.alt = "";
+        img.src = ch.__logoUrl;
+        img.addEventListener("error", () => img.remove(), { once: true });
+      } else {
+        img.src = api.getUrl(`Items/${ch.Id}/Images/Primary`, { maxHeight: 48, tag: ch.ImageTags.Primary });
+      }
+      cell.append(img);
+    }
+    const name = document.createElement("div");
+    name.className = "lf-ch-name";
+    name.textContent = epgChannelLabel(ch);
+    cell.append(name);
+    cell.addEventListener("click", () => jumpToChannelFromEpg(ch));
+    return cell;
+  }
+
+  function createEpgBlock(leftPx, widthPx) {
+    const block = document.createElement("div");
+    block.className = "lf-epg-block";
+    block.style.cssText = "top:0;bottom:0;margin:0;padding:2px 6px;border:0;border-radius:0;";
+    block.style.left = `${leftPx}px`;
+    block.style.width = `${widthPx}px`;
+    return block;
+  }
+
+  function createEpgBlocks(programs, time) {
+    const cleaned = withoutOverlaps(programs, time);
+    const blocks = [];
+    cleaned.forEach(({ p, rawS, rawE, pStart, pEnd }, idx) => {
+      const leftPx = time.toPx(pStart);
+      const maxRightPx = idx + 1 < cleaned.length ? time.toPx(cleaned[idx + 1].pStart) : time.totalPx;
+      const widthPx = Math.min(time.toPx(pEnd), maxRightPx) - leftPx;
+      if (widthPx < 8) return;
+      const block = createEpgBlock(leftPx, widthPx);
+      block.style.overflow = "hidden";
+      block.style.borderRight = "1px solid rgba(148, 163, 184, 0.25)";
+      if (rawS <= time.now && rawE >= time.now) block.classList.add("now");
+      else block.style.background = "transparent";
+      const times = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
+      block.title = `${p.Name || "Live"} (${times})`;
+      const addLine = (cls, text) => {
+        const line = document.createElement("div");
+        line.className = cls;
+        line.textContent = text;
+        block.append(line);
+      };
+      if (widthPx >= 44) addLine("lf-epg-block-title", p.Name || "Live");
+      if (widthPx >= 76) addLine("lf-epg-block-time", times);
+      blocks.push(block);
+    });
+    return blocks;
+  }
+
+  // The programs inside the shown time, in order, without repeated or overlapping ones
+  function withoutOverlaps(programs, time) {
+    const sorted = programs
+      .map((p) => {
+        const rawS = Date.parse(p.StartDate || "");
+        const rawE = Date.parse(p.EndDate || "");
+        return { p, rawS, rawE, pStart: Math.max(time.startMs, rawS), pEnd: Math.min(time.endMs, rawE) };
+      })
+      .filter((x) => Number.isFinite(x.pStart) && Number.isFinite(x.pEnd) && x.pEnd > x.pStart)
+      .sort((a, b) => a.pStart - b.pStart || b.pEnd - a.pEnd);
+    const titleOf = (x) => String(x.p.Name || "Live").trim().toLowerCase();
+    const cleaned = [];
+    const seen = new Set();
+    for (const item of sorted) {
+      const signature = `${titleOf(item)}|${Math.round(item.rawS / 60000)}|${Math.round(item.rawE / 60000)}`;
+      if (seen.has(signature)) continue;
+      seen.add(signature);
+      const prev = cleaned[cleaned.length - 1];
+      if (prev && item.pStart < prev.pEnd) {
+        if (titleOf(item) === titleOf(prev)) {
+          prev.pEnd = Math.max(prev.pEnd, item.pEnd);
+          continue;
+        }
+        // The later program is usually right, so shorten the earlier one if enough of it is left
+        if (item.pStart - prev.pStart < 60000) continue;
+        prev.pEnd = item.pStart;
+      }
+      cleaned.push(item);
+    }
+    return cleaned;
+  }
+
+  function wireEpgSearch() {
     const epgHeader = rootEl?.querySelector("#lf-epg-cat-pane .lf-pane-header");
     const epgSearchBtn = rootEl?.querySelector("#lf-epg-header-search-btn");
     const epgSearchEl = rootEl?.querySelector("#lf-epg-header-search");
@@ -74,556 +435,4 @@
     if (epgSearchEl && epgSearchEl.value !== (state.epgSearch || "")) {
       epgSearchEl.value = state.epgSearch || "";
     }
-
-    const effectiveLimit = Number.isFinite(limit) && limit > 0 ? limit : EPG_PAGE_SIZE;
-    state.epgLimit = limit === Infinity ? Infinity : effectiveLimit;
-
-    const epgQ = String(state.epgSearch || "").trim().toLowerCase();
-    const baseChannels = filteredChannels();
-    const allChannels = epgQ
-      ? baseChannels.filter((ch) =>
-          String(ch.Name || "").toLowerCase().includes(epgQ) ||
-          String(ch.__group || ch.ChannelType || "").toLowerCase().includes(epgQ)
-        )
-      : baseChannels;
-    const channels = state.epgLimit === Infinity ? allChannels : allChannels.slice(0, state.epgLimit);
-    if (!channels.length) {
-      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">No channels match this filter.</div>`;
-      return;
-    }
-
-    const totalHours = [6, 12, 24].includes(Number(state.epgHours)) ? Number(state.epgHours) : 12;
-    const epgCacheKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}|${epgQ}|${totalHours}|${state.epgLimit}|${channels.length}|${state.epgOnlyOverride}`;
-    const hasExpiredProgram = state.epgGridFirstEndMs > 0 && Date.now() >= state.epgGridFirstEndMs;
-    if (
-      !forceRefresh &&
-      !hasExpiredProgram &&
-      state.epgGridCacheKey === epgCacheKey &&
-      Date.now() - state.epgGridCachedAt < 15 * 60 * 1000 &&
-      gridWrap.querySelector(".lf-epg-timeline-header")
-    ) {
-      return;
-    }
-    const reqId = ++state.epgGridRequestId;
-    const prevScrollTop = preserveScroll ? gridWrap.scrollTop : 0;
-    const prevScrollLeft = preserveScroll ? gridWrap.scrollLeft : 0;
-    const slotMinutes = totalHours >= 24 ? 60 : 30;
-    const slotWidthPx = totalHours === 6 ? 200 : totalHours === 12 ? 150 : 140;
-    const totalSlots = (totalHours * 60) / slotMinutes;
-    const now = Date.now();
-    const startMs = Math.floor(now / (slotMinutes * 60000)) * (slotMinutes * 60000);
-    const endMs = startMs + totalHours * 3600000;
-    const totalWidthPx = totalSlots * slotWidthPx;
-
-    if (!preserveScroll || !gridWrap.querySelector(".lf-epg-timeline-header")) {
-      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">Loading ${totalHours}h TV Guide for ${channels.length} of ${allChannels.length} channels…</div>`;
-    }
-
-    const chanCacheScope = `${state.activeSourceId}|${totalHours}`;
-    if (forceRefresh || state.epgChanCacheScope !== chanCacheScope || !(state.epgChanCache instanceof Map)) {
-      state.epgChanCacheScope = chanCacheScope;
-      state.epgChanCache = new Map();
-    }
-    const chanCache = state.epgChanCache;
-    const programsByChannel = new Map();
-    const uncachedChannels = [];
-    const jumpToChannelFromEpg = (targetCh) => {
-      state.selectedChannelId = targetCh.Id;
-      switchTab(TAB_LIVE);
-      const list = filteredChannels();
-      const idx = list.findIndex((item) => String(item.Id) === String(targetCh.Id));
-      if (idx >= 0 && state.channelLimit !== Infinity && idx >= state.channelLimit) {
-        state.channelLimit = Math.ceil((idx + 1) / CHANNELS_PAGE_SIZE) * CHANNELS_PAGE_SIZE;
-      }
-      renderChannels(state.channelLimit);
-      void playChannel(targetCh);
-      requestAnimationFrame(() => {
-        const listEl = rootEl?.querySelector("#lf-channels");
-        if (!listEl) return;
-        const rowEl = [...listEl.querySelectorAll("[data-channel-id]")].find(
-          (el) => String(el.dataset.channelId) === String(targetCh.Id)
-        );
-        if (!rowEl) return;
-        const top = Math.max(0, rowEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop);
-        listEl.scrollTo({ top, behavior: "smooth" });
-      });
-    };
-
-    for (const ch of channels) {
-      const hit = chanCache.get(ch.Id);
-      const expired = hit && ((now - hit.cachedAt > 15 * 60 * 1000) || (hit.firstEndMs > 0 && now >= hit.firstEndMs));
-      if (hit && !expired) {
-        if (hit.entries.length) programsByChannel.set(ch.Id, hit.entries);
-      } else {
-        uncachedChannels.push(ch);
-      }
-    }
-    const doneBase = channels.length - uncachedChannels.length;
-    setActivity("epg-grid", `EPG grid ${doneBase}/${channels.length}`, `Loading EPG grid (${doneBase} / ${channels.length} channels)…`);
-    try {
-      const api = getApi();
-      const userId = api?.getCurrentUserId?.();
-      const minEndIso = new Date(startMs).toISOString();
-      const maxStartIso = new Date(endMs).toISOString();
-      const nativeChannels = uncachedChannels.filter((c) => !c.__sourceId);
-      const directChannels = uncachedChannels.filter((c) => Boolean(c.__sourceId));
-
-      const chunkSize = 80;
-      for (let i = 0; i < nativeChannels.length; i += chunkSize) {
-        const batch = nativeChannels.slice(i, i + chunkSize);
-        const ids = batch.map((c) => c.Id).join(",");
-        const data = await apiJson(
-          `LiveTv/Programs?ChannelIds=${encodeURIComponent(ids)}&UserId=${encodeURIComponent(userId)}&MinEndDate=${encodeURIComponent(minEndIso)}&MaxStartDate=${encodeURIComponent(maxStartIso)}&SortBy=StartDate`
-        );
-        if (reqId !== state.epgGridRequestId) return;
-        for (const p of data?.Items || []) {
-          const list = programsByChannel.get(p.ChannelId) || [];
-          list.push(p);
-          programsByChannel.set(p.ChannelId, list);
-        }
-        const done = doneBase + Math.min(i + batch.length, nativeChannels.length);
-        setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
-      }
-
-      // Fetch provider short EPG for all uncached direct IPTV channels (Xtream/Stalker with AutoEpg enabled)
-      if (directChannels.length > 0) {
-        const dBatch = 6;
-        for (let i = 0; i < directChannels.length; i += dBatch) {
-          const slice = directChannels.slice(i, i + dBatch);
-          await Promise.all(slice.map(async (ch) => {
-            const srcMeta = state.sources.find((s) => (s.id ?? s.Id) === ch.__sourceId);
-            if ((srcMeta?.autoEpg ?? srcMeta?.AutoEpg ?? true) === false) return;
-            const res = await apiJson(
-              `JellyLive/sources/${encodeURIComponent(ch.__sourceId)}/epg/${encodeURIComponent(ch.Id)}?limit=${Math.max(12, totalHours * 2)}`,
-              { silent: true }
-            ).catch(() => null);
-            if (reqId !== state.epgGridRequestId) return;
-            const entries = (res?.entries || []).map((p) => ({
-              ChannelId: ch.Id,
-              Name: p.Title ?? p.title,
-              Overview: p.Description ?? p.description,
-              StartDate: p.StartDate ?? p.startDate,
-              EndDate: p.EndDate ?? p.endDate,
-            }));
-            if (entries.length) {
-              programsByChannel.set(ch.Id, entries);
-            }
-          }));
-          if (reqId !== state.epgGridRequestId) return;
-          const done = doneBase + nativeChannels.length + Math.min(i + slice.length, directChannels.length);
-          setActivity("epg-grid", `EPG grid ${done}/${channels.length}`, `Loading EPG grid (${done} / ${channels.length} channels)...`);
-        }
-      }
-      // Strip dummy channel-name placeholder blocks so we never fake EPG data
-      // and so per-channel fallback XMLTV EPG can fill channels missing real EPG.
-      const missingFallbackChannels = [];
-      for (const ch of uncachedChannels) {
-        const real = filterRealEpgPrograms(ch, programsByChannel.get(ch.Id) || []);
-        if (real.length) {
-          programsByChannel.set(ch.Id, real);
-        } else {
-          programsByChannel.delete(ch.Id);
-          if (ch.Name) missingFallbackChannels.push(ch);
-        }
-      }
-      if (missingFallbackChannels.length > 0 && state.hasFallbackEpg) {
-        const fbChunkSize = 60;
-        for (let i = 0; i < missingFallbackChannels.length; i += fbChunkSize) {
-          const batch = missingFallbackChannels.slice(i, i + fbChunkSize);
-          const namesParam = batch.map((c) => c.Name).filter(Boolean).join("|");
-          if (!namesParam) continue;
-          const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(namesParam)}`).catch(() => null);
-          if (reqId !== state.epgGridRequestId) return;
-          const byKey = fb?.programsByKey || {};
-          for (const ch of batch) {
-            const list = byKey[ch.Name];
-            if (Array.isArray(list) && list.length) {
-              const realFb = filterRealEpgPrograms(
-                ch,
-                list.map((p) => ({
-                  ChannelId: ch.Id,
-                  Name: p.Title ?? p.title,
-                  Overview: p.Overview ?? p.overview,
-                  StartDate: p.StartDate ?? p.startDate,
-                  EndDate: p.EndDate ?? p.endDate,
-                }))
-              );
-              if (realFb.length) {
-                programsByChannel.set(ch.Id, realFb);
-              }
-            }
-          }
-        }
-      }
-      const cacheStamp = Date.now();
-      for (const ch of uncachedChannels) {
-        const entries = programsByChannel.get(ch.Id) || [];
-        const firstEnd = Date.parse(entries?.[0]?.EndDate || "");
-        chanCache.set(ch.Id, {
-          entries,
-          cachedAt: cacheStamp,
-          firstEndMs: Number.isFinite(firstEnd) ? firstEnd : 0,
-        });
-      }
-    } catch {
-      if (reqId !== state.epgGridRequestId) return;
-    } finally {
-      if (reqId === state.epgGridRequestId) {
-        state.epgGridCacheKey = epgCacheKey;
-        state.epgGridCachedAt = Date.now();
-        let soonestEnd = 0;
-        for (const list of programsByChannel.values()) {
-          const firstEnd = Date.parse(list?.[0]?.EndDate || "");
-          if (Number.isFinite(firstEnd) && firstEnd > Date.now() && (soonestEnd === 0 || firstEnd < soonestEnd)) {
-            soonestEnd = firstEnd;
-          }
-        }
-        state.epgGridFirstEndMs = soonestEnd;
-        clearActivity("epg-grid");
-      }
-    }
-
-    gridWrap.replaceChildren();
-
-    // Auto-size EPG channel column to fit visible channel names unless user manually dragged a width
-    const epgStage = rootEl?.querySelector("#lf-epg-stage");
-    if (epgStage && !localStorage.getItem("jellylive:epgChW")) {
-      const maxLen = channels.reduce((m, ch) => {
-        const label = `${ch.ChannelNumber || ch.Number ? `${ch.ChannelNumber || ch.Number} · ` : ""}${ch.Name || ""}`;
-        return Math.max(m, label.length);
-      }, 14);
-      const autoW = Math.max(190, Math.min(360, Math.round(maxLen * 7.6 + 76)));
-      epgStage.dataset.autoChW = String(autoW);
-      if (!epgStage.classList.contains("lf-epg-ch-collapsed")) {
-        epgStage.style.setProperty("--lf-epg-ch-w", `${autoW}px`);
-      }
-    }
-
-    const epgOnly = typeof state.epgOnlyOverride === "boolean" ? state.epgOnlyOverride : true;
-    const withEpgChannels = channels.filter((ch) => {
-      const realCurrent = ch.CurrentProgram && !isDummyEpgProgram(ch, ch.CurrentProgram) ? [ch.CurrentProgram] : [];
-      return (programsByChannel.get(ch.Id) || realCurrent).length > 0;
-    });
-    const displayChannels = epgOnly ? withEpgChannels : channels;
-
-    const maybeStartCategoryAutoLoad = () => {
-      if (allChannels.length <= channels.length) return;
-      const catAutoKey = `${state.activeSourceId}|${state.selectedCategory}|${state.search.trim()}`;
-      if (state.epgCatAutoKey === catAutoKey) return;
-      state.epgCatAutoKey = catAutoKey;
-      const isFilteredCat = Boolean(state.selectedCategory && state.selectedCategory !== CAT_ALL);
-      if (!isFilteredCat) return;
-      const runId = (state.epgAutoRunId || 0) + 1;
-      state.epgAutoRunId = runId;
-      state.epgAutoLoading = true;
-      const startSrc = state.activeSourceId;
-      const startCat = state.selectedCategory;
-      const startSearch = state.search.trim();
-      setTimeout(async () => {
-        let cur = channels.length;
-        while (
-          state.epgAutoLoading &&
-          state.epgAutoRunId === runId &&
-          cur < allChannels.length &&
-          state.activeTab === TAB_EPG &&
-          state.activeSourceId === startSrc &&
-          state.selectedCategory === startCat &&
-          state.search.trim() === startSearch
-        ) {
-          cur = Math.min(allChannels.length, cur + EPG_PAGE_SIZE);
-          await renderEpgGrid(cur, false, true);
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        if (state.epgAutoRunId === runId) {
-          state.epgAutoLoading = false;
-        }
-      }, 150);
-    };
-
-    if (epgOnly && !displayChannels.length) {
-      maybeStartCategoryAutoLoad();
-      const emptyBox = document.createElement("div");
-      emptyBox.style.padding = "1.5rem";
-      emptyBox.style.color = "var(--lf-muted)";
-      emptyBox.textContent = allChannels.length > channels.length && state.epgAutoLoading
-        ? `No channels with EPG in first ${channels.length} · auto-checking next batch (${channels.length}/${allChannels.length})… `
-        : "No channels with EPG found in this batch. ";
-      const showAllBtn = document.createElement("button");
-      showAllBtn.type = "button";
-      showAllBtn.textContent = "show all";
-      showAllBtn.style.marginLeft = "8px";
-      showAllBtn.style.padding = "3px 10px";
-      showAllBtn.style.borderRadius = "6px";
-      showAllBtn.style.border = "1px solid var(--lf-border)";
-      showAllBtn.style.background = "transparent";
-      showAllBtn.style.color = "inherit";
-      showAllBtn.style.cursor = "pointer";
-      showAllBtn.addEventListener("click", () => {
-        state.epgOnlyOverride = false;
-        void renderEpgGrid(state.epgLimit, false, false);
-      });
-      emptyBox.append(showAllBtn);
-      if (allChannels.length > channels.length) {
-        const moreEmptyBtn = document.createElement("button");
-        moreEmptyBtn.type = "button";
-        moreEmptyBtn.textContent = `check more (${allChannels.length - channels.length} remaining)`;
-        moreEmptyBtn.style.marginLeft = "8px";
-        moreEmptyBtn.style.padding = "3px 10px";
-        moreEmptyBtn.style.borderRadius = "6px";
-        moreEmptyBtn.style.border = "1px solid var(--lf-accent)";
-        moreEmptyBtn.style.background = "var(--lf-accent-soft)";
-        moreEmptyBtn.style.color = "var(--lf-accent)";
-        moreEmptyBtn.style.cursor = "pointer";
-        moreEmptyBtn.addEventListener("click", () => {
-          void renderEpgGrid(channels.length + EPG_PAGE_SIZE, false, false);
-        });
-        emptyBox.append(moreEmptyBtn);
-      }
-      gridWrap.append(emptyBox);
-      return;
-    }
-
-    const header = document.createElement("div");
-    header.className = "lf-epg-timeline-header";
-    header.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${totalWidthPx}px)`;
-    const corner = document.createElement("div");
-    corner.className = "lf-epg-corner";
-    corner.textContent = epgOnly
-      ? `epg (${displayChannels.length}/${channels.length}) · ${totalHours}h`
-      : allChannels.length > channels.length
-        ? `channels (${channels.length}/${allChannels.length}) · ${totalHours}h`
-        : `channels (${channels.length}) · ${totalHours}h`;
-    header.append(corner);
-
-    for (let i = 0; i < totalSlots; i++) {
-      const slot = document.createElement("div");
-      slot.className = "lf-epg-slot-head";
-      slot.style.width = `${slotWidthPx}px`;
-      if (i === 0) {
-        slot.style.paddingTop = "14px";
-        slot.style.paddingBottom = "2px";
-        slot.style.lineHeight = "1";
-      } else {
-        slot.style.display = "flex";
-        slot.style.alignItems = "center";
-      }
-      slot.textContent = formatTime(new Date(startMs + i * slotMinutes * 60000).toISOString());
-      header.append(slot);
-    }
-    if (now >= startMs && now <= endMs) {
-      const nowOffsetPx = ((now - startMs) / (slotMinutes * 60000)) * slotWidthPx;
-      const nowMin = String(new Date(now).getMinutes()).padStart(2, "0");
-      const offsetInSlot = nowOffsetPx % slotWidthPx;
-      const flipLeft = offsetInSlot > slotWidthPx - 40 || nowOffsetPx > totalWidthPx - 40;
-      const nowBadge = document.createElement("div");
-      nowBadge.className = "lf-epg-now-dot";
-      nowBadge.title = `Now: ${formatTime(new Date(now).toISOString())}`;
-      nowBadge.textContent = `:${nowMin}`;
-      nowBadge.style.position = "absolute";
-      nowBadge.style.top = "1px";
-      nowBadge.style.left = `calc(var(--lf-epg-ch-w, 220px) + ${Math.max(0, nowOffsetPx)}px)`;
-      if (flipLeft) {
-        nowBadge.style.transform = "translateX(-100%)";
-      }
-      nowBadge.style.padding = "1px 5px";
-      nowBadge.style.borderRadius = "999px";
-      nowBadge.style.background = "#ef4444";
-      nowBadge.style.color = "#ffffff";
-      nowBadge.style.fontSize = "10px";
-      nowBadge.style.fontWeight = "400";
-      nowBadge.style.lineHeight = "1.2";
-      nowBadge.style.fontVariantNumeric = "tabular-nums";
-      nowBadge.style.boxShadow = "0 1px 3px rgba(0,0,0,0.35)";
-      nowBadge.style.pointerEvents = "none";
-      nowBadge.style.zIndex = "5";
-      header.append(nowBadge);
-    }
-    gridWrap.append(header);
-
-    const api = getApi();
-    const frag = document.createDocumentFragment();
-    for (const ch of displayChannels) {
-      const row = document.createElement("div");
-      row.className = "lf-epg-ch-row";
-      row.style.width = `calc(var(--lf-epg-ch-w, 220px) + ${totalWidthPx}px)`;
-
-      const chCell = document.createElement("div");
-      chCell.className = "lf-epg-ch-cell";
-      chCell.title = `Watch ${ch.Name}`;
-      if (ch.__logoUrl) {
-        const img = document.createElement("img");
-        img.className = "lf-ch-logo";
-        img.loading = "lazy";
-        img.decoding = "async";
-        img.referrerPolicy = "no-referrer";
-        img.alt = "";
-        img.src = ch.__logoUrl;
-        img.addEventListener("error", () => img.remove(), { once: true });
-        chCell.append(img);
-      } else if (ch.ImageTags?.Primary && api) {
-        const img = document.createElement("img");
-        img.className = "lf-ch-logo";
-        img.loading = "lazy";
-        img.src = api.getUrl(`Items/${ch.Id}/Images/Primary`, { maxHeight: 48, tag: ch.ImageTags.Primary });
-        chCell.append(img);
-      }
-      const chName = document.createElement("div");
-      chName.className = "lf-ch-name";
-      chName.textContent = `${ch.ChannelNumber || ch.Number ? `${ch.ChannelNumber || ch.Number} · ` : ""}${ch.Name}`;
-      chCell.append(chName);
-      chCell.addEventListener("click", () => jumpToChannelFromEpg(ch));
-
-      const track = document.createElement("div");
-      track.className = "lf-epg-track";
-      track.style.width = `${totalWidthPx}px`;
-
-      const realCurrent = ch.CurrentProgram && !isDummyEpgProgram(ch, ch.CurrentProgram) ? [ch.CurrentProgram] : [];
-      const progs = programsByChannel.get(ch.Id) || realCurrent;
-      if (!progs.length) {
-        const block = document.createElement("div");
-        block.className = "lf-epg-block";
-        block.style.left = "0";
-        block.style.top = "0";
-        block.style.bottom = "0";
-        block.style.margin = "0";
-        block.style.padding = "2px 6px";
-        block.style.width = `${Math.max(220, slotWidthPx * 2)}px`;
-        block.style.opacity = "0.55";
-        block.style.border = "0";
-        block.style.borderRadius = "0";
-        block.style.background = "transparent";
-        block.innerHTML = `<div class="lf-epg-block-title">No EPG available</div><div class="lf-epg-block-time">Click to watch live</div>`;
-        block.addEventListener("click", () => jumpToChannelFromEpg(ch));
-        track.append(block);
-      } else {
-        const cleaned = [];
-        const sortedProgs = [...progs]
-          .map((p) => {
-            const rawS = Date.parse(p.StartDate || "");
-            const rawE = Date.parse(p.EndDate || "");
-            const pStart = Math.max(startMs, rawS);
-            const pEnd = Math.min(endMs, rawE);
-            return { p, rawS, rawE, pStart, pEnd };
-          })
-          .filter((x) => Number.isFinite(x.pStart) && Number.isFinite(x.pEnd) && x.pEnd > x.pStart)
-          .sort((a, b) => a.pStart - b.pStart || b.pEnd - a.pEnd);
-
-        const seenSig = new Set();
-        for (const item of sortedProgs) {
-          const titleKey = String(item.p.Name || "Live").trim().toLowerCase();
-          const sig = `${titleKey}|${Math.round(item.rawS / 60000)}|${Math.round(item.rawE / 60000)}`;
-          if (seenSig.has(sig)) continue;
-          seenSig.add(sig);
-
-          const prev = cleaned[cleaned.length - 1];
-          if (prev) {
-            if (item.pStart < prev.pEnd && titleKey === String(prev.p.Name || "Live").trim().toLowerCase()) {
-              prev.pEnd = Math.max(prev.pEnd, item.pEnd);
-              continue;
-            }
-            if (item.pStart < prev.pEnd) {
-              // Prefer the later/newer program boundary by trimming the earlier one if it's still visible
-              if (item.pStart - prev.pStart >= 60000) {
-                prev.pEnd = item.pStart;
-              } else {
-                continue;
-              }
-            }
-          }
-          cleaned.push({ ...item });
-        }
-
-        for (let idx = 0; idx < cleaned.length; idx++) {
-          const { p, rawS, rawE, pStart, pEnd } = cleaned[idx];
-          const next = cleaned[idx + 1];
-          const leftPx = ((pStart - startMs) / (slotMinutes * 60000)) * slotWidthPx;
-          const maxRightPx = next
-            ? ((next.pStart - startMs) / (slotMinutes * 60000)) * slotWidthPx
-            : totalWidthPx;
-          const naturalWidthPx = ((pEnd - pStart) / (slotMinutes * 60000)) * slotWidthPx;
-          const widthPx = Math.min(naturalWidthPx, maxRightPx - leftPx);
-          if (widthPx < 8) continue;
-          const isNow = rawS <= now && rawE >= now;
-
-          const block = document.createElement("div");
-          block.className = `lf-epg-block${isNow ? " now" : ""}`;
-          block.style.left = `${leftPx}px`;
-          block.style.top = "0";
-          block.style.bottom = "0";
-          block.style.margin = "0";
-          block.style.padding = "2px 6px";
-          block.style.width = `${widthPx}px`;
-          block.style.overflow = "hidden";
-          block.style.border = "0";
-          block.style.borderRight = "1px solid rgba(148, 163, 184, 0.25)";
-          block.style.borderRadius = "0";
-          if (!isNow) block.style.background = "transparent";
-          block.title = `${p.Name || "Live"} (${formatTime(p.StartDate)} – ${formatTime(p.EndDate)})`;
-
-          if (widthPx >= 44) {
-            const t = document.createElement("div");
-            t.className = "lf-epg-block-title";
-            t.textContent = p.Name || "Live";
-            block.append(t);
-          }
-          if (widthPx >= 76) {
-            const tm = document.createElement("div");
-            tm.className = "lf-epg-block-time";
-            tm.textContent = `${formatTime(p.StartDate)} – ${formatTime(p.EndDate)}`;
-            block.append(tm);
-          }
-          block.addEventListener("click", () => jumpToChannelFromEpg(ch));
-          track.append(block);
-        }
-      }
-
-      row.append(chCell, track);
-      frag.append(row);
-    }
-    if (allChannels.length > channels.length) {
-      maybeStartCategoryAutoLoad();
-      const moreWrap = document.createElement("div");
-      moreWrap.style.cssText = "position:sticky;left:0;display:flex;justify-content:center;gap:0.5rem;flex-wrap:wrap;padding:0.875rem 0.75rem;width:min(100%,56.25rem);";
-      const moreBtn = document.createElement("button");
-      moreBtn.type = "button";
-      moreBtn.className = "lf-btn lf-btn-primary";
-      moreBtn.textContent = `Show more (${allChannels.length - channels.length} remaining)`;
-      moreBtn.addEventListener("click", () => {
-        moreBtn.disabled = true;
-        allBtn.disabled = true;
-        moreBtn.textContent = "Loading more…";
-        void renderEpgGrid(channels.length + EPG_PAGE_SIZE, false, true);
-      });
-      const allBtn = document.createElement("button");
-      allBtn.type = "button";
-      allBtn.className = "lf-btn";
-      allBtn.textContent = state.epgAutoLoading
-        ? `Stop (${channels.length}/${allChannels.length})`
-        : `Load all (60/batch)`;
-      allBtn.addEventListener("click", async () => {
-        if (state.epgAutoLoading) {
-          state.epgAutoLoading = false;
-          allBtn.textContent = "Stopping…";
-          return;
-        }
-        state.epgAutoLoading = true;
-        const startSrc = state.activeSourceId;
-        const startCat = state.selectedCategory;
-        let cur = channels.length;
-        while (state.epgAutoLoading && cur < allChannels.length && state.activeTab === TAB_EPG && state.activeSourceId === startSrc && state.selectedCategory === startCat) {
-          cur = Math.min(allChannels.length, cur + EPG_PAGE_SIZE);
-          await renderEpgGrid(cur, false, true);
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        state.epgAutoLoading = false;
-      });
-      moreWrap.append(moreBtn, allBtn);
-      frag.append(moreWrap);
-    }
-    gridWrap.append(frag);
-    if (preserveScroll) {
-      gridWrap.scrollTop = prevScrollTop;
-      gridWrap.scrollLeft = prevScrollLeft;
-    }
   }
-

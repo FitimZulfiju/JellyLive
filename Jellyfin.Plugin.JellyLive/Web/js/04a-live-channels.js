@@ -88,7 +88,7 @@
       containerId === "#lf-epg-categories" ? "#lf-epg-cat-count" : "#lf-cat-count"
     );
     if (countEl) countEl.textContent = counts.size.toLocaleString();
-    if (typeof syncUnifiedTopbarButtons === "function") syncUnifiedTopbarButtons();
+    syncUnifiedTopbarButtons();
 
     for (const entry of entries) {
       const btn = document.createElement("button");
@@ -340,16 +340,46 @@
     if (prevScrollTop > 0) wrap.scrollTop = prevScrollTop;
   }
 
-  function renderNowBar(channel) {
+  // What is on now and next, as far as the guide knows. The category comes last, so it is the first to go when space is short.
+  function liveFacts(channel, guide, nowMs) {
+    const shows = filterRealEpgPrograms(channel, guide)
+      .map((p) => ({ name: p.Name, start: Date.parse(p.StartDate || ""), end: Date.parse(p.EndDate || "") }))
+      .filter((p) => p.end > p.start)
+      .sort((a, b) => a.start - b.start);
+    const now = shows.find((p) => p.start <= nowMs && nowMs < p.end);
+    const next = shows.find((p) => p.start > nowMs);
+    return {
+      texts: [
+        now?.name, now && `until ${formatTime(now.end)}`,
+        next && `Next ${formatTime(next.start)}: ${next.name}`, channel.__category,
+      ].filter(Boolean),
+      changesAt: now?.end ?? next?.start,
+    };
+  }
+
+  // Without a guide the button would only open an empty list
+  function showGuideButton(hasGuide) {
+    const btn = rootEl?.querySelector("#lf-btn-guide");
+    if (btn) btn.hidden = !hasGuide;
+  }
+
+  let nowBarTimer = 0;
+
+  function renderNowBar(channel, guide = [channel?.CurrentProgram]) {
+    clearTimeout(nowBarTimer);
     const chEl = rootEl?.querySelector("#lf-now-channel");
     const subEl = rootEl?.querySelector("#lf-now-sub");
     if (!chEl || !subEl) return;
     if (!channel) {
+      showGuideButton(false);
       chEl.textContent = "Select a channel to start watching";
+      subEl.title = "";
       subEl.textContent = "Use ↑ / ↓ to zap channels, or / to search.";
       return;
     }
     chEl.textContent = `${channel.ChannelNumber || channel.Number ? `#${channel.ChannelNumber || channel.Number} · ` : ""}${channel.Name}`;
-    subEl.textContent = `${channel.__category}${channel.CurrentProgram?.Name ? ` · ${channel.CurrentProgram.Name}` : ""}`;
+    const nowMs = Date.now();
+    const { texts, changesAt } = liveFacts(channel, guide, nowMs);
+    drawBarFacts(subEl, texts);
+    if (changesAt) nowBarTimer = setTimeout(() => renderNowBar(channel, guide), Math.min(changesAt - nowMs + 500, 3600000));
   }
-

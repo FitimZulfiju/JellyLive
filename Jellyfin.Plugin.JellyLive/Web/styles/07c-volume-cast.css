@@ -1,0 +1,146 @@
+/* Volume and cast menu of the video controls */
+.lf-player-box.lf-native-player .lf-vctl,
+.lf-player-box.lf-native-player .lf-vctl-settings,
+.lf-player-box.lf-native-player .lf-vctl-info {
+  display: none !important;
+}
+
+.lf-vctl-spacer {
+  flex: 1 1 auto;
+  min-width: 0.25rem;
+}
+
+.lf-vctl-vol-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+
+.lf-vctl-vol-pop {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lf-vctl-vol-pct {
+  display: none;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.65rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.lf-vctl-vol {
+  width: 4rem;
+  height: 0.25rem;
+  margin: 0;
+  accent-color: var(--lf-accent, #3b82f6);
+  cursor: pointer;
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  .lf-vctl-vol-pop {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 0.4375rem;
+    border-radius: 0.5rem;
+    background: rgba(15, 15, 20, 0.92);
+    border: 0.0625rem solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(0.5rem);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.45);
+  }
+
+  .lf-vctl-vol-wrap.open .lf-vctl-vol-pop,
+  .lf-vctl-vol-wrap:focus-within .lf-vctl-vol-pop {
+    display: flex;
+  }
+
+  .lf-vctl-vol-pct {
+    display: block;
+  }
+
+  .lf-vctl-vol {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 1.25rem;
+    height: 5rem;
+  }
+}
+
+.lf-cast-menu {
+  position: absolute;
+  right: 0.625rem;
+  bottom: 2.875rem;
+  z-index: 6;
+  min-width: 13.75rem;
+  max-width: 18.75rem;
+  max-height: 15rem;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.96);
+  border: 0.0625rem solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.625rem;
+  padding: 0.375rem;
+  box-shadow: 0 0.75rem 1.75rem rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.lf-cast-menu[hidden] {
+  display: none;
+}
+
+.lf-cast-menu-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 0.25rem 0.5rem 0.375rem;
+}
+
+.lf-cast-menu-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  text-align: left;
+  padding: 0.4375rem 0.5rem;
+  border-radius: 0.4375rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+}
+
+.lf-cast-menu-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.lf-cast-menu-sub {
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lf-cast-menu-sep {
+  height: 0.0625rem;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0.25rem 0.125rem;
+}
+
+.lf-cast-menu-empty {
+  padding: 0.375rem 0.5rem;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.6);
+}

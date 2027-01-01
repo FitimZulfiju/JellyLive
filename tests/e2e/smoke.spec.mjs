@@ -18,6 +18,7 @@ const APP_CSS = fs.readdirSync(STYLES_DIR)
   .map((f) => fs.readFileSync(path.join(STYLES_DIR, f), "utf8"))
   .join("\n");
 
+const FIXTURES_DIR = path.join(import.meta.dirname, "fixtures");
 const VENDOR_DIR = path.join(ROOT, "Jellyfin.Plugin.JellyLive", "Web", "vendor");
 
 const CHANNELS = Array.from({ length: 180 }, (_, i) => ({
@@ -28,6 +29,22 @@ const CHANNELS = Array.from({ length: 180 }, (_, i) => ({
   UserData: { IsFavorite: i === 0 },
   CurrentProgram: { Name: `Live Show ${i + 1}` },
 }));
+
+// Channels whose converted stream the page has closed again
+const stoppedConversions = [];
+
+// Channels whose picture the page asked the server to convert
+const pictureConversions = [];
+
+// The same video with slices no browser can decode, like the picture of some interlaced channels
+function breakPicture(ts) {
+  const broken = Buffer.from(ts);
+  for (let i = broken.indexOf("000001", 0, "hex"); i >= 0; i = broken.indexOf("000001", i + 3, "hex")) {
+    const type = broken[i + 3] & 31;
+    if (type === 1 || type === 5) broken.fill(0xff, i + 4, Math.min(i + 24, (Math.floor(i / 188) + 1) * 188));
+  }
+  return broken;
+}
 
 // What the page sends to save favorites, recents and settings
 const changes = [];
@@ -44,7 +61,7 @@ function startMockServer(opts = {}) {
     const server = http.createServer((req, res) => {
       const url = new URL(req.url || "/", "http://127.0.0.1");
       if (url.pathname === "/JellyLive/app.js") {
-        res.writeHead(200, { "Content-Type": "application/javascript" });
+        res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
         res.end(APP_JS);
         return;
       }
@@ -84,6 +101,38 @@ function startMockServer(opts = {}) {
       }
       if (url.pathname.startsWith("/JellyLive/stream/")) {
         const itemId = url.pathname.split("/")[5];
+        // Channels with Dolby sound, which Chromium can't play. The server can convert "dolby", but not "dolbyfail".
+        if (itemId.startsWith("dolby")) {
+          const sendVideo = (file, change = (ts) => ts) => {
+            res.writeHead(200, { "Content-Type": "video/mp2t" });
+            res.end(change(fs.readFileSync(path.join(FIXTURES_DIR, file))));
+          };
+          if (url.pathname.endsWith("/diagnose")) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ host: "http://provider.invalid", httpStatus: 200, errorKind: "ok", detectedFormat: "mpegts", friendlyMessage: "The channel is online." }));
+          } else if (req.method === "DELETE") {
+            stoppedConversions.push(itemId);
+            res.writeHead(204);
+            res.end();
+          } else if (url.pathname.endsWith("/converted.ts")) {
+            sendVideo("converted.ts", url.searchParams.has("broken") ? breakPicture : undefined);
+          } else if (url.pathname.endsWith("/hls/live.m3u8")) {
+            res.writeHead(itemId === "dolbyfail" ? 502 : 200, { "Content-Type": "application/vnd.apple.mpegurl" });
+            const isPictureConverted = url.searchParams.get("video") === "h264";
+            if (isPictureConverted) pictureConversions.push(itemId);
+            const piece = itemId === "dolbypicture" && !isPictureConverted ? "converted.ts?broken" : "converted.ts";
+            res.end(`#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\n${piece}\n#EXT-X-ENDLIST\n`);
+          } else if (itemId === "dolbyhls" && !url.pathname.endsWith(".ts") && url.searchParams.get("ext") !== "ts") {
+            res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+            res.end("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ndolbyhls/original.ts\n#EXT-X-ENDLIST\n");
+          } else if (url.pathname.endsWith("/original.ts") || (itemId !== "dolbyhls" && url.searchParams.get("ext") === "ts")) {
+            sendVideo("dolby.ts");
+          } else {
+            res.writeHead(415);
+            res.end();
+          }
+          return;
+        }
         if (url.pathname.endsWith("/diagnose")) {
           const errorKind = itemId === "silent" || itemId === "m1" ? "no_data" : "auth";
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -121,8 +170,23 @@ function startMockServer(opts = {}) {
         });
         return;
       }
+      if (url.pathname.includes("/details/")) {
+        const isSeries = url.pathname.includes("/details/series/");
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          Title: isSeries ? "Direct Series" : "Direct Movie", // Jellyfin may answer in PascalCase
+          Tagline: "One line about it", Plot: "A longer <b>description</b>.", Genres: ["Drama", "Crime"],
+          ReleaseDate: "2025-03-14", AgeRating: "PG-13", RuntimeMinutes: 105, Rating: 7.9, RatingVotes: 1234,
+          Directors: ["Dana Director"], Writers: ["Wim Writer"], Countries: ["France"], Studios: ["Studio One"],
+          Cast: [{ Name: "Anna Actor", Role: "Hero", PhotoUrl: "/JellyLive/logo.png" }, { Name: "Bob Bit", Role: null, PhotoUrl: null }],
+          SeasonCount: isSeries ? 2 : null, EpisodeCount: isSeries ? 3 : null,
+          TrailerUrl: "https://www.youtube.com/watch?v=abcdefghijk", TmdbId: "42", ImdbId: "javascript:alert(1)",
+          Video: "1080p · 1920×800 · H.264", Audio: "AC-3 · 5.1 · ENG", BitrateKbps: 5400, Container: "mkv", FromTmdb: true,
+        }));
+        return;
+      }
       if (url.pathname.endsWith("/series/s1")) {
-        const episode = (id, episodeNumber) => ({ id, episodeNumber, title: `Part ${episodeNumber}`, containerExtension: "mp4" });
+        const episode = (id, episodeNumber) => ({ id, episodeNumber, title: `Part ${episodeNumber}`, containerExtension: "mp4", overview: `What happens in part ${episodeNumber}`, airDate: "2024-05-06", video: "720p" });
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ seasons: [
           { seasonNumber: 1, name: "Season 1", episodes: [episode("e1", 1), episode("e2", 2)] },
@@ -142,6 +206,11 @@ function startMockServer(opts = {}) {
           { id: "refused", name: "Refused Channel", categoryId: "1", number: "2" },
           { id: "proxyauth", name: "Proxy Channel", categoryId: "1", number: "3" },
           { id: "silent", name: "Silent Channel", categoryId: "1", number: "4" },
+          { id: "dolby", name: "Dolby Channel", categoryId: "1", number: "5" },
+          { id: "dolbyfail", name: "Unconverted Channel", categoryId: "1", number: "6" },
+          { id: "dolbyphone", name: "Phone Channel", categoryId: "1", number: "7" },
+          { id: "dolbypicture", name: "Interlaced Channel", categoryId: "1", number: "8" },
+          { id: "dolbyhls", name: "Playlist Channel", categoryId: "1", number: "9" },
         ] }));
         return;
       }
@@ -193,7 +262,12 @@ function startMockServer(opts = {}) {
       }
       if (url.pathname === "/LiveTv/Programs") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ Items: [] }));
+        // One channel has a guide, and its program ends a few seconds after it was chosen; the next one overlaps it a little, as in many guides
+        const at = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
+        res.end(JSON.stringify({ Items: url.searchParams.get("ChannelIds") !== "ch-176" ? [] : [
+          { Name: "Late Film", StartDate: at(3.5), EndDate: at(7200) },
+          { Name: "Evening News", StartDate: at(-1800), EndDate: at(4) },
+        ] }));
         return;
       }
       if (url.pathname === "/Users/Me") {
@@ -233,8 +307,20 @@ try {
   assert.equal(initialCount, 60);
   await page.getByRole("button", { name: /Show all \(180\)/ }).click();
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
+  assert.equal(await page.locator("#lf-btn-guide").isVisible(), false);
   await page.locator("#lf-channels .lf-ch-item").nth(175).click();
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
+
+  // The line under the player shows what is on now and next, and moves on when the program ends
+  const nowFacts = page.locator("#lf-now-sub > span");
+  await nowFacts.getByText("Evening News").waitFor();
+  const [nowName, nowTimes, nextShow, category] = await nowFacts.allTextContents();
+  assert.equal(nowName, "Evening News");
+  assert.match(nowTimes, /^until \S/);
+  assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
+  assert.match(nextShow, /^Next .+: Late Film$/);
+  assert.equal(category, "Cinema");
+  await page.waitForFunction(() => document.querySelector("#lf-now-sub > span").textContent === "Late Film");
 
   // 2. The Recent button counts the watched channel, lists it, and hides again once it is removed
   const recentButton = page.locator("#lf-topbar-recent-btn");
@@ -246,6 +332,21 @@ try {
   await recentButton.waitFor({ state: "hidden" });
   assert.equal(await page.locator("#lf-vod-list .lf-vod-card").count(), 0);
   await page.locator('.lf-tab[data-tab="live"]').click();
+
+  // A channel without a guide has no guide button
+  assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
+  await page.locator("#lf-channels .lf-ch-item").first().click();
+  await page.locator("#lf-btn-guide").waitFor({ state: "hidden" });
+
+  // On a phone the categories open above the tab bar, with their search at the bottom
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('.lf-tab[data-tab="live"]').click();
+  await page.locator(".lf-live-cat-search").fill("spo");
+  assert.match((await page.locator(".lf-live-cat-sheet-list button:visible").allTextContents()).join("|"), /^\s*Sports[^|]*$/);
+  const categoryList = await page.locator(".lf-live-cat-sheet-list").boundingBox();
+  const categorySearch = await page.locator(".lf-live-cat-search").boundingBox();
+  assert.ok(categorySearch.y >= categoryList.y + categoryList.height, "the category search is below the list");
+  await page.setViewportSize({ width: 1400, height: 900 });
 
   // 3. Settings modal opens and switches theme live
   await page.locator("#lf-btn-settings").click();
@@ -283,8 +384,9 @@ try {
   //    The pages run side by side because a silent stream is given time before it counts as failed.
   const brokenServer = await startMockServer({ zeroJfChannels: true });
   try {
-    const openPage = async () => {
+    const openPage = async (initScript) => {
       const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      if (initScript) await p.addInitScript(initScript);
       p.setDefaultTimeout(45000);
       await p.goto(`http://127.0.0.1:${brokenServer.address().port}/web/`, { waitUntil: "networkidle" });
       await p.waitForSelector("#lf-channels .lf-ch-item");
@@ -295,6 +397,21 @@ try {
       await p.locator("#lf-channels .lf-ch-item", { hasText: name }).click();
       await p.waitForSelector("#lf-player-status .lf-diag-card");
       assert.match((await p.locator("#lf-player-status").textContent()) || "", reason, name);
+      await p.close();
+    };
+    // Dolby sound is converted without asking, and the conversion ends when another channel is chosen
+    const expectConverted = async (name, id, initScript) => {
+      const p = await openPage(initScript);
+      await p.locator("#lf-channels .lf-ch-item", { hasText: name }).click();
+      await p.waitForFunction(() => {
+        const v = document.querySelector("#lf-video");
+        return v && v.currentTime > 1 && v.videoWidth > 0 && v.webkitAudioDecodedByteCount > 0;
+      });
+      assert.equal(await p.locator("#lf-player-status .lf-diag-card").count(), 0);
+      assert.ok(!stoppedConversions.includes(id));
+      await p.locator("#lf-channels .lf-ch-item", { hasText: "Refused Channel" }).click();
+      await p.waitForSelector("#lf-player-status .lf-diag-card");
+      assert.ok(stoppedConversions.includes(id));
       await p.close();
     };
     const expectMovieReport = async () => {
@@ -310,8 +427,19 @@ try {
       expectChannelReport("Refused Channel", /Access refused by provider/),
       expectChannelReport("Proxy Channel", /Access refused by provider/),
       expectChannelReport("Silent Channel", /Provider sends no video/),
+      expectChannelReport("Unconverted Channel", /Format not supported by this browser.*Dolby Digital Plus \(E-AC-3\)/s),
+      expectConverted("Dolby Channel", "dolby"),
+      expectConverted("Interlaced Channel", "dolbypicture"),
+      expectConverted("Playlist Channel", "dolbyhls"),
+      // An iPhone has no MediaSource and plays only HLS, with its own player. Chromium can do the same.
+      expectConverted("Phone Channel", "dolbyphone", () => {
+        for (const k of ["MediaSource", "ManagedMediaSource", "WebKitMediaSource"]) delete window[k];
+        HTMLMediaElement.prototype.canPlayType = (type) => (/mpegurl/i.test(type) ? "maybe" : "");
+      }),
       expectMovieReport(),
     ]);
+    // Converting a picture costs the server much time, so only the channel that needs it asks for it
+    assert.deepEqual(pictureConversions, ["dolbypicture"]);
   } finally {
     brokenServer.closeAllConnections();
     brokenServer.close();
@@ -332,6 +460,35 @@ try {
     delete video.currentTime;
   }, share);
   await movieCard.click();
+  // The line under the player shows the short facts. In a narrow window the last ones are left out, never cut off.
+  const visibleFacts = () => page.locator("#lf-vod-now-sub").evaluate((line) => {
+    const box = line.getBoundingClientRect();
+    return [...line.children].map((f) => [f.textContent, f.getBoundingClientRect()])
+      .filter(([, r]) => r.top < box.bottom - 1 && r.bottom <= box.bottom + 1)
+      .map(([text, r]) => (r.right <= box.right + 1 ? text : `cut off: ${text}`));
+  });
+  assert.ok(await page.locator("#lf-vod-now-info .lf-now-more").isVisible(), "the line says that it opens the details");
+  const allFacts = ["2025", "Movie", "PG-13", "1h 45m", "★ 7.9", "Drama", "Crime"];
+  await page.locator("#lf-vod-now-sub", { hasText: "Crime" }).waitFor();
+  assert.deepEqual(await visibleFacts(), allFacts);
+  const wideWindow = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const narrowFacts = await visibleFacts();
+  assert.ok(narrowFacts.length > 1 && narrowFacts.length < allFacts.length, narrowFacts.join());
+  assert.deepEqual(narrowFacts, allFacts.slice(0, narrowFacts.length));
+  assert.ok(await page.locator("#lf-vod-now-info .lf-now-more").evaluate((more) => more.getBoundingClientRect().right <= more.closest(".lf-now-info").getBoundingClientRect().right + 1));
+  await page.setViewportSize(wideWindow);
+  // The details popup shows what the provider and TMDB know, as plain text and with safe links only
+  const details = page.locator("#lf-details-modal, .lf-modal-backdrop:has(#lf-dm-body)").first();
+  await page.locator("#lf-vod-now-info").click();
+  await details.getByText("Dana Director").waitFor();
+  for (const text of ["1h 45m", "PG-13", "7.9 (1,234)", "A longer <b>description</b>.", "Anna Actor", "Hero", "Wim Writer", "1080p · 1920×800 · H.264", "5.4 Mbit/s"]) {
+    assert.ok((await details.textContent()).includes(text), `details show ${text}`);
+  }
+  assert.deepEqual(await details.locator(".lf-details-links a").evaluateAll((links) => links.map((a) => a.href)), [
+    "https://www.youtube.com/watch?v=abcdefghijk", "https://www.themoviedb.org/movie/42",
+  ]);
+  await page.locator("#lf-dm-close").click();
   await playTo(0.5);
   assert.equal(await movieCard.evaluate((el) => el.classList.contains("is-watched")), false);
   await playTo(0.95);
@@ -343,7 +500,17 @@ try {
   await page.locator(".lf-ep-item .lf-watch-btn").first().click();
   await page.locator('.lf-pill[data-season="1"] .lf-pill-count', { hasText: "1/2" }).waitFor();
   assert.equal((await seriesCard.locator(".lf-vod-watched").textContent())?.trim(), "1");
-  await page.locator(".lf-season-watch-btn").click();
+  // The season button says how the season is, and a click turns that around
+  const seasonBtn = page.locator(".lf-season-watch-btn");
+  const seasonState = () => seasonBtn.evaluate((el) => [el.textContent.trim(), el.classList.contains("is-watched")]);
+  assert.deepEqual(await seasonState(), ["Mark season as watched", false]);
+  await seasonBtn.click();
+  await page.locator('.lf-pill[data-season="1"] .lf-pill-count', { hasText: "2/2" }).waitFor();
+  assert.deepEqual(await seasonState(), ["Season watched", true]);
+  await seasonBtn.click();
+  await page.locator('.lf-pill[data-season="1"] .lf-pill-count', { hasText: /^2$/ }).waitFor();
+  assert.deepEqual(await seasonState(), ["Mark season as watched", false]);
+  await seasonBtn.click();
   await page.locator('.lf-pill[data-season="1"] .lf-pill-count', { hasText: "2/2" }).waitFor();
   assert.equal(await seriesCard.evaluate((el) => el.classList.contains("is-watched")), false);
   await page.locator('.lf-pill[data-season="2"]').click();
@@ -353,6 +520,35 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.locator('.lf-tab[data-tab="vod"]').click();
   await page.locator("#lf-vod-list .lf-vod-card.is-watched", { hasText: "Direct Movie" }).waitFor();
+
+  // While an episode plays, the popup shows that episode first and the series below it
+  await page.locator("#lf-vod-toolbar .lf-pill", { hasText: "Series" }).click();
+  await seriesCard.click();
+  await page.locator(".lf-ep-item .lf-ep-play").first().click();
+  await page.locator("#lf-vod-now-info").click();
+  await details.getByText("About the series").waitFor();
+  await details.getByText("Dana Director").waitFor();
+  const seriesText = await details.textContent();
+  for (const text of ["S01E01 · Part 1", "What happens in part 1", "720p", "2 seasons", "3 episodes"]) assert.ok(seriesText.includes(text), `details show ${text}`);
+  await page.locator("#lf-dm-close").click();
+  await page.locator("#lf-vod-toolbar .lf-pill", { hasText: "Movies" }).click();
+
+  // Movies and Series each remember their own layout, also after a reload
+  const vodTab = (name) => page.locator("#lf-vod-toolbar .lf-pill", { hasText: name });
+  const layout = () => page.locator("#lf-vod-list").evaluate((el) => ["list", "grid", "compact"].find((v) => el.classList.contains(`lf-vod-${v}`)));
+  assert.equal(await layout(), "grid");
+  await page.locator('.lf-vod-view-btn[data-vod-view="compact"]').click();
+  await vodTab("Series").click();
+  assert.equal(await layout(), "grid");
+  await page.locator('.lf-vod-view-btn[data-vod-view="list"]').click();
+  await vodTab("Movies").click();
+  assert.equal(await layout(), "compact");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator('.lf-tab[data-tab="vod"]').click();
+  await vodTab("Series").click();
+  assert.equal(await layout(), "list");
+  await vodTab("Movies").click();
+  assert.equal(await layout(), "compact");
 
   // 8. Only changes are sent, never whole lists, which would overwrite what another device has added
   changes.length = 0;

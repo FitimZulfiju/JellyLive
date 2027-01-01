@@ -14,6 +14,7 @@ public sealed partial class TmdbMetadataService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly Func<(bool Enabled, string ApiKey, string Region)> _settingsProvider;
     private readonly ConcurrentDictionary<string, TmdbMetadataDto?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, TitleDetailsDto> _details = new(StringComparer.Ordinal);
 
     public TmdbMetadataService(IHttpClientFactory httpClientFactory)
         : this(httpClientFactory, () =>
@@ -32,9 +33,13 @@ public sealed partial class TmdbMetadataService
         _settingsProvider = settingsProvider;
     }
 
-    public int CachedCount => _cache.Count;
+    public int CachedCount => _cache.Count + _details.Count;
 
-    public void ClearCache() => _cache.Clear();
+    public void ClearCache()
+    {
+        _cache.Clear();
+        _details.Clear();
+    }
 
     public async Task<(bool Ok, string Message)> TestApiKeyAsync(string? apiKey, CancellationToken cancellationToken = default)
     {
@@ -188,6 +193,63 @@ public sealed partial class TmdbMetadataService
             return dto;
         }
         catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Everything TMDB knows about a title: cast, crew, trailer, age rating and more. Uses the TMDB id the provider
+    /// gave, else searches by title. Null when TMDB is turned off or has no match.
+    /// </summary>
+    public async Task<TitleDetailsDto?> GetDetailsAsync(
+        string? rawTitle,
+        string kind,
+        string? year,
+        string? providerTmdbId,
+        CancellationToken cancellationToken = default)
+    {
+        var (enabled, apiKey, region) = _settingsProvider();
+        if (!enabled || string.IsNullOrWhiteSpace(apiKey)) return null;
+
+        var isSeries = kind == "series";
+        if (int.TryParse(providerTmdbId, NumberStyles.None, CultureInfo.InvariantCulture, out var knownId) && knownId > 0
+            && await FetchDetailsAsync(knownId, isSeries, apiKey, region, cancellationToken).ConfigureAwait(false) is { } known)
+        {
+            return known;
+        }
+
+        var found = await LookupAsync(rawTitle ?? string.Empty, kind, year, cancellationToken).ConfigureAwait(false);
+        if (found is null || found.TmdbId <= 0 || !SameYear(ExtractYear(rawTitle, year), found.ReleaseDate)) return null;
+        return await FetchDetailsAsync(found.TmdbId, isSeries, apiKey, region, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A search hit from another time is another title. Release dates may differ by a year between countries.</summary>
+    private static bool SameYear(string? wanted, string? releaseDate) =>
+        !int.TryParse(wanted, NumberStyles.None, CultureInfo.InvariantCulture, out var a)
+        || !int.TryParse(ExtractYear(null, releaseDate), NumberStyles.None, CultureInfo.InvariantCulture, out var b)
+        || Math.Abs(a - b) <= 1;
+
+    private async Task<TitleDetailsDto?> FetchDetailsAsync(int id, bool isSeries, string apiKey, string region, CancellationToken cancellationToken)
+    {
+        var endpoint = isSeries ? "tv" : "movie";
+        var cacheKey = $"{endpoint}:{id}:{region}";
+        if (_details.TryGetValue(cacheKey, out var cached)) return cached;
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+            var extra = isSeries ? "credits,videos,content_ratings,external_ids" : "credits,videos,release_dates";
+            var json = await client.GetStringAsync(
+                $"https://api.themoviedb.org/3/{endpoint}/{id}?api_key={Uri.EscapeDataString(apiKey.Trim())}&append_to_response={extra}",
+                cancellationToken).ConfigureAwait(false);
+            var details = TitleDetails.FromTmdb(JObject.Parse(json), isSeries, region);
+            if (_details.Count >= 2000) _details.Clear();
+            _details[cacheKey] = details;
+            return details;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or Newtonsoft.Json.JsonException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             return null;
         }

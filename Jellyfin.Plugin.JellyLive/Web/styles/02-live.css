@@ -107,8 +107,7 @@
 #lf-cat-count,
 #lf-ch-count,
 #lf-vod-count,
-#lf-epg-cat-count,
-#lf-epg-ch-count {
+#lf-epg-cat-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;

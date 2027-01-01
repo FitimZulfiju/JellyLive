@@ -109,7 +109,7 @@
                 </div>
                 <div class="lf-controls-actions" style="display:flex;gap:0.375rem;flex-wrap:nowrap;align-items:center;margin-left:auto;flex:0 0 auto;">
                   <button type="button" id="lf-btn-stop" class="lf-btn lf-btn-fs-icon" title="Stop" aria-label="Stop" hidden>${ICONS.stop}</button>
-                  <button type="button" id="lf-btn-guide" class="lf-btn lf-btn-fs-icon" title="Program Guide" aria-label="Program Guide">${ICONS.calendar}</button>
+                  <button type="button" id="lf-btn-guide" class="lf-btn lf-btn-fs-icon" title="Program Guide" aria-label="Program Guide" hidden>${ICONS.calendar}</button>
                   <button type="button" id="lf-btn-prev" class="lf-btn lf-btn-fs-icon" title="Previous channel" aria-label="Previous channel">${ICONS.chevUp}</button>
                   <button type="button" id="lf-btn-next" class="lf-btn lf-btn-fs-icon" title="Next channel" aria-label="Next channel">${ICONS.chevDown}</button>
                   <button type="button" id="lf-btn-fs" class="lf-btn lf-btn-primary lf-btn-fs-icon" title="Fullscreen" aria-label="Fullscreen">${ICONS.maximize}</button>
@@ -185,13 +185,15 @@
             ${renderHSplitterHtml({ id: "lf-vod-hsplit", title: "Drag to resize Player / Description (double-click to reset)", topTitle: "Collapse / expand Player", bottomTitle: "Collapse / expand Description & Episodes" })}
             <div class="lf-stage-bottom">
               <div class="lf-controls-bar">
-                <div class="lf-now-info">
-                  <div id="lf-vod-now-title" class="lf-now-channel">Select a title</div>
-                  <div id="lf-vod-now-sub" class="lf-now-sub">VOD powered by JellyLive</div>
-                </div>
+                <button type="button" id="lf-vod-now-info" class="lf-now-info lf-now-button" disabled>
+                  <span id="lf-vod-now-title" class="lf-now-channel">Select a title</span>
+                  <span class="lf-now-line">
+                    <span id="lf-vod-now-sub" class="lf-now-sub">VOD powered by JellyLive</span>
+                    <span class="lf-now-more">Details ›</span>
+                  </span>
+                </button>
                 <div class="lf-controls-actions" style="display:flex;gap:0.375rem;flex-wrap:nowrap;align-items:center;margin-left:auto;flex:0 0 auto;">
                   <button type="button" id="lf-vod-btn-stop" class="lf-btn lf-btn-fs-icon" title="Stop" aria-label="Stop" hidden>${ICONS.stop}</button>
-                  <button type="button" id="lf-vod-btn-jf" class="lf-btn lf-btn-fs-icon" title="Details" aria-label="Details" hidden>${ICONS.info}</button>
                   <button type="button" id="lf-ep-mobile-trigger" class="lf-btn lf-ep-mobile-trigger lf-btn-fs-icon" title="Episodes" aria-label="Episodes" hidden>${ICONS.list}<span id="lf-ep-mobile-label" hidden>Episodes</span></button>
                   <button type="button" id="lf-vod-btn-fs" class="lf-btn lf-btn-primary lf-btn-fs-icon" title="Fullscreen" aria-label="Fullscreen">${ICONS.maximize}</button>
                 </div>

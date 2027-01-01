@@ -363,6 +363,28 @@ public sealed class StalkerClient
             Seasons: seasons);
     }
 
+    /// <summary>
+    /// All details the portal has about one movie (kind "vod") or series. Portals have no request for a single title,
+    /// so this searches for its name and takes the result with the same id.
+    /// </summary>
+    public async Task<TitleDetailsDto?> GetTitleDetailsAsync(
+        IptvSourceConfig source,
+        string kind,
+        string id,
+        string? name,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var isSeries = kind == "series";
+        var token = await GetTokenAsync(source, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        var query = $"type={(isSeries ? "series" : "vod")}&action=get_ordered_list&category=*&search={Uri.EscapeDataString(name.Trim())}&sortby=added&p=1&JsHttpRequest=1-xml";
+        var json = await CallPortalAsync(source, token, query, cancellationToken).ConfigureAwait(false);
+        var match = (json["js"] as JObject)?["data"] is JArray data
+            ? data.OfType<JObject>().FirstOrDefault(item => string.Equals(item["id"]?.ToString()?.Trim(), id, StringComparison.OrdinalIgnoreCase))
+            : null;
+        return match is null ? null : TitleDetails.FromStalker(match, isSeries);
+    }
+
     public async Task<string?> ResolveSeriesEpisodeAsync(
         IptvSourceConfig source,
         string episodeId,

@@ -217,7 +217,12 @@ public sealed record SourceEpisodeDto(
     string? Overview,
     string? Duration,
     string? ContainerExtension,
-    string StreamUrl);
+    string StreamUrl,
+    string? AirDate = null,
+    double? Rating = null,
+    string? ImageUrl = null,
+    string? Video = null,
+    string? Audio = null);
 
 public sealed record SourceSeasonDto(
     int SeasonNumber,

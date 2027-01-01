@@ -261,9 +261,12 @@
         const countEl = seasonBar.querySelector(`.lf-pill[data-season="${CSS.escape(season.id)}"] .lf-pill-count`);
         if (countEl) countEl.textContent = done ? `${done}/${total}` : total.toLocaleString();
         if (season.id === activeId) {
-          const label = done === total ? "Season not watched" : "Season watched";
-          seasonBtn.innerHTML = `${ICONS.check}<span>${label}</span>`;
-          seasonBtn.title = done === total ? "Mark the whole season as not watched" : "Mark the whole season as watched";
+          // The label says how the season is, not what a click does: green "Season watched" once it is finished
+          const isDone = total > 0 && done === total;
+          seasonBtn.innerHTML = `${ICONS.check}<span>${isDone ? "Season watched" : "Mark season as watched"}</span>`;
+          seasonBtn.title = isDone ? "Mark the whole season as not watched" : "Mark the whole season as watched";
+          seasonBtn.classList.toggle("is-watched", isDone);
+          seasonBtn.setAttribute("aria-pressed", isDone ? "true" : "false");
         }
       }
     };

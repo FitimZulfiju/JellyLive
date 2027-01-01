@@ -1,3 +1,5 @@
+  // Phone layout: the pop-up lists that open from the Live TV and VOD tabs
+  function buildMobileSheets() {
     const vodSheetEl = document.createElement("div");
     vodSheetEl.id = "lf-vod-mobile-sheet";
     vodSheetEl.className = "lf-vod-sheet";
@@ -113,7 +115,8 @@
       });
 
       listWrap.append(emptyEl);
-      liveCatSheetEl.append(searchInput, listWrap);
+      // The search is at the bottom, next to the thumb and right above the keyboard
+      liveCatSheetEl.append(listWrap, searchInput);
       liveCatSheetEl.hidden = false;
       syncLiveCatSheetViewport();
       if (listSelector === "#lf-categories") {
@@ -217,6 +220,23 @@
       new MutationObserver(syncMobileVodTabLabel).observe(toolbarEl, { childList: true, subtree: true, attributes: true });
     }
 
+    return {
+      closeAll: () => { closeVodSheet(); closeLiveCatSheet(); },
+      toggleVod: () => {
+        closeLiveCatSheet();
+        if (vodSheetEl.hidden) openVodSheet();
+        else closeVodSheet();
+      },
+      toggleLive: () => {
+        closeVodSheet();
+        if (liveCatSheetEl.hidden) openLiveCatSheet();
+        else closeLiveCatSheet();
+      },
+      syncTabLabels: () => { syncMobileVodTabLabel(); syncMobileLiveTabLabel(); },
+    };
+  }
+
+  function wireViewModeButtons() {
     for (const btn of rootEl.querySelectorAll(".lf-vod-view-btn")) {
       btn.addEventListener("click", () => {
         setVodViewMode(btn.dataset.vodView);
@@ -230,5 +250,4 @@
       });
     }
     applyLiveViewMode(getLiveViewMode());
-
-    const uid = getApi()?.getCurrentUserId?.() || "anon";
+  }

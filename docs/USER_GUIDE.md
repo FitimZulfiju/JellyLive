@@ -20,9 +20,9 @@ All three playback tabs give maximum height to the video player with a uniform `
 
 | Tab | Toolbar Buttons | Drawer / Modal |
 | --- | --- | --- |
-| **Live TV** | `Stop` *(playing)* · `Guide` · `Prev` · `Next` · `Fullscreen` | **Guide** — upcoming programs (right drawer on desktop, bottom sheet on mobile) |
-| **Movies** | `Stop` *(playing)* · `Details` · `Fullscreen` | **Details** — poster, rating, year, genres, cast & Overview |
-| **Series** | `Stop` *(playing)* · `Details` · `Episodes · SxxExx` · `Fullscreen` | **Episodes** — Seasons + episode picker (right drawer on desktop, bottom sheet on mobile; auto-closes on selection) |
+| **Live TV** | `Stop` *(playing)* · `Guide` *(if the channel has one)* · `Prev` · `Next` · `Fullscreen` | **Guide** — upcoming programs (right drawer on desktop, bottom sheet on mobile) |
+| **Movies** | `Stop` *(playing)* · `Fullscreen` | **Title area** (`Details ›`) — everything known about the title (see [Title Details](#title-details)) |
+| **Series** | `Stop` *(playing)* · `Episodes · SxxExx` · `Fullscreen` | **Episodes** — Seasons + episode picker (right drawer on desktop, bottom sheet on mobile; auto-closes on selection) |
 
 > **Tip:** Switching between **Movies** and **Series** automatically stops playback, clears the episode queue, hides `Stop`, and closes any stale Overview/drawer state.
 
@@ -45,6 +45,7 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
 
 - **Top seek row:** Elapsed time left · theme-accent seek bar center · remaining time (`-HH:MM:SS`) right.
 - **Live TV time-shifting:** Seek bar appears whenever the stream buffer has `> 2s` seekable history. The **`LIVE`** pill turns amber (`LIVE -MM:SS`) when behind the live edge — click it to jump straight back to live.
+- **Layout:** Movies, Series, Favorites, and Recent each remember their own layout (list, posters, or compact posters). Movies and Series start with posters.
 - **VOD info:** Shows **Rating (`★`)** and **`Ends at HH:MM`** inline on desktop (and in a compact row above the seek bar on mobile).
 - **Favorites (♥):** Add or remove the currently playing channel, movie, or series directly from the player bar.
 - **Bookmark:** Saves your current timestamp per user (`jellylive:bookmarks:<userId>`), highlighted when saved.
@@ -59,15 +60,30 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
   - **Right 35%:** `+10s` (shows `10s »` flash pill)
   - **Center 30%:** Toggle fullscreen
   - Clicking the `-10s` / `+10s` buttons on desktop triggers the same flash pill.
-- **Mobile toolbar (`<= 640px`):** Automatically hides redundant `-10s`, `+10s`, and `1×` row buttons and switches `Stop`, `Details`, and `Guide` to icon-only so every control fits without clipping.
+- **Now and next:** In Live TV, the line under the player shows the current program, when it ends, and what follows, as far as it fits. Channels without guide data show their category.
+- **Mobile categories:** Tap the active **Live TV** tab to pick a category. The search is at the bottom of the list, next to your thumb.
+- **Mobile toolbar (`<= 640px`):** Automatically hides redundant `-10s`, `+10s`, and `1×` row buttons and switches `Stop` and `Guide` to icon-only so every control fits without clipping.
+
+---
+
+## Title Details
+
+The line under the title shows the short facts: year, age rating, length, rating, and genres, as many as fit in one line. Click the title or **Details ›** to see everything. The popup opens at once with what the list knows, then adds the rest:
+
+- Description, rating, age rating, length, genres, release date, country, language, director, writers, studio, and cast
+- For a series: number of seasons and episodes, status, last and next episode; for the episode playing: its description, air date, length, video, and audio
+- Video, audio, file type, and the date the title was added, if the provider tells
+- Buttons for the **Trailer**, **TMDB**, and **IMDb** page; they open in a new tab
+
+How much is shown depends on your provider. Cast photos and most of the missing details come from TMDB, if your admin has added a TMDB key. Titles from your Jellyfin library show what Jellyfin knows.
 
 ---
 
 ## Watched Movies & Series
 
 - A movie or episode is marked as watched once you have played 90% of it.
-- Use the **✓** button on a movie, series, or episode to mark it yourself. Click it again to remove the mark.
-- **Season watched** in the episode list marks the whole season. The **✓** on a series marks all of its episodes.
+- Press the circle on a movie, series or episode to mark it yourself. An empty circle means not watched, a green circle with a **✓** means watched; press it again to take the mark back.
+- **Mark season as watched** in the episode list marks the whole season. The button then turns into a green **Season watched**; press it again to take the marks back. The circle on a series marks all of its episodes.
 - A series card shows how many episodes you have watched.
 - Marks are saved per Jellyfin user and are the same on all your devices. For items from your Jellyfin library, Jellyfin's own watched mark is used.
 
@@ -80,7 +96,9 @@ JellyLive checks the stream and shows the reason with a **Retry** button:
 | Access refused | All allowed connections may be in use, or the subscription has expired. Close other players and retry. |
 | Not found | The provider no longer offers this item. Refresh the source. |
 | No data | The provider answers but sends no picture or sound. Try again later or use another channel. |
-| Unsupported format | The browser can't decode this stream. Try another browser. |
+| Unsupported format | This browser can't play the picture or sound format named in the message. Try another browser. |
+
+Most browsers can't play **Dolby Digital** sound (AC-3, E-AC-3). For live channels from direct sources, the server then converts the sound; starting the channel takes a few seconds longer. Some channels also send a picture the browser can't decode, for example interlaced HD. The server then converts the picture too. Movies and episodes the browser can't play directly are also converted, sound only.
 
 ---
 

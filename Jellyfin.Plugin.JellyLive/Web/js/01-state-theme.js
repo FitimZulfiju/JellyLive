@@ -326,6 +326,15 @@
     }
   }
 
+  function currentUserId() {
+    return getApi()?.getCurrentUserId?.() || "anon";
+  }
+
+  // Saving is a convenience: a full or blocked storage must not break anything
+  function storeLocal(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* noop */ }
+  }
+
   function getApi() {
     return window.ApiClient || null;
   }
@@ -464,4 +473,3 @@
       );
     }
   }
-

@@ -34,6 +34,7 @@
 - **Native Jellyfin Integration:** Single-DLL `.NET 10` plugin injected cleanly via **File Transformation** — automatically enables Jellyfin's native **Live TV** view when direct sources exist and no native tuner is configured (with zero Jellyfin core modifications or heavy guide imports).
 - **Live TV, EPG & VOD:** Persistent top-bar **Favorites** & **Recent** buttons opening one unified grouped screen (with individual, per-group, and clear-all delete controls), consistent **List | Grid | Compact** layouts across Live TV & VOD, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
 - **Watched Marks:** Movies and episodes are marked as watched per user, automatically near the end or by hand, also for a whole season or series.
+- **Title Details:** Plot, cast, crew, rating, trailer, and video and audio quality of movies and series in one popup, from the provider and, with an optional key, from TMDB.
 - **Clear Playback Errors:** When a stream can't be played, JellyLive says why (provider refused it, not found, no data, unsupported format) instead of staying black.
 - **Themes & Synced Preferences:** `Inherit (Jellyfin)` plus built-in themes, all-library support in **All** / **Custom** VOD modes (Movies, Series, Music, etc.), EPG window selection (`6/12/24h`) alongside **Refresh EPG**, and an **About** modal with live update checking.
 
@@ -59,6 +60,20 @@ If you don't see all of your channels in the EPG tab, click/tap the **EPG** tab 
 - **Mobile search:** On mobile/phone, the redundant top-bar search icon is hidden — use the **search button in the list header** right above the channels/VOD list.
 - **Mobile VOD counts:** On mobile/phone, the count badge is hidden on the bottom **VOD** button to keep the bar clean — open the **VOD** menu or check the list header pill to see full counts.
 - **After updating:** Hard-refresh (`Ctrl+Shift+R`, or clear mobile browser cache once) so the updated Web UI CSS/JS loads immediately.
+
+## Web player vs. native players - please read
+
+JellyLive is a **web player**: it runs inside Jellyfin's web page, and your **browser** decodes the picture and sound. Native players such as VLC, Kodi, or TiviMate bring their own decoders and can play almost everything. A browser only plays the formats it supports, and that differs between Chrome, Firefox, Safari, and devices.
+
+So a channel can work in another player and still be a problem in a browser. Typical cases are **Dolby sound (AC-3, E-AC-3)**, **HEVC (H.265)**, and **interlaced HD channels**.
+
+JellyLive works around most of this: for live channels from its own sources, your server converts the sound, and if needed the picture, automatically. Keep in mind:
+
+- These channels take a few seconds longer to start.
+- Converting the picture needs a lot of processor time, so a small server may not keep up.
+- For movies and episodes, only the sound is converted. If the browser can't show the picture, try another browser or a native player.
+
+If a stream doesn't play, JellyLive shows the reason. Please include that message when you report a problem. See [When a Stream Doesn't Play](docs/USER_GUIDE.md#when-a-stream-doesnt-play).
 
 ## Quick Start
 

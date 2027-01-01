@@ -150,7 +150,6 @@ describe("Frontend feature & state invariants", () => {
   });
 
   it("includes selective and clear-all recently watched controls with badge", () => {
-    assert.match(APP_JS, /function getVisibleRecents\(/);
     assert.match(APP_JS, /function getVodRecents\(/);
     assert.match(APP_JS, /function pushVodRecent\(/);
     assert.match(APP_JS, /function removeVodRecent\(/);
@@ -319,7 +318,7 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /async function ensureMpegtsJs\(\)/);
     assert.match(APP_JS, /__DIRECT_VOD__/);
     assert.match(APP_JS, /__DIRECT_SERIES__/);
-    assert.match(APP_JS, /allowAuto/);
+    assert.match(APP_JS, /function usesSourceGuide\(/);
     assert.match(APP_JS, /JellyLive\/user-state/);
   });
 
@@ -330,7 +329,7 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /setActivity\("epg-grid"/);
     assert.match(APP_JS, /setActivity\("vod-load"/);
     assert.match(APP_JS, /setActivity\("source-load"/);
-    assert.match(APP_JS, /live\/channels\?categoryId=/);
+    assert.match(APP_JS, /\/channels\?categoryId=/);
     assert.match(APP_JS, /renderVodSkeletonHtml/);
     assert.match(APP_CSS, /\.lf-vod-skel-card/);
     assert.match(APP_JS, /Switching source…/);
@@ -347,7 +346,7 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /vodReqSeq/);
     assert.match(APP_JS, /sourceCache/);
     assert.match(APP_JS, /sourceCache\.delete/);
-    assert.match(APP_JS, /availableIds\.length === 0/);
+    assert.match(APP_JS, /function chooseActiveSource\(/);
     assert.match(APP_JS, /AbortController/);
   });
 
@@ -368,7 +367,7 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /function syncVideoPlayerMode\(\)/);
     assert.match(APP_CSS, /\.lf-player-box\.lf-native-player \.lf-vctl/);
     assert.match(APP_JS, /playerMode:\s*prefs\.playerMode/);
-    assert.match(APP_JS, /sp\.playerMode \?\? sp\.PlayerMode/);
+    assert.match(APP_JS, /prefs\.playerMode \?\? prefs\.PlayerMode/);
   });
 
   it("includes Issue #20 player controls: favorites, bookmark, quality, playback info, and live time-shift", () => {
@@ -410,14 +409,12 @@ describe("Custom sources (Radio / Music) & audio player invariants", () => {
 
   it("uses dedicated topbar tab for custom sources and hides Live TV, VOD, and EPG tabs", () => {
     assert.match(APP_JS, /id="lf-topbar-custom-tab"/);
-    assert.match(APP_JS, /function isCustomSourceActive\(\)/);
+    assert.match(APP_JS, /function isCustomSource\(/);
     assert.match(APP_JS, /function syncSourceTabVisibility\(\)/);
     assert.match(APP_JS, /liveTab\.hidden = isCustom/);
     assert.match(APP_JS, /vodTab\.hidden = isCustom \|\| !state\.showVodTab/);
     assert.match(APP_JS, /epgTab\.hidden = isCustom \|\| !state\.showEpgTab/);
-    assert.match(APP_JS, /typeof syncSourceTabVisibility === "function"/);
-    assert.match(APP_JS, /Type: isCustomSrc \? "Audio" : "Movie"/);
-    assert.match(APP_JS, /typeof AUDIO_ICO !== "undefined"/);
+    assert.match(APP_JS, /isCustomSource\(sourceById\(sourceId\)\) \? "Audio" : "Movie"/);
   });
 
   it("keeps audio player OSD deduplicated, borderless, and container-responsive", () => {

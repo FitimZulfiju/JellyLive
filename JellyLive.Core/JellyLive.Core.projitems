@@ -10,9 +10,14 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\TextNormalize.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\M3uSourceClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\XtreamClient.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\TitleDetails.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\StalkerClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\SourceAutoDetector.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\SourceFilterHelper.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Diagnose.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Audio.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Hls.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Icy.cs" />
   </ItemGroup>
 </Project>

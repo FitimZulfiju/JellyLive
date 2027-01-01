@@ -19,9 +19,9 @@ JellyLive/
 ├── JellyLive.Core/                       # Shared pure IPTV/proxy library (.projitems, zero Jellyfin deps)
 │   ├── Models/SourceModels.cs
 │   └── Services/                         # M3uSourceClient, XtreamClient, StalkerClient, SourceAutoDetector,
-│                                         # SourceFilterHelper, StreamProxyService, TextNormalize
+│                                         # SourceFilterHelper, StreamProxyService, TextNormalize, TitleDetails
 ├── Jellyfin.Plugin.JellyLive/            # Single-DLL Jellyfin plugin (.NET 10)
-├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (155 tests)
+├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (163 tests)
 ├── tests/                                # Node.js unit/contract tests (29 tests) & Playwright E2E smoke
 └── docs/                                 # Tabbed documentation (PLUGIN, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)
 ```
@@ -32,6 +32,8 @@ JellyLive/
 
 No frontend bundler (Vite/Webpack/Rollup) is required. `JellyLiveController.LoadCombinedAssets()` concatenates all embedded `Web/js/*.js` and `Web/styles/*.css` files in ordinal order into lazy-cached `byte[]` buffers, serving them as single `FileStreamResult` responses at `/JellyLive/app.js` and `/JellyLive/app.css`.
 
+A new file is picked up by its name alone: `-` sorts before digits, and digits before letters (`05a-…`, `05a2-…`, `05b-…`). All script files share one function scope, so a name may be used only once. Functions can be called from any file, but a top-level `const` or `let` must come before code that runs while the script loads. `StreamProxyService` and the other files in `JellyLive.Core` are listed by hand in `JellyLive.Core.projitems`.
+
 ```text
 Jellyfin.Plugin.JellyLive/
 ├── GlobalUsings.cs                       # Consolidated project-wide global usings
@@ -39,7 +41,8 @@ Jellyfin.Plugin.JellyLive/
 ├── PluginServiceRegistrator.cs           # DI registration for services & FileTransformation hook
 ├── Api/
 │   ├── JellyLiveController.cs            # /JellyLive/bootstrap, /epg, /status, /refresh-*, /app.js, /app.css, /logo.png
-│   ├── SourcesController.cs              # /JellyLive/sources CRUD, edit, filters, views, sync, live/vod/series/epg
+│   ├── SourcesController.cs              # /JellyLive/sources CRUD, edit, test, refresh & sync
+│   ├── SourcesController.*.cs            # Same controller by theme: Catalog, Filters, NativeImport, Views
 │   ├── StreamController.cs               # /JellyLive/stream/{sourceId}/{kind}/{itemId} & /seg/{token}
 │   ├── TmdbController.cs                 # /JellyLive/tmdb/lookup, test-key, detect-key, cache status/clear
 │   └── UserStateController.cs            # /JellyLive/user-state per-user favorites, recents, watched & UI prefs
@@ -56,33 +59,32 @@ Jellyfin.Plugin.JellyLive/
 │   ├── SourceAutoDetector.cs             # URL & multi-line block auto-detector
 │   ├── SourceFilterHelper.cs             # Server-side category/item filter enforcement
 │   ├── SourceAccess.cs                   # Which sources and views a Jellyfin user may use
-│   ├── SourceCatalogService.cs           # Cached catalog orchestrator, sync progress & M3U/Xtream auto EPG
+│   ├── SourceCatalogService.cs           # Cached catalog orchestrator: categories, channels, EPG, stream addresses
+│   ├── SourceCatalogService.*.cs         # Same class by theme: Access, Cache (and sync), Filters, Vod
 │   ├── StreamProxyService.cs             # Same-origin proxy with HMAC-signed HLS segment rewriting
+│   ├── StreamProxyService.*.cs           # Same class by theme: Audio, Diagnose, Hls (conversion), Icy (radio titles)
 │   ├── TmdbMetadataService.cs            # Title normalizer, multi-pass TMDB lookup & cache
 │   ├── UserStateService.cs               # Atomic per-user JSON state (favorites, recents, watched, UI prefs)
 │   ├── XmltvEpgService.cs                # XMLTV (.xml / .xml.gz) parser & per-URL-set cache
 │   └── FileTransformationRegistrar.cs    # Reflection hook into File Transformation for index.html injection
 └── Web/
     ├── js/                               # Ordered modules concatenated into /JellyLive/app.js
-    │   ├── 01-state-theme.js
-    │   ├── 02-prefs-activity.js
-    │   ├── 02b-watched.js
-    │   ├── 03-api-playback.js
-    │   ├── 04-live-epg.js
-    │   ├── 05-vod.js
-    │   ├── 06a-shell-settings.js
-    │   ├── 06b-filter-modal.js
-    │   ├── 06c-splitters.js
-    │   ├── 06d-video-controls.js
-    │   └── 07-bootstrap.js
+    │   ├── 01*.js                       # State, themes, local storage (opens the shared function)
+    │   ├── 02*.js                       # Favorites, recents, UI settings, watched, sources, user state
+    │   ├── 03*.js                       # API calls, hls.js/mpegts.js, channel and source playback, guide of a channel
+    │   ├── 04*.js                       # Live channel list, guide grid, guide data, channels of a source
+    │   ├── 05*.js                       # Movies & series: library, loading, list, playback, details, episodes, templates
+    │   ├── 06*.js                       # Shell, settings, menus, splitters, video controls, casting, audio player
+    │   └── 07*.js                       # Bootstrap (closes the shared function, must stay last)
     ├── styles/                           # Ordered CSS modules concatenated into /JellyLive/app.css
-    │   ├── 01-base.css
-    │   ├── 02-live.css
-    │   ├── 03-player-stage.css
-    │   ├── 04-vod.css
-    │   ├── 05-modals.css
-    │   ├── 06-responsive.css
-    │   └── 07-video-controls.css
+    │   ├── 01*.css                      # Colors, top bar, buttons
+    │   ├── 02*.css                      # Live channel list
+    │   ├── 03*.css                      # Player stage, guide
+    │   ├── 04*.css                      # Movies & series: tabs, search and sort, list
+    │   ├── 05*.css                      # Popups: details, filters, settings, about, small screens
+    │   ├── 06*.css                      # Tablet and phone layout
+    │   ├── 07*.css                      # Video controls, episode sheet, volume and cast
+    │   └── 08*.css                      # Audio player
     └── logo.png
 ```
 
@@ -111,7 +113,7 @@ Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 All suites run locally and in GitHub Actions CI on every push and PR:
 
 ```bash
-# Plugin C# xUnit backend tests (155 tests)
+# Plugin C# xUnit backend tests (163 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
 # Node.js frontend utility, CSS invariant & metadata tests (29 tests)

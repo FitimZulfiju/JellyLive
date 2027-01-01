@@ -200,12 +200,12 @@
   }
 
   async function stopActiveStream() {
-    if (typeof stopAudioPlayer === "function") stopAudioPlayer();
+    stopAudioPlayer();
     await teardownSession("hls", "activeSession", rootEl?.querySelector("#lf-video"));
   }
 
   async function stopVodStream() {
-    if (typeof stopAudioPlayer === "function") stopAudioPlayer();
+    stopAudioPlayer();
     const vodVideo = rootEl?.querySelector("#lf-vod-video");
     if (vodVideo) {
       delete vodVideo.dataset.lfKnownDuration;
@@ -253,6 +253,8 @@
     });
   }
 
+  // Channels whose picture this browser couldn't decode: the server converts it from the start the next time
+  const PICTURE_CONVERTED = new Set();
   const SOUND_ONLY_MESSAGE = "Playing sound only: there is no picture, or this browser can't show its video format (for example HEVC).";
 
   async function startJellyfinHls({ itemId, videoEl, hlsKey, sessionKey, onStatus, autoOpenLive, onWatched }) {
@@ -441,6 +443,20 @@
   }
 
   // startLoad() doesn't load a playlist again that never arrived, only loadSource() does
+  const FORMAT_NAMES = [
+    [/ec-3/i, "Dolby Digital Plus (E-AC-3)"], [/ac-3/i, "Dolby Digital (AC-3)"], [/^dts/i, "DTS"],
+    [/^(hvc|hev)1/i, "HEVC (H.265)"], [/^av01/i, "AV1"],
+  ];
+
+  // The browser names the format it refused, for example: The type provided ('audio/mp4;codecs=ec-3') is unsupported.
+  function unsupportedFormat(message) {
+    const m = /(audio|video)\/[\w-]+;\s*codecs="?([^"')\s]+)/i.exec(message || "");
+    if (!m) return null;
+    const isSound = m[1].toLowerCase() === "audio";
+    const name = FORMAT_NAMES.find(([re]) => re.test(m[2]))?.[1] || m[2];
+    return { isSound, text: `The ${isSound ? "sound" : "picture"} of this channel is ${name}. This browser can't play that format.` };
+  }
+
   function isHlsManifestError(HlsCtor, data) {
     return data?.details === HlsCtor.ErrorDetails.MANIFEST_LOAD_ERROR
       || data?.details === HlsCtor.ErrorDetails.MANIFEST_LOAD_TIMEOUT
@@ -466,12 +482,15 @@
     el.classList.add("is-diag");
     el.hidden = false;
 
-    const errorKind = diag?.errorKind ?? diag?.ErrorKind ?? "unknown-playback-error";
+    const serverKind = diag?.errorKind ?? diag?.ErrorKind ?? "unknown-playback-error";
+    // The server only knows that the channel is online. The browser knows which format it refused.
+    const isFormat = !!opts.formatText && (!diag || serverKind === "ok");
+    const errorKind = isFormat ? "unsupported_format" : serverKind;
     const host = diag?.host ?? diag?.Host ?? "unknown";
     const status = diag?.httpStatus ?? diag?.HttpStatus ?? null;
     const format = diag?.detectedFormat ?? diag?.DetectedFormat ?? "unknown";
     const mime = diag?.contentType ?? diag?.ContentType ?? "unknown";
-    const friendly = diag?.friendlyMessage ?? diag?.FriendlyMessage ?? fallbackMsg;
+    const friendly = isFormat ? opts.formatText : diag?.friendlyMessage ?? diag?.FriendlyMessage ?? fallbackMsg;
 
     const rows = [
       ["Diagnostic code", String(errorKind)],
@@ -508,6 +527,7 @@
       timeout: "Stream timed out",
       network: "Could not reach stream server",
       invalid_url: "Invalid stream address",
+      unsupported_format: "Format not supported by this browser",
     };
     const headline = headlines[errorKind] || "Unable to play this channel";
 
@@ -596,4 +616,3 @@
     card.append(actions, metaRow, grid);
     el.replaceChildren(card);
   }
-

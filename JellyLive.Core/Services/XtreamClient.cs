@@ -261,9 +261,14 @@ public sealed class XtreamClient
                     EpisodeNumber: epNum,
                     Title: EmptyToNull(ep["title"]?.ToString()) ?? $"Episode {epNum}",
                     Overview: EmptyToNull(epInfo?["plot"]?.ToString()),
-                    Duration: EmptyToNull(epInfo?["duration"]?.ToString()),
+                    Duration: EmptyToNull(epInfo?["duration"]?.ToString()) ?? SecondsToDuration(epInfo?["duration_secs"]?.ToString()),
                     ContainerExtension: ext,
-                    StreamUrl: BuildEpisodeStreamUrl(source, epId, ext)));
+                    StreamUrl: BuildEpisodeStreamUrl(source, epId, ext),
+                    AirDate: TitleDetails.Text(epInfo, "releasedate", "release_date", "air_date"),
+                    Rating: TitleDetails.Rating(TitleDetails.Text(epInfo, "rating")),
+                    ImageUrl: TitleDetails.WebUrl(TitleDetails.Text(epInfo, "movie_image", "cover_big")),
+                    Video: TitleDetails.DescribeVideo(epInfo?["video"]),
+                    Audio: TitleDetails.DescribeAudio(epInfo?["audio"])));
             }
         }
 
@@ -288,6 +293,18 @@ public sealed class XtreamClient
             Year: EmptyToNull(info?["releaseDate"]?.ToString()),
             Rating: ParseDouble(info?["rating"]?.ToString()),
             Seasons: seasons);
+    }
+
+    /// <summary>All details the panel has about one movie (kind "vod") or series.</summary>
+    public async Task<TitleDetailsDto?> GetTitleDetailsAsync(
+        IptvSourceConfig source,
+        string kind,
+        string id,
+        CancellationToken cancellationToken = default)
+    {
+        var isSeries = kind == "series";
+        var url = BuildApiUrl(source, isSeries ? "get_series_info" : "get_vod_info", new Dictionary<string, string> { [isSeries ? "series_id" : "vod_id"] = id });
+        return TitleDetails.FromXtream(await GetJsonAsync(source, url, cancellationToken).ConfigureAwait(false), isSeries);
     }
 
     public async Task<IReadOnlyList<SourceEpgEntryDto>> GetShortEpgAsync(
@@ -716,6 +733,11 @@ public sealed class XtreamClient
 
     private static string? EmptyToNull(string? raw) =>
         string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
+    private static string? SecondsToDuration(string? raw) =>
+        int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+            ? $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+            : null;
 
     private static double? ParseDouble(string? raw) =>
         double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) ? val : null;

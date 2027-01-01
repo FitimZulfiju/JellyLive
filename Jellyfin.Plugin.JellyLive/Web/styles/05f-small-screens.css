@@ -1,0 +1,68 @@
+/* Popups on small screens */
+@media (max-width: 640px) {
+  .lf-modal-backdrop {
+    padding: 0.625rem;
+  }
+
+  .lf-modal,
+  .lf-settings-modal {
+    max-height: 92vh;
+    max-height: 92dvh;
+  }
+
+  .lf-modal-hero {
+    min-height: 7.5rem;
+    padding: 0.875rem 0.875rem;
+    grid-template-columns: 4.875rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .lf-modal-poster {
+    width: 4.875rem;
+  }
+
+  .lf-cast-menu {
+    max-width: calc(100% - 1.25rem);
+    max-height: 50dvh;
+  }
+}
+
+/* Native top-layer mobile search dialog (bypasses Android WebView / Jellyfin focus traps) */
+#lf-search-dialog {
+  margin: 0.75rem auto auto;
+  width: calc(100vw - 1.5rem);
+  max-width: 32.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  border: 0.0625rem solid var(--lf-accent-border);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+}
+
+#lf-search-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(0.25rem);
+}
+
+.lf-sd-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lf-sd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 2.625rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  border: 0.0625rem solid var(--lf-accent);
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-size: 1rem;
+  outline: none;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
