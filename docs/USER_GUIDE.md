@@ -102,6 +102,16 @@ Most browsers can't play **Dolby Digital** sound (AC-3, E-AC-3). For live channe
 
 ---
 
+## Hiding Categories & Channels
+
+The **Filter** button in the top bar opens **Manage categories**. It is available for the sources your admin added in JellyLive. Untick the categories, channels, movies, or series you don't want to see and press **Save**. This only changes what you see, not what other users see.
+
+- **You can only hide more.** What your admin has hidden isn't in this list, and you can't turn it on here. If something is missing, ask your admin.
+- **Reset all** ticks everything again that your admin allows. Press **Save** afterwards.
+- **Set PIN** protects your filter from changes with a 4-12 digit PIN. After several wrong PINs in a row it is locked for a few minutes.
+
+---
+
 ## Per-User Settings
 
 Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and synced server-side via `JellyLive/user-state`):

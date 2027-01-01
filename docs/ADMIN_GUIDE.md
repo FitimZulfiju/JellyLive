@@ -38,6 +38,20 @@ Click **Duplicate View** on a source (or **Duplicate** on an existing view) to c
 
 > **Native Jellyfin Rules:** Jellyfin's **Library access** and **Parental Control** govern native Jellyfin Movie/TV libraries shown in the VOD tab. For direct IPTV providers (M3U / Xtream / Stalker), use **Source Views** for exact category/channel control.
 
+### Admin Filter and Personal Filter
+
+There are two filters. **The admin filter always wins:** users can hide more for themselves, but they can't bring back what you have hidden.
+
+| | Admin filter | Personal filter |
+| --- | --- | --- |
+| **Where** | **Filter** on a source or a Source View in the plugin settings | **Filter** button in JellyLive, for direct sources |
+| **Applies to** | On a source: everyone, including admins. On a view: the users assigned to it | Only the user who set it |
+| **Hidden items** | Missing from the user's own filter list and blocked, even with a copied link | Missing from the lists, but a copied link still works |
+| **PIN** | Not needed, only admins can change it | Optional, protects that user's filter from changes |
+
+- To block something for good, for example for children, use the admin filter or a Source View. The personal filter is only for a tidier list, even with a PIN.
+- Source Views don't limit admins. Test a view with a normal user account.
+
 ### Stalker Portal Additional Settings
 
 Expand **Additional Portal Settings** for portals that require device emulation:

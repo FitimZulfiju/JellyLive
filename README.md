@@ -54,6 +54,7 @@ If you don't see all of your channels in the EPG tab, click/tap the **EPG** tab 
 
 ### Other helpful notes
 
+- **Two filters:** The admin decides what a source or view offers. Users can hide more for themselves, but can't bring back what the admin has hidden. See [Admin Filter and Personal Filter](docs/ADMIN_GUIDE.md#admin-filter-and-personal-filter).
 - **PIN lock:** After several wrong PINs in a row, the filter PIN is locked for a few minutes.
 - **Source Views:** Users with an assigned view only reach what that view shows, also for guides, episodes, and copied stream links.
 - **Favorites & Recent are per user and per source:** The last 50 watched items are kept for each source. Switching sources shows only that source's favorites and recently watched history — items aren't lost if the list looks empty on another source.

@@ -21,7 +21,7 @@ JellyLive/
 │   └── Services/                         # M3uSourceClient, XtreamClient, StalkerClient, SourceAutoDetector,
 │                                         # SourceFilterHelper, StreamProxyService, TextNormalize, TitleDetails
 ├── Jellyfin.Plugin.JellyLive/            # Single-DLL Jellyfin plugin (.NET 10)
-├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (163 tests)
+├── Jellyfin.Plugin.JellyLive.Tests/      # Plugin xUnit tests (165 tests)
 ├── tests/                                # Node.js unit/contract tests (29 tests) & Playwright E2E smoke
 └── docs/                                 # Tabbed documentation (PLUGIN, USER_GUIDE, ADMIN_GUIDE, DEVELOPMENT)
 ```
@@ -113,7 +113,7 @@ Restart Jellyfin and hard-refresh the browser (`Ctrl+Shift+R`).
 All suites run locally and in GitHub Actions CI on every push and PR:
 
 ```bash
-# Plugin C# xUnit backend tests (163 tests)
+# Plugin C# xUnit backend tests (165 tests)
 dotnet test Jellyfin.Plugin.JellyLive.Tests/Jellyfin.Plugin.JellyLive.Tests.csproj -c Release
 
 # Node.js frontend utility, CSS invariant & metadata tests (29 tests)

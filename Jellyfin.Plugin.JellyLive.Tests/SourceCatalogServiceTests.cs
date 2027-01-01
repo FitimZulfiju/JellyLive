@@ -268,6 +268,54 @@ public sealed class SourceCatalogServiceTests
         Assert.Equal(2, calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PersonalFilter_CanHideMore_ButNeverBringsBackWhatTheAdminHid(bool adminFilterIsOnView)
+    {
+        List<string> hiddenCategories = ["live:2"];
+        List<string> hiddenItems = ["live:102"];
+        var source = new IptvSourceConfig { Id = "base1", Name = "Main IPTV", Type = IptvSourceType.Xtream, Enabled = true, Url = "http://base.invalid", Username = "u", Password = "p" };
+        var views = new List<SourceViewConfig>();
+        if (adminFilterIsOnView)
+        {
+            views.Add(new() { Id = "view1", SourceId = "base1", Name = "View", Enabled = true, AssignedUserIds = ["user1"], DisabledCategoryIds = hiddenCategories, DisabledItemIds = hiddenItems });
+        }
+        else
+        {
+            source.DisabledCategoryIds = hiddenCategories;
+            source.DisabledItemIds = hiddenItems;
+        }
+
+        var httpFactory = new StubHttpClientFactory(req => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                req.RequestUri!.Query.Contains("get_live_categories")
+                    ? """[{"category_id":"1","category_name":"Kids"},{"category_id":"2","category_name":"Horror"},{"category_id":"3","category_name":"Sport"}]"""
+                    : """[{"stream_id":101,"name":"Cartoons","category_id":"1"},{"stream_id":102,"name":"Late Night","category_id":"1"},{"stream_id":201,"name":"Slasher TV","category_id":"2"},{"stream_id":301,"name":"Football","category_id":"3"}]""",
+                Encoding.UTF8,
+                "application/json")
+        });
+        var catalog = new SourceCatalogService(new M3uSourceClient(httpFactory), new XtreamClient(httpFactory), null, () => [source], () => views);
+
+        async Task<string[]> ChannelIdsAsync(UserSourceFilterConfig? personal) =>
+            [.. (await catalog.GetLiveChannelsAsync("base1", userId: "user1", userFilter: personal)).Select(c => c.Id)];
+
+        Assert.Equal(["101", "301"], await ChannelIdsAsync(null));
+        Assert.Equal(["101", "301"], await ChannelIdsAsync(new UserSourceFilterConfig())); // the user ticked everything
+        Assert.Equal(["101"], await ChannelIdsAsync(new UserSourceFilterConfig { DisabledCategoryIds = ["live:3"] }));
+
+        // The user's own filter list doesn't name what the admin hid
+        var offered = System.Text.Json.JsonSerializer.Serialize(await catalog.GetFilterCatalogAsync("base1", "live", userId: "user1"));
+        Assert.DoesNotContain("Horror", offered);
+        Assert.Contains("Sport", offered);
+
+        // Nor can it be opened by its id
+        Assert.False(await catalog.IsItemAllowedForUserAsync("base1", "live", "201", "user1"));
+        Assert.False(await catalog.IsItemAllowedForUserAsync("base1", "live", "102", "user1"));
+        Assert.True(await catalog.IsItemAllowedForUserAsync("base1", "live", "301", "user1"));
+    }
+
     private sealed class StubHttpClientFactory(Func<HttpRequestMessage, HttpResponseMessage> responder) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new StubHandler(responder));

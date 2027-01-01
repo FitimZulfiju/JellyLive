@@ -46,7 +46,7 @@ No extra containers, no separate login, no custom transcoder, and zero conflicts
 
 - **[User Guide](USER_GUIDE.md)** — Player selector, OSD controls, mobile gestures/layout, themes, per-user settings, and keyboard shortcuts.
 - **[Admin Guide](ADMIN_GUIDE.md)** — Direct IPTV sources, Source Views, automatic & manual EPG, TMDB metadata, migration, and troubleshooting.
-- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`163` .NET tests + Node + E2E smoke).
+- **[Development Guide](DEVELOPMENT.md)** — Modular `Web/js/` + `Web/styles/` architecture, local build & sideload, CI, and tests (`165` .NET tests + Node + E2E smoke).
 
 ## License
 
