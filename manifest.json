@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/FitimZulfiju/JellyLive/main/assets/logo.png",
     "versions": [
       {
+        "version": "2.12.1.0",
+        "changelog": "### Changed\n\n- In the details of programs, movies, and series, the line about TMDB is at the right, below a short line.\n- The details of a live program show channel logo, title, and facts in one row, and use a second row only when the space is too small.\n- The whole line under the live player opens the details of the program, so the button for it is gone.\n\n### Fixed\n\n- Jumping back and forth in movies and episodes works again, also in MKV and AVI files and with the player of an iPhone.\n- The menu of the EPG button has the colors of the chosen theme.\n- Symbols in the names of channels, categories, and titles are no longer shown as a box on TVs whose font lacks them.\n- The details of a live program are also found on TMDB when its title contains the episode, like \"Series S3E25 - Episode\".",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.12.1.0/jellylive_2.12.1.0.zip",
+        "checksum": "f3a9c0983297be9005517e631f1c02a5",
+        "timestamp": "2027-01-02T08:15:13Z"
+      },
+      {
         "version": "2.12.0.1",
         "changelog": "### Added\n\n- **Website** button in the About window. It opens the new JellyLive website with pictures, install steps, and answers to common questions.",
         "targetAbi": "12.0.0.0",
@@ -39,14 +47,6 @@
         "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.10.0.0/jellylive_2.10.0.0.zip",
         "checksum": "99fd06074f1ac9124fdbf9612e4b9f12",
         "timestamp": "2027-01-01T04:45:14Z"
-      },
-      {
-        "version": "2.9.0.0",
-        "changelog": "New: watched marks for movies, episodes, seasons and series (at 90% or by hand, per user), show/hide button on password, PIN and TMDB key fields, and a clear reason with Retry when something cannot be played. Security: one set of access rules for listing and opening sources, streams, guides and episodes, so users only reach what is shared with them; provider logins no longer appear in series details; filter PIN data stays on the server and the PIN locks after repeated wrong tries; provider web pages are never shown as pages of your Jellyfin site. Fixed: endless Tuning and black screens, playback freezing after some minutes, guide and categories staying empty after a failed download, login auto-detect from one line of text, and favorites and recents being overwritten by another device or by saving settings. Updated: packages, hls.js, mpegts.js and build actions",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/FitimZulfiju/JellyLive/releases/download/v2.9.0.0/jellylive_2.9.0.0.zip",
-        "checksum": "e1446d7ae54750fb561e2af7f07fffc8",
-        "timestamp": "2026-12-31T08:10:14Z"
       }
     ]
   }
