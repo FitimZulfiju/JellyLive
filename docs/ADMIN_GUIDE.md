@@ -127,7 +127,7 @@ Click **Test Connection** on any Stalker source to get a safe diagnostic line (`
 ## Screenshots
 
 ### Direct IPTV Sources
-![Admin Direct IPTV Sources](../assets/screenshots/settings-sources.png)
+![Admin Direct IPTV Sources](../assets/screenshots/settings-sources.webp)
 
 ### General & Native Live TV
-![Admin General Settings](../assets/screenshots/settings.png)
+![Admin General Settings](../assets/screenshots/settings.webp)

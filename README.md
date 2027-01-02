@@ -28,7 +28,9 @@
 
 ## Demo
 
-![JellyLive demo - Live TV, VOD and EPG Guide](assets/demo.gif)
+![JellyLive demo - Live TV, EPG Guide, Movies and Radio](assets/demo.webp)
+
+The channels, movies, and stations in all pictures are made up. More pictures are on the [website](https://jellylive.fitim.it.com).
 
 ## Highlights
 

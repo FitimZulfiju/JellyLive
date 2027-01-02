@@ -161,11 +161,14 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 
 | Live TV | VOD Movies |
 | --- | --- |
-| ![Live TV](../assets/screenshots/live-tv.png) | ![VOD Movies](../assets/screenshots/vod.png) |
+| ![Live TV](../assets/screenshots/live-tv.webp) | ![VOD Movies](../assets/screenshots/vod.webp) |
 
 | VOD Series | EPG Guide |
 | --- | --- |
-| ![VOD Series](../assets/screenshots/series.png) | ![EPG Guide](../assets/screenshots/epg-guide.png) |
+| ![VOD Series](../assets/screenshots/series.webp) | ![EPG Guide](../assets/screenshots/epg-guide.webp) |
+
+### Radio & Music
+![Radio and Music](../assets/screenshots/radio.webp)
 
 ### In-App Settings
-![In-App Settings](../assets/screenshots/user-settings.png)
+![In-App Settings](../assets/screenshots/user-settings.webp)
