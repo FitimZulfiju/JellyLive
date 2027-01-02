@@ -4,6 +4,8 @@ What is new in JellyLive, newest version first. The text of each version also ap
 
 ## Unreleased
 
+## v2.12.1.1 (2027-01-02)
+
 ### Fixed
 
 - The libraries at the top of the VOD tab no longer show scrollbars or cut-off names when there is little room, as on a TV: first the numbers are hidden, then one button opens a list with all libraries.
