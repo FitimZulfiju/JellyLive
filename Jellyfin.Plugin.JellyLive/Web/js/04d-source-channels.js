@@ -21,7 +21,8 @@
     });
   }
 
-  async function loadDirectSourceChannels(sourceId, seq = state.sourceSwitchSeq, signal = undefined, forceRefresh = false) {
+  async function loadDirectSourceChannels(sourceId, seq = state.sourceSwitchSeq, forceRefresh = false) {
+    state.channelsError = "";
     const cached = !forceRefresh ? state.sourceCache.get(sourceId) : null;
     if (cached && Array.isArray(cached.channels)) {
       if (seq !== state.sourceSwitchSeq) return;
@@ -30,83 +31,93 @@
         c.UserData = { ...(c.UserData || {}), IsFavorite: favSet.has(String(c.Id)) };
       }
       state.channels = cached.channels;
+      state.channelsLoading = false;
+      prefetchOtherTitles(sourceId);
       return;
     }
 
+    state.channelsLoading = true;
     const chEl = rootEl?.querySelector("#lf-channels");
-    if (chEl) {
-      chEl.innerHTML = Array.from({ length: 10 }, () =>
-        `<div class="lf-vod-card lf-vod-skel-card" style="display:flex;align-items:center;gap:0.6rem;padding:0.45rem 0.6rem;" aria-hidden="true"><div class="lf-vod-skel-poster" style="width:2.2rem;height:2.2rem;aspect-ratio:1/1;flex:0 0 auto;"></div><div style="flex:1 1 auto;min-width:0;"><div class="lf-vod-skel-line" style="margin-top:0;width:72%;"></div><div class="lf-vod-skel-line is-short" style="width:42%;"></div></div></div>`
-      ).join("");
-    }
+    if (chEl) chEl.innerHTML = renderChannelSkeletonHtml();
     setActivity("source-load", "Loading Live TV…", "Loading channels & categories from source…");
     const isCurrent = () => seq === state.sourceSwitchSeq && String(state.activeSourceId) === String(sourceId);
     const base = `JellyLive/sources/${encodeURIComponent(sourceId)}/live`;
     const srcMeta = sourceById(sourceId);
     const disabledCount = Number(srcMeta?.disabledCategoryCount ?? srcMeta?.DisabledCategoryCount ?? 0);
+    const opts = { signal: sourceSignal() };
     const showChannels = (channels) => {
       state.sourceCache.set(sourceId, { ...(state.sourceCache.get(sourceId) || {}), channels, disabledCount, cachedAt: Date.now() });
       state.channels = channels;
     };
     try {
-      const opts = signal ? { signal } : {};
       if (String(srcMeta?.type ?? srcMeta?.Type ?? "").toLowerCase() === "xtream") {
         // These lists can be very long: show the first category at once and load the rest in the background
         const catsRes = await apiJson(`${base}/categories`, opts);
-        if (seq !== state.sourceSwitchSeq) return;
+        if (!isCurrent()) return;
         const firstCat = catsRes?.categories?.[0];
         const firstCatId = firstCat?.id ?? firstCat?.Id;
-        const firstRes = await apiJson(firstCatId ? `${base}/channels?categoryId=${encodeURIComponent(firstCatId)}` : `${base}/channels`, opts);
-        if (seq !== state.sourceSwitchSeq) return;
+        const loadAll = async () => {
+          const res = await apiJson(`${base}/channels`, { ...opts, silent: true });
+          if (isCurrent()) showChannels(readSourceChannels(res, catsRes, sourceId));
+        };
+        const firstRes = firstCatId
+          ? await apiJson(`${base}/channels?categoryId=${encodeURIComponent(firstCatId)}`, opts).catch(() => null)
+          : null;
+        if (!isCurrent()) return;
         const channels = readSourceChannels(firstRes, catsRes, sourceId);
-        if (!firstCatId) {
-          showChannels(channels);
-        } else {
-          if (channels.length) {
-            state.channels = channels;
+        if (channels.length) {
+          state.channels = channels;
+          const loadRest = () => loadAll().then(() => {
+            if (!isCurrent()) return;
             renderCategories();
-            renderChannelsFromTop();
-          }
-          void apiJson(`${base}/channels`, { silent: true })
-            .then((fullRes) => {
-              if (!isCurrent()) return;
-              const all = readSourceChannels(fullRes, catsRes, sourceId);
-              if (!all.length) return;
-              showChannels(all);
-              renderCategories();
-              renderChannels();
-            })
-            .catch(() => { /* keep first category visible */ });
+            renderChannels();
+            if (state.activeTab === TAB_EPG) void renderEpgGrid(state.epgLimit, false, true);
+          });
+          // One more try; until then the first category stays
+          loadRest().catch(() => window.setTimeout(() => {
+            if (isCurrent()) loadRest().catch(() => { /* Refresh loads them again */ });
+          }, 3000));
+        } else {
+          await loadAll(); // nothing in the first category doesn't mean that the source is empty
         }
       } else {
         const [catsRes, chRes] = await Promise.all([
           apiJson(`${base}/categories`, opts),
           apiJson(`${base}/channels`, opts),
         ]);
-        if (seq !== state.sourceSwitchSeq) return;
+        if (!isCurrent()) return;
         showChannels(readSourceChannels(chRes, catsRes, sourceId));
       }
-
-      // Movies and Series a little later, so that Live TV is there first
-      window.setTimeout(() => {
-        if (!isCurrent()) return;
-        const cachedTitles = state.sourceCache.get(sourceId) || {};
-        for (const [kind, isSupported] of [
-          ["vod", srcMeta?.supportsVod ?? srcMeta?.SupportsVod],
-          ["series", srcMeta?.supportsSeries ?? srcMeta?.SupportsSeries],
-        ]) {
-          if (isSupported && !(Number(cachedTitles[SOURCE_TITLES[kind].cachedTotal]) > 0)) prefetchSourceTitles(sourceId, kind, isCurrent);
-        }
-      }, 2500);
+      prefetchOtherTitles(sourceId);
     } catch (err) {
-      if (err?.name === "AbortError" || seq !== state.sourceSwitchSeq) return;
+      if (err?.name === "AbortError" || !isCurrent()) return;
       state.channels = [];
-      setPlayerStatus("Failed to load channels from this source.");
+      state.channelsError = "Failed to load channels from this source.";
+      setPlayerStatus(state.channelsError);
     } finally {
       if (seq === state.sourceSwitchSeq) {
+        state.channelsLoading = false;
         clearActivity("source-load");
       }
     }
+  }
+
+  // Movies and Series a little later, so that Live TV is there first
+  function prefetchOtherTitles(sourceId) {
+    const isActive = () => String(state.activeSourceId) === String(sourceId);
+    const signal = sourceSignal();
+    window.setTimeout(() => {
+      if (!isActive() || signal.aborted) return;
+      const src = sourceById(sourceId);
+      const cachedTitles = state.sourceCache.get(sourceId) || {};
+      for (const [kind, isSupported] of [
+        ["vod", src?.supportsVod ?? src?.SupportsVod],
+        ["series", src?.supportsSeries ?? src?.SupportsSeries],
+        ["audio", !isCustomSource(src) && cachedTitles.musicTotal === undefined],
+      ]) {
+        if (isSupported && !(Number(cachedTitles[SOURCE_TITLES[kind].cachedTotal]) > 0)) prefetchSourceTitles(sourceId, kind, isActive);
+      }
+    }, 2500);
   }
 
   async function refreshActiveTab() {
@@ -116,7 +127,7 @@
     }
     if (state.activeTab === TAB_VOD) {
       if (isDirectSourceActive()) {
-        const keys = SOURCE_TITLES[state.vodLibraryId === "__DIRECT_SERIES__" ? "series" : "vod"];
+        const keys = SOURCE_TITLES[activeTitleKind() || "vod"];
         state[keys.items] = [];
         state[keys.total] = 0;
         const cached = { ...(state.sourceCache.get(state.activeSourceId) || {}) };
@@ -134,7 +145,7 @@
       return;
     }
     const seq = ++state.sourceSwitchSeq;
-    await loadDirectSourceChannels(state.activeSourceId, seq, undefined, true);
+    await loadDirectSourceChannels(state.activeSourceId, seq, true);
     if (seq !== state.sourceSwitchSeq) return;
     renderCategories();
     renderChannelsFromTop();

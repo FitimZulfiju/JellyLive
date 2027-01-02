@@ -13,6 +13,8 @@ public sealed class StreamProxyServiceTests
             seg_001.ts
             #EXTINF:6.0,
             http://cdn.invalid/live/seg_002.ts?token=abc
+            #EXTINF:6.0,
+            /hls/seg_003.ts
             """;
 
         var rewritten = StreamProxyService.RewriteHlsPlaylist(
@@ -23,6 +25,45 @@ public sealed class StreamProxyServiceTests
         Assert.Contains($"URI=\"/JellyLive/stream/seg/{Uri.EscapeDataString("http://origin.invalid/live/keys/enc.key")}\"", rewritten);
         Assert.Contains($"/JellyLive/stream/seg/{Uri.EscapeDataString("http://origin.invalid/live/seg_001.ts")}", rewritten);
         Assert.Contains($"/JellyLive/stream/seg/{Uri.EscapeDataString("http://cdn.invalid/live/seg_002.ts?token=abc")}", rewritten);
+        Assert.Contains($"/JellyLive/stream/seg/{Uri.EscapeDataString("http://origin.invalid/hls/seg_003.ts")}", rewritten);
+    }
+
+    [Theory]
+    [InlineData("http://tv.invalid:8080/user/pass/123", true)]
+    [InlineData("http://tv.invalid/live/user/pass/123.ts", true)]
+    [InlineData("http://radio.invalid/stream", false)]
+    [InlineData("http://radio.invalid:8000/music/rock/high.mp3", false)]
+    [InlineData("", false)]
+    public void IsAccountStream_KnowsProviderAddresses(string url, bool expected) =>
+        Assert.Equal(expected, StreamProxyService.IsAccountStream(url));
+
+    [Fact]
+    public async Task ProxyAsync_PassesAStationOnWhenAPlaylistWasExpected()
+    {
+        var context = new DefaultHttpContext();
+        using var output = new MemoryStream();
+        context.Response.Body = output;
+        var sound = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
+
+        await new StreamProxyService(new SoundHttpClientFactory(sound)).ProxyAsync(context, "http://origin.invalid/radio.m3u8");
+
+        Assert.Equal("audio/mpeg", context.Response.ContentType);
+        Assert.Equal(sound, output.ToArray());
+    }
+
+    private sealed class SoundHttpClientFactory(byte[] sound) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new Handler(sound));
+
+        private sealed class Handler(byte[] sound) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var content = new ByteArrayContent(sound);
+                content.Headers.ContentType = new("audio/mpeg");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request });
+            }
+        }
     }
 
     [Fact]

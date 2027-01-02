@@ -17,6 +17,8 @@
   // Forget what was shown from the previous source, so nothing of it is left behind
   function resetSourceView() {
     state.channels = [];
+    state.channelsLoading = false;
+    state.channelsError = "";
     state.selectedChannelId = null;
     state.selectedVodId = null;
     state.selectedCategory = CAT_ALL;
@@ -30,6 +32,41 @@
     state.vodTotal = 0;
     state.vodStartIndex = 0;
     rootEl?.querySelector("#lf-epg-list")?.replaceChildren();
+    rootEl?.querySelector("#lf-epg-grid")?.replaceChildren();
+  }
+
+  // A search or an "only…" filter of the previous source would make the new one look empty. The order stays.
+  function resetListFilters() {
+    state.search = "";
+    state.epgSearch = "";
+    for (const id of ["#lf-search", "#lf-live-header-search", "#lf-vod-header-search", "#lf-epg-header-search"]) {
+      const input = rootEl?.querySelector(id);
+      if (input) input.value = "";
+    }
+    const clearBtn = rootEl?.querySelector("#lf-search-clear");
+    if (clearBtn) clearBtn.hidden = true;
+    const epgSearchBtn = rootEl?.querySelector("#lf-epg-header-search-btn");
+    epgSearchBtn?.classList.remove("is-dirty");
+    const epgDot = epgSearchBtn?.querySelector(".lf-search-dot");
+    if (epgDot) epgDot.hidden = true;
+    syncSearchDots();
+
+    state.liveEpgOnly = false;
+    state.liveFavOnly = false;
+    state.vodFavOnly = false;
+    state.vodMinRating = 0;
+    try {
+      for (const name of ["liveEpgOnly", "liveFavOnly", "vodFavOnly", "vodMinRating"]) {
+        localStorage.removeItem(`jellylive:${name}:${currentUserId()}`);
+      }
+    } catch { /* noop */ }
+    state.syncSortDots?.();
+  }
+
+  // Ends the requests of a source that is left: slow ones would keep the browser's few connections busy
+  function sourceSignal() {
+    state.sourceAbort ||= new AbortController();
+    return state.sourceAbort.signal;
   }
 
   function activeSourceKey() {
@@ -142,53 +179,48 @@
   async function switchActiveSource(sourceId) {
     const seq = ++state.sourceSwitchSeq;
     state.sourceAbort?.abort();
-    const abort = new AbortController();
-    state.sourceAbort = abort;
+    state.sourceAbort = new AbortController();
 
-    setGlobalLoading(true, "Switching source…");
-    syncFilterButtonVisibility();
-    try {
-      await stopActiveStream();
-      await stopVodStream();
-      if (seq !== state.sourceSwitchSeq) return;
+    // Playback ends here at once; the new source doesn't wait until the server has closed the old stream
+    void stopActiveStream();
+    void stopVodStream();
 
-      resetSourceView();
-      state.channelLimit = CHANNELS_PAGE_SIZE;
-      state.epgLimit = EPG_PAGE_SIZE;
-      state.epgGridCacheKey = "";
-      state.epgGridCachedAt = 0;
-      const cached = state.sourceCache.get(sourceId);
-      for (const keys of Object.values(SOURCE_TITLES)) {
-        state[keys.items] = Array.isArray(cached?.[keys.cachedItems]) ? cached[keys.cachedItems] : [];
-        state[keys.total] = Number(cached?.[keys.cachedTotal] || state[keys.items].length);
-      }
-      clearActivity("vod-load");
-      clearActivity("epg-grid");
-
-      if (sourceId === "__JELLYFIN__") {
-        state.channels = state.jfChannels;
-      } else {
-        if (cached?.channels) setGlobalLoading(false);
-        await loadDirectSourceChannels(sourceId, seq, abort.signal);
-      }
-      if (seq !== state.sourceSwitchSeq) return;
-
-      renderCategories();
-      renderChannelsFromTop();
-      syncSourceTabVisibility();
-      const src = sourceById(sourceId);
-      const hasOnlyTitles = state.activeTab === TAB_LIVE && state.channels.length === 0 && state.showVodTab && Boolean(src?.supportsVod ?? src?.SupportsVod);
-      const nextTab = onlyTabOfSource(src) || (hasOnlyTitles ? TAB_VOD : state.activeTab);
-      if (state.activeTab !== nextTab) {
-        switchTab(nextTab);
-      } else {
-        if (nextTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
-        if (nextTab === TAB_VOD) void loadVodItems(true);
-      }
-      renderNowBar(null);
-    } finally {
-      if (seq === state.sourceSwitchSeq) {
-        setGlobalLoading(false);
-      }
+    resetSourceView();
+    resetListFilters();
+    state.channelLimit = CHANNELS_PAGE_SIZE;
+    state.epgLimit = EPG_PAGE_SIZE;
+    state.epgGridCacheKey = "";
+    state.epgGridCachedAt = 0;
+    const isDirect = sourceId !== "__JELLYFIN__";
+    const cached = state.sourceCache.get(sourceId);
+    for (const keys of Object.values(SOURCE_TITLES)) {
+      state[keys.items] = Array.isArray(cached?.[keys.cachedItems]) ? cached[keys.cachedItems] : [];
+      state[keys.total] = Number(cached?.[keys.cachedTotal] || state[keys.items].length);
     }
+    state.channels = isDirect ? [] : state.jfChannels;
+    state.channelsLoading = isDirect && !cached?.channels;
+    for (const name of ["source-load", "vod-load", "epg-grid"]) clearActivity(name);
+
+    // Nothing of the old source stays on the screen while the new one loads, and its titles don't wait for its channels
+    const src = sourceById(sourceId);
+    syncFilterButtonVisibility();
+    syncSourceTabVisibility();
+    renderNowBar(null);
+    renderVodToolbar();
+    renderVodList();
+    renderCategories();
+    renderChannelsFromTop();
+    const nextTab = onlyTabOfSource(src) || state.activeTab;
+    if (nextTab !== state.activeTab) switchTab(nextTab);
+    else if (nextTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
+    else if (nextTab === TAB_VOD) void loadVodItems(true);
+    if (!isDirect) return;
+
+    await loadDirectSourceChannels(sourceId, seq);
+    if (seq !== state.sourceSwitchSeq) return;
+    renderCategories();
+    renderChannelsFromTop();
+    const hasOnlyTitles = !state.channels.length && !state.channelsError && state.showVodTab && Boolean(src?.supportsVod ?? src?.SupportsVod);
+    if (state.activeTab === TAB_LIVE && hasOnlyTitles) switchTab(TAB_VOD);
+    else if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
   }

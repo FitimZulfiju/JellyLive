@@ -9,17 +9,9 @@
     showMessage("Loading…", "Fetching guide…");
 
     try {
-      let items = await fetchChannelGuide(channel);
+      const items = await loadChannelGuide(channel);
       if (reqId !== state.epgRequestId) return;
-      if (!items.length && state.hasFallbackEpg && channel.Name) {
-        const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(channel.Name)}`).catch(() => null);
-        if (reqId !== state.epgRequestId) return;
-        const maxStartMs = Date.now() + channelGuideHours() * 3600000;
-        items = filterRealEpgPrograms(channel, readGuideEntries(fb?.programsByKey?.[channel.Name], channel.Id))
-          .filter((p) => !(Date.parse(p.StartDate || "") > maxStartMs));
-      }
       const nowMs = Date.now();
-      items = upcomingPrograms(items, nowMs);
       showGuideButton(items.length > 0);
       if (!items.length) {
         showMessage("EPG", "No upcoming program guide available for this channel.");
@@ -37,6 +29,18 @@
 
   function channelGuideHours() {
     return Math.max(1, Math.min(48, Number(state.epgHours) || 6));
+  }
+
+  // What is on now and later, from the guide of the source or, if it has none, from the extra guides
+  async function loadChannelGuide(channel) {
+    let items = await fetchChannelGuide(channel);
+    if (!items.length && state.hasFallbackEpg && channel.Name) {
+      const fb = await apiJson(`JellyLive/epg?names=${encodeURIComponent(channel.Name)}`).catch(() => null);
+      const maxStartMs = Date.now() + channelGuideHours() * 3600000;
+      items = filterRealEpgPrograms(channel, readGuideEntries(fb?.programsByKey?.[channel.Name], channel.Id))
+        .filter((p) => !(Date.parse(p.StartDate || "") > maxStartMs));
+    }
+    return upcomingPrograms(items, Date.now());
   }
 
   async function fetchChannelGuide(channel) {

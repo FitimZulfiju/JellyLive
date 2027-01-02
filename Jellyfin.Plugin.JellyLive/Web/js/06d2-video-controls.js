@@ -39,10 +39,8 @@
       video.removeAttribute("controls");
     }
 
-    const savedVol = Number(localStorage.getItem("jellylive:volume"));
-    if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
-      video.volume = savedVol;
-    }
+    video.volume = playersVolume;
+    video.addEventListener("volumechange", () => setPlayersVolume(video.volume));
 
     let idleTimer = null;
     const poke = () => {

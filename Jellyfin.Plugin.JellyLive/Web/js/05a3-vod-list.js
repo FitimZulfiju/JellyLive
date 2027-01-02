@@ -2,7 +2,7 @@
   function visibleVodItems() {
     const isRecentBucket = state.vodLibraryId === "__VOD_RECENT__";
     if (isRecentBucket) return state.vodItems;
-    const minR = Number(state.vodMinRating) || 0;
+    const minR = activeTitleKind() === "audio" ? 0 : Number(state.vodMinRating) || 0;
     let items = state.vodItems;
     if (minR > 0) items = items.filter((item) => getVodRating(item) >= minR);
     if (state.vodFavOnly && state.vodLibraryId !== "__VOD_FAV__") items = items.filter((item) => isVodFav(item.Id));
@@ -17,7 +17,7 @@
     if (!listEl) return;
     if (countEl) {
       const n = Number(state.vodTotal || 0);
-      countEl.textContent = `${n.toLocaleString()} title${n === 1 ? "" : "s"}`;
+      countEl.textContent = `${n.toLocaleString()} ${activeTitleKind() === "audio" ? "station" : "title"}${n === 1 ? "" : "s"}`;
     }
     const vodScroller = listEl.closest(".lf-scroll");
     const prevVodScrollTop = vodScroller ? vodScroller.scrollTop : 0;
@@ -25,7 +25,8 @@
 
     const items = visibleVodItems();
     if (!items.length) {
-      const reason = state.vodItems.length ? "No VOD titles match this filter." : "No VOD titles found.";
+      const noun = activeTitleKind() === "audio" ? "stations" : "VOD titles";
+      const reason = state.vodItems.length ? `No ${noun} match this filter.` : `No ${noun} found.`;
       listEl.innerHTML = `<div style="padding:1.25rem 0.625rem;color:var(--lf-muted);font-size:0.84rem;">${reason}</div>`;
       if (moreBtn) moreBtn.hidden = true;
       if (allBtn) allBtn.hidden = true;
@@ -74,7 +75,7 @@
       { kind: "live", label: "Live TV", icon: ICONS.tv },
       { kind: "movie", label: "Movies", icon: ICONS.film },
       { kind: "series", label: "Series", icon: ICONS.series },
-      { kind: "music", label: "Music", icon: ICONS.film },
+      { kind: "music", label: items.some(isStation) ? "Radio & Music" : "Music", icon: AUDIO_ICO.music },
     ].map((group) => ({
       ...group,
       items: items.filter((i) => kindOf(i) === group.kind),
@@ -140,8 +141,9 @@
     const isBucket = isUnifiedBucket();
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `lf-vod-card${item.__isLiveChannel ? " lf-vod-card-live" : ""}${state.selectedVodId === item.Id ? " active" : ""}`;
+    card.className = `lf-vod-card${item.__isLiveChannel || isStation(item) ? " lf-vod-card-live" : ""}${state.selectedVodId === item.Id ? " active" : ""}`;
     card.dataset.vodId = item.Id;
+    if (isStation(item)) card.dataset.station = stationKey(item);
     card.append(createVodPoster(item));
 
     const title = document.createElement("div");
@@ -166,7 +168,8 @@
 
     const sub = document.createElement("div");
     sub.className = "lf-vod-sub";
-    sub.textContent = item.__isLiveChannel ? (item.ProductionYear || "Live TV") : extractVodReleaseText(item);
+    if (isStation(item)) sub.textContent = stationLine(item);
+    else sub.textContent = item.__isLiveChannel ? (item.ProductionYear || "Live TV") : extractVodReleaseText(item);
 
     const actWrap = document.createElement("div");
     actWrap.className = "lf-ch-actions";
@@ -205,6 +208,7 @@
     img.alt = "";
     if (item.__posterUrl) {
       img.src = item.__posterUrl;
+      if (isStation(item)) img.addEventListener("error", () => img.replaceWith(createEmpty(item.Name)), { once: true });
       return img;
     }
     const api = getApi();

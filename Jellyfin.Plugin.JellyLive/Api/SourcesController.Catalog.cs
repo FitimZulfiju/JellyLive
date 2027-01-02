@@ -103,6 +103,30 @@ public sealed partial class SourcesController
         }).ConfigureAwait(false);
     }
 
+    /// <summary>Radio stations and music channels that a TV source has among its live channels.</summary>
+    [HttpGet("{sourceId}/audio/items")]
+    [Authorize]
+    public async Task<IActionResult> GetMusicItems(
+        string sourceId,
+        [FromQuery] string? categoryId,
+        [FromQuery] string? search,
+        [FromQuery] int? page,
+        CancellationToken cancellationToken)
+    {
+        var access = RestrictedUserId();
+        var uf = CurrentUserFilter(CurrentUserId(), sourceId);
+        return await WrapAsync(async () =>
+        {
+            if (page.HasValue && page.Value > 0 && string.IsNullOrWhiteSpace(search))
+            {
+                var pg = await _catalog.GetMusicPageAsync(sourceId, categoryId, page.Value, cancellationToken, access, uf).ConfigureAwait(false);
+                return (object)new { count = pg.Items.Count, totalItems = pg.TotalItems, page = pg.Page, pageSize = pg.PageSize, hasMore = pg.HasMore, items = pg.Items };
+            }
+            var items = await _catalog.GetMusicItemsAsync(sourceId, categoryId, search, cancellationToken, access, uf).ConfigureAwait(false);
+            return new { count = items.Count, totalItems = items.Count, page = 1, pageSize = items.Count, hasMore = false, items };
+        }).ConfigureAwait(false);
+    }
+
     private UserSourceFilterConfig? CurrentUserFilter(string? userId, string sourceId)
         => !string.IsNullOrWhiteSpace(userId) && _userState is not null
             ? _userState.GetSourceFilter(userId, sourceId)

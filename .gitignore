@@ -7,6 +7,7 @@ dist/
 *.suo
 AGENTS.md
 node_modules/
+__pycache__/
 .sandbox/
 .env
 .env.*

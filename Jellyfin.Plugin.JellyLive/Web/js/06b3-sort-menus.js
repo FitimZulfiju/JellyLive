@@ -20,7 +20,7 @@
       if (localStorage.getItem(vodFavOnlyKey) === "1") state.vodFavOnly = true;
     } catch { /* noop */ }
 
-    createSortMenu(
+    const liveMenu = createSortMenu(
       rootEl.querySelector("#lf-live-sort-btn"),
       (menu, done) => {
         menu.append(makeSortLabel("FILTER"));
@@ -89,11 +89,11 @@
       () => state.liveSort !== "default" || Boolean(state.liveEpgOnly) || Boolean(state.liveFavOnly)
     );
 
-    createSortMenu(
+    const vodMenu = createSortMenu(
       rootEl.querySelector("#lf-vod-sort-btn"),
       (menu, done) => {
         const refreshVodSort = () => {
-          if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+          if (activeTitleKind()) {
             void loadVodItems(true);
           } else {
             renderVodList();
@@ -185,7 +185,7 @@
             localStorage.removeItem(vodMinRatingKey);
             localStorage.removeItem(vodFavOnlyKey);
           } catch { /* noop */ }
-          if (isDirectSourceActive() && (state.vodLibraryId === "__DIRECT_VOD__" || state.vodLibraryId === "__DIRECT_SERIES__")) {
+          if (activeTitleKind()) {
             void loadVodItems(true);
           } else {
             renderVodList();
@@ -196,6 +196,10 @@
       },
       () => state.vodSort !== "default" || Number(state.vodMinRating) > 0 || Boolean(state.vodFavOnly)
     );
+    state.syncSortDots = () => {
+      liveMenu?.syncDot();
+      vodMenu?.syncDot();
+    };
   }
 
   function createSortMenu(btn, buildContent, isActiveFn) {

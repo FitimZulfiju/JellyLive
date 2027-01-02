@@ -38,6 +38,18 @@
     return { el: favPlayerBtn, sync: syncFavPlayerBtn };
   }
 
+  // Every start of the page is quiet. A change then counts for Live TV, VOD, and radio until the page is closed.
+  const START_VOLUME = 0.1;
+  let playersVolume = START_VOLUME;
+
+  function setPlayersVolume(volume) {
+    if (volume === playersVolume) return;
+    playersVolume = volume;
+    for (const el of [rootEl?.querySelector("#lf-video"), rootEl?.querySelector("#lf-vod-video"), audioState.el]) {
+      if (el) el.volume = volume;
+    }
+  }
+
   function createVolumeControl(video, onUse) {
     const volWrap = document.createElement("div");
     volWrap.className = "lf-vctl-vol-wrap";
@@ -81,7 +93,7 @@
         return;
       }
       video.muted = !video.muted;
-      if (!video.muted && video.volume === 0) video.volume = 0.7;
+      if (!video.muted && video.volume === 0) video.volume = START_VOLUME;
       syncVol();
       onUse();
     });
@@ -96,7 +108,6 @@
       const v = Number(volEl.value);
       video.volume = v;
       video.muted = v === 0;
-      storeLocal("jellylive:volume", String(v));
       syncVol();
       onUse();
     });

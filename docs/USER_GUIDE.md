@@ -45,11 +45,11 @@ When **JellyLive OSD (Jellyfin-style)** is selected:
 
 - **Top seek row:** Elapsed time left · theme-accent seek bar center · remaining time (`-HH:MM:SS`) right.
 - **Live TV time-shifting:** Seek bar appears whenever the stream buffer has `> 2s` seekable history. The **`LIVE`** pill turns amber (`LIVE -MM:SS`) when behind the live edge — click it to jump straight back to live.
-- **Layout:** Movies, Series, Favorites, and Recent each remember their own layout (list, posters, or compact posters). Movies and Series start with posters.
+- **Layout:** Movies, Series, Radio & Music, Favorites, and Recent each remember their own layout (list, posters, or compact posters). Movies and Series start with posters, Radio & Music with the list.
 - **VOD info:** Shows **Rating (`★`)** and **`Ends at HH:MM`** inline on desktop (and in a compact row above the seek bar on mobile).
 - **Favorites (♥):** Add or remove the currently playing channel, movie, or series directly from the player bar.
 - **Bookmark:** Saves your current timestamp per user (`jellylive:bookmarks:<userId>`), highlighted when saved.
-- **Volume:** Horizontal inline slider on desktop (`> 768px`); vertical popup slider with live percentage readout above the speaker icon on mobile (`<= 768px`).
+- **Volume:** Starts at 10% each time JellyLive is opened. What you set then counts for Live TV, VOD, and radio until you close or reload the page. Horizontal inline slider on desktop (`> 768px`); vertical popup slider with live percentage readout above the speaker icon on mobile (`<= 768px`).
 - **Player Settings gear menu:**
   - **Image / Aspect Ratio:** Fit, Fill (crop), Stretch (enforced inline even in mobile fullscreen).
   - **Playback Speed** *(VOD only)*: `0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `2×`. Hidden on Live TV.
@@ -105,11 +105,25 @@ Most browsers can't play **Dolby Digital** sound (AC-3, E-AC-3). For live channe
 
 ---
 
+## Radio & Music
+
+Many TV providers also offer radio stations and music channels. JellyLive finds them by words such as "radio" or "music" in the name or the category and lists them in the **VOD** tab under **Radio & Music**, next to Movies and Series. The button only appears when the source has any. They stay in **Live TV** as well.
+
+- Stations play in the audio player, with **Previous** and **Next** through the list. Favorites and Recent have their own **Radio & Music** group.
+- **Sound only:** Music channels with a picture play without it here. Open the channel in **Live TV** to watch it.
+- The first station of a source can take a few seconds, because JellyLive finds out which format the provider sends. It remembers this for the next ones until you reload the page.
+- **Station info:** The player shows the current song, sound format, bitrate, sample rate, mono or stereo, genre, and station name, as far as the station sends them. All of it is read from the stream that is playing, so it needs no second connection to your provider. Many providers send no song titles.
+- **Program:** If your provider has a TV guide for the station, the player also shows what is on now and next.
+- **In the list:** Once a station has played, its format, bitrate, and genre also appear under its name in the list. This browser remembers them for the last 500 stations.
+
+---
+
 ## Hiding Categories & Channels
 
-The **Filter** button in the top bar opens **Manage categories**. It is available for the sources your admin added in JellyLive. Untick the categories, channels, movies, or series you don't want to see and press **Save**. This only changes what you see, not what other users see.
+The **Filter** button in the top bar opens **Manage categories**. It is available for the sources your admin added in JellyLive. Untick the categories, channels, movies, series, or radio stations you don't want to see and press **Save**. This only changes what you see, not what other users see.
 
 - **You can only hide more.** What your admin has hidden isn't in this list, and you can't turn it on here. If something is missing, ask your admin.
+- **Radio & Music follows Live TV.** What you hide under **Live TV** is hidden in Radio & Music too. What you hide under **Radio & Music** stays in Live TV.
 - **Reset all** ticks everything again that your admin allows. Press **Save** afterwards.
 - **Set PIN** protects your filter from changes with a 4-12 digit PIN. After several wrong PINs in a row it is locked for a few minutes.
 

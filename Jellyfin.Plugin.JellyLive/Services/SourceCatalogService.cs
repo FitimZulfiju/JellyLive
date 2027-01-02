@@ -104,6 +104,12 @@ public sealed partial class SourceCatalogService
         var source = RequireSource(sourceId);
         var normKind = NormalizeKind(kind);
 
+        if (normKind == "audio")
+        {
+            var music = await GetRawMusicItemsAsync(source, cancellationToken).ConfigureAwait(false);
+            return music.Count == 0 ? [] : ToMusicCategories(music, await GetRawCategoriesAsync(sourceId, "live", cancellationToken).ConfigureAwait(false));
+        }
+
         if (source.Type == IptvSourceType.M3u)
         {
             if (normKind != "live") return [];
@@ -394,6 +400,7 @@ public sealed partial class SourceCatalogService
     {
         "vod" or "movie" or "movies" => "vod",
         "series" or "tvshows" or "shows" => "series",
+        "audio" or "music" or "radio" => "audio",
         _ => "live"
     };
 }

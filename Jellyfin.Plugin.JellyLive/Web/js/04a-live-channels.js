@@ -15,7 +15,8 @@
       if (state.selectedCategory !== CAT_ALL && ch.__category !== state.selectedCategory) {
         return false;
       }
-      if (state.liveEpgOnly && !ch.CurrentProgram?.Name) return false;
+      // What is on now is only known for Jellyfin's own channels
+      if (state.liveEpgOnly && !ch.__sourceId && !ch.CurrentProgram?.Name) return false;
       if (state.liveFavOnly && !ch.UserData?.IsFavorite) return false;
       return channelMatchesQuery(ch, q);
     });
@@ -210,6 +211,18 @@
     };
   }
 
+  function renderChannelSkeletonHtml() {
+    return Array.from({ length: 10 }, () =>
+      `<div class="lf-vod-card lf-vod-skel-card" style="display:flex;align-items:center;gap:0.6rem;padding:0.45rem 0.6rem;" aria-hidden="true"><div class="lf-vod-skel-poster" style="width:2.2rem;height:2.2rem;aspect-ratio:1/1;flex:0 0 auto;"></div><div style="flex:1 1 auto;min-width:0;"><div class="lf-vod-skel-line" style="margin-top:0;width:72%;"></div><div class="lf-vod-skel-line is-short" style="width:42%;"></div></div></div>`
+    ).join("");
+  }
+
+  function emptyChannelsText() {
+    if (state.channels.length) return "No channels match this filter.";
+    if (state.channelsLoading) return "Loading channels…";
+    return state.channelsError || "No channels found.";
+  }
+
   function renderChannels(limit = state.channelLimit) {
     const wrap = rootEl?.querySelector("#lf-channels");
     const countLabel = rootEl?.querySelector("#lf-ch-count");
@@ -223,13 +236,25 @@
     const restorePosition = holdChannelPosition(wrap);
     wrap.replaceChildren();
 
+    if (!state.channels.length && state.channelsLoading) {
+      wrap.innerHTML = renderChannelSkeletonHtml();
+      return;
+    }
     if (!list.length) {
       const empty = document.createElement("div");
       empty.style.padding = "1.5rem 0.75rem";
       empty.style.color = "var(--lf-muted)";
       empty.style.fontSize = "0.85rem";
-      empty.textContent = "No channels match this filter.";
+      empty.textContent = emptyChannelsText();
       wrap.append(empty);
+      if (state.channelsError && !state.channels.length) {
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "lf-btn";
+        retryBtn.textContent = "Try again";
+        retryBtn.addEventListener("click", () => void refreshActiveTab());
+        wrap.append(retryBtn);
+      }
       return;
     }
 

@@ -53,6 +53,9 @@ const programSearches = [];
 // What the page sends to save favorites, recents and settings
 const changes = [];
 
+// How many milliseconds an answer takes, by a part of its address; -1 makes it fail
+const delays = new Map();
+
 function startMockServer(opts = {}) {
   let savedUserState = { favorites: [], recents: [], uiPrefs: null };
   const watched = new Set();
@@ -62,8 +65,28 @@ function startMockServer(opts = {}) {
     { id: "src-1", name: "Direct Xtream", type: "xtream", enabled: true, supportsVod: true, supportsSeries: true, supportsEpg: true, autoEpg: true, epgUrl: "" },
   ];
   return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
+    const server = http.createServer(async (req, res) => {
       const url = new URL(req.url || "/", "http://127.0.0.1");
+      const delay = [...delays].find(([part]) => req.url.includes(part))?.[1] ?? 0;
+      if (delay > 0) await new Promise((done) => setTimeout(done, delay));
+      if (delay < 0) {
+        res.writeHead(502);
+        res.end();
+        return;
+      }
+      // Sources of the switching test: every name starts with the source
+      const own = /^\/JellyLive\/sources\/(one|two)\/(live\/categories|live\/channels|vod\/items|series\/items|audio\/items)$/.exec(url.pathname);
+      if (own) {
+        const item = (kind) => ({ id: `${own[1]}-${kind}`, name: `${own[1]} ${kind}`, categoryId: "1" });
+        const first = url.searchParams.get("categoryId") === "0"; // the first category is empty
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(
+          own[2] === "live/categories" ? { categories: [{ id: "0", name: "Empty" }, { id: "1", name: "News" }] }
+            : own[2] === "live/channels" ? { channels: first ? [] : [item("channel")] }
+              : { items: own[2] === "audio/items" ? [] : [item(own[2].split("/")[0])], totalItems: own[2] === "audio/items" ? 0 : 1, hasMore: false }
+        ));
+        return;
+      }
       if (url.pathname === "/JellyLive/app.js") {
         res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
         res.end(APP_JS);
@@ -135,6 +158,28 @@ function startMockServer(opts = {}) {
             res.writeHead(415);
             res.end();
           }
+          return;
+        }
+        // One station as a plain sound file, one that is gone
+        if (itemId === "wave" && !/\/(hls\/live\.m3u8|icy)$/.test(url.pathname) && req.method === "GET") {
+          const seconds = 20;
+          const wav = Buffer.alloc(44 + 8000 * seconds, 128);
+          wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+          wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
+          wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+          res.writeHead(200, { "Content-Type": "audio/wav" });
+          res.end(wav);
+          return;
+        }
+        if (url.pathname.endsWith("/wave/icy")) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ liveInfo: "Artist - Song", stationName: "Wave Radio", genre: "Pop", bitrateKbps: 64, codec: "MP3", sampleRateHz: 44100, channels: 2 }));
+          return;
+        }
+        if (itemId === "gone") {
+          if (req.method === "DELETE") stoppedConversions.push(itemId);
+          res.writeHead(req.method === "DELETE" ? 204 : 404);
+          res.end();
           return;
         }
         if (url.pathname.endsWith("/diagnose")) {
@@ -216,6 +261,18 @@ function startMockServer(opts = {}) {
           { id: "dolbypicture", name: "Interlaced Channel", categoryId: "1", number: "8" },
           { id: "dolbyhls", name: "Playlist Channel", categoryId: "1", number: "9" },
         ] }));
+        return;
+      }
+      if (url.pathname.endsWith("/audio/items")) {
+        const station = (Id, Name) => ({ Id, Name, Kind: "audio", CategoryId: "1", ContainerExtension: "live", Genre: "News" }); // in PascalCase, as Jellyfin answers
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ items: [station("wave", "Wave Radio"), station("gone", "Gone Radio")], totalItems: 2, page: 1, hasMore: false }));
+        return;
+      }
+      if (url.pathname.endsWith("/epg/wave")) {
+        const show = (Title, from, to) => ({ Title, StartDate: new Date(Date.now() + from).toISOString(), EndDate: new Date(Date.now() + to).toISOString() });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ entries: [show("Breakfast Show", -60000, 3000), show("Midday Show", 3000, 3600000)] }));
         return;
       }
       if (url.pathname.endsWith("/vod/items")) {
@@ -628,6 +685,33 @@ try {
   assert.ok(changes.some((c) => c.uiPrefs), "settings are saved");
   assert.equal(changes.some((c) => c.recents || c.favorites || c.vodFavorites || c.vodRecents), false);
 
+  // The radio stations of a TV source have their own list and play in the audio player
+  await page.locator('.lf-tab[data-tab="vod"]').click();
+  await vodTab("Radio & Music").click();
+  assert.equal(await layout(), "list");
+  assert.equal((await page.locator("#lf-vod-count").textContent())?.trim(), "2 stations");
+  // Quiet at the start, and one volume for all players
+  const volumes = () => page.evaluate(() => ["#lf-video", "#lf-vod-video", "#lf-audio-el"].map((s) => document.querySelector(s)?.volume));
+  assert.deepEqual((await volumes()).slice(0, 2), [0.1, 0.1]);
+  const station = (name) => page.locator("#lf-vod-list .lf-vod-card", { hasText: name });
+  await station("Wave Radio").click();
+  await page.waitForFunction(() => document.querySelector("#lf-vod-status").textContent === "Playing Wave Radio" && document.querySelector("#lf-audio-el").currentTime > 0);
+  await page.locator(".lf-audio-live-info", { hasText: "Artist - Song" }).waitFor();
+  assert.deepEqual(await page.locator(".lf-audio-chip").allTextContents(), ["LIVE RADIO", "MP3", "64 kbps", "44.1 kHz", "Stereo", "Pop"]); // its own name isn't repeated
+  assert.equal(await station("Wave Radio").locator(".lf-vod-sub").textContent(), "News · MP3 · 64 kbps · Pop"); // remembered from now on
+  assert.equal(await station("Gone Radio").locator(".lf-vod-sub").textContent(), "News");
+  // The guide of the station, also after a program ends
+  await page.locator(".lf-audio-desc", { hasText: /^Breakfast Show · until .+ · Next .+: Midday Show$/ }).waitFor();
+  await page.locator(".lf-audio-desc", { hasText: /^Midday Show · until [^·]+$/ }).waitFor();
+  assert.deepEqual(await volumes(), [0.1, 0.1, 0.1]);
+  await page.locator(".lf-audio-vol").evaluate((el) => { el.value = "0.5"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  assert.deepEqual(await volumes(), [0.5, 0.5, 0.5]);
+  await station("Gone Radio").click();
+  await page.locator(".lf-audio-sub", { hasText: "Gone Radio can't be played right now." }).waitFor();
+  assert.ok(stoppedConversions.includes("gone"), "the conversion of a station that fails is ended");
+  assert.equal(await page.locator(".lf-audio-desc").isVisible(), false);
+  await page.locator(".lf-audio-close").click();
+
   // 9. Zero Jellyfin channels + single direct source auto-selects it by default
   const soloServer = await startMockServer({ zeroJfChannels: true });
   const soloPort = soloServer.address().port;
@@ -640,6 +724,56 @@ try {
     await soloPage.close();
   } finally {
     soloServer.close();
+  }
+
+  // 10. Another source shows its own lists, also when an answer is late or missing
+  const xtream = (id) => ({ id, name: `Source ${id}`, type: "xtream", enabled: true, supportsVod: true, supportsSeries: true, supportsEpg: true });
+  const switchServer = await startMockServer({ sources: [xtream("one"), xtream("two")] });
+  try {
+    const switchPage = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    switchPage.setDefaultTimeout(10000);
+    await switchPage.goto(`http://127.0.0.1:${switchServer.address().port}/web/`, { waitUntil: "networkidle" });
+    const choose = (id) => switchPage.locator("#lf-source-select").selectOption(id);
+    const openTab = (tab) => switchPage.locator(`.lf-tab[data-tab="${tab}"]:visible`).first().click();
+    const liveList = switchPage.locator("#lf-channels");
+    const titleList = switchPage.locator("#lf-vod-list .lf-vod-title");
+
+    // A search in the old source doesn't hide the channels of the new one, and an empty first category isn't an empty source
+    await switchPage.locator("#lf-search").fill("Test Channel 7");
+    await choose("one");
+    await liveList.getByText("one channel").waitFor();
+    assert.equal(await switchPage.locator("#lf-search").inputValue(), "");
+
+    // The titles don't wait for slow channels, and the late answer for the old source changes nothing
+    await openTab("vod");
+    await titleList.filter({ hasText: "one vod" }).waitFor();
+    delays.set("/two/live/", 2500);
+    await choose("two");
+    await titleList.filter({ hasText: "two vod" }).waitFor({ timeout: 2000 });
+    delays.set("/one/", 600);
+    await switchPage.reload({ waitUntil: "load" });
+    await switchPage.locator("#lf-source-select").waitFor();
+    await openTab("vod");
+    await choose("one");
+    await choose("two");
+    await titleList.filter({ hasText: "two vod" }).waitFor();
+    await switchPage.waitForTimeout(1000);
+    assert.equal(await titleList.filter({ hasText: "one vod" }).count(), 0);
+    delays.clear();
+
+    // A list that fails says so and can be loaded again
+    delays.set("/one/live/", -1);
+    await openTab("live");
+    await choose("one");
+    await liveList.getByText("Failed to load channels").waitFor();
+    delays.clear();
+    await liveList.getByRole("button", { name: "Try again" }).click();
+    await liveList.getByText("one channel").waitFor();
+    await switchPage.close();
+  } finally {
+    delays.clear();
+    switchServer.closeAllConnections();
+    switchServer.close();
   }
 
   console.log("E2E smoke passed!");

@@ -31,6 +31,12 @@
     onStatus: null,
     icyTimer: 0,
     icySeq: 0,
+    station: null, // how the current station is played, see playStation
+    stationWays: new Map(), // the way that worked last, per station and per source
+    lastConverted: "",
+    stationEndedAt: 0,
+    stationEnding: null,
+    isStationDropped: false,
   };
 
   const AUDIO_ICO = {
@@ -190,6 +196,7 @@
     const el = document.createElement("audio");
     el.id = "lf-audio-el";
     el.preload = "auto";
+    el.volume = playersVolume;
     el.style.display = "none";
     document.body.append(el);
 
@@ -226,6 +233,7 @@
       else if (audioState.repeat === "all" && audioState.queue.length > 0) playAudioAtIndex(0);
     });
     el.addEventListener("error", () => {
+      if (audioState.station || !el.getAttribute("src")) return; // playStation has its own
       if (typeof audioState.onStatus === "function") audioState.onStatus("Audio playback failed.");
     });
 
@@ -370,11 +378,12 @@
       ov.querySelector(".lf-audio-mute").addEventListener("click", () => {
         const el = ensureAudioElement();
         el.muted = !el.muted;
+        if (!el.muted && el.volume === 0) setPlayersVolume(START_VOLUME);
         syncAudioUi();
       });
       ov.querySelector(".lf-audio-vol").addEventListener("input", (ev) => {
         const el = ensureAudioElement();
-        el.volume = Number(ev.target.value);
+        setPlayersVolume(Number(ev.target.value));
         if (el.volume > 0 && el.muted) el.muted = false;
         syncAudioUi();
       });
@@ -391,7 +400,7 @@
     const track = audioState.queue[audioState.index];
     if (track) {
       ov.querySelector(".lf-audio-title").textContent = track.title || "Untitled";
-      ov.querySelector(".lf-audio-sub").textContent = track.subtitle || (audioState.isLive ? "Live Radio" : "Audio");
+      ov.querySelector(".lf-audio-sub").textContent = track.note || track.subtitle || (audioState.isLive ? "Live Radio" : "Audio");
       const liveInfoEl = ov.querySelector(".lf-audio-live-info");
       if (liveInfoEl) {
         liveInfoEl.textContent = track.liveInfo || "";
@@ -399,8 +408,9 @@
       }
       const descEl = ov.querySelector(".lf-audio-desc");
       if (descEl) {
-        const showDesc = Boolean(track.description) && track.description !== track.subtitle;
-        descEl.textContent = showDesc ? track.description : "";
+        const text = track.guide || track.description;
+        const showDesc = Boolean(text) && text !== track.subtitle;
+        descEl.textContent = showDesc ? text : "";
         descEl.hidden = !showDesc;
       }
       ov.querySelector(".lf-audio-mode-lbl").textContent = audioState.isLive ? "Live Radio" : "Audio Player";
@@ -431,26 +441,27 @@
       const chipsWrap = ov.querySelector(".lf-audio-chips");
       chipsWrap.replaceChildren();
       const chips = [];
+      const facts = audioState.isLive ? withStationFacts(track) : track;
       if (audioState.isLive) chips.push({ text: "LIVE RADIO", live: true });
-      if (track.codec) chips.push({ text: track.codec });
-      if (track.bitrateKbps > 0) chips.push({ text: `${track.bitrateKbps} kbps` });
-      if (track.sampleRateHz > 0) {
-        const khz = track.sampleRateHz % 1000 === 0
-          ? `${track.sampleRateHz / 1000} kHz`
-          : `${(track.sampleRateHz / 1000).toFixed(1)} kHz`;
+      if (facts.codec) chips.push({ text: facts.codec });
+      if (facts.bitrateKbps > 0) chips.push({ text: `${facts.bitrateKbps} kbps` });
+      if (facts.sampleRateHz > 0) {
+        const khz = facts.sampleRateHz % 1000 === 0
+          ? `${facts.sampleRateHz / 1000} kHz`
+          : `${(facts.sampleRateHz / 1000).toFixed(1)} kHz`;
         chips.push({ text: khz });
       }
-      if (track.channelCount > 0) {
-        const ch = track.channelCount === 1 ? "Mono"
-          : track.channelCount === 2 ? "Stereo"
-            : track.channelCount === 6 ? "5.1"
-              : `${track.channelCount}ch`;
+      if (facts.channelCount > 0) {
+        const ch = facts.channelCount === 1 ? "Mono"
+          : facts.channelCount === 2 ? "Stereo"
+            : facts.channelCount === 6 ? "5.1"
+              : `${facts.channelCount}ch`;
         chips.push({ text: ch });
       }
-      if (track.genre) chips.push({ text: track.genre });
+      if (facts.genre) chips.push({ text: facts.genre });
       if (!audioState.isLive && track.album) chips.push({ text: track.album });
       if (track.year) chips.push({ text: String(track.year) });
-      if (track.stationName) chips.push({ text: track.stationName });
+      if (facts.stationName) chips.push({ text: facts.stationName });
       for (const c of chips) {
         const span = document.createElement("span");
         span.className = `lf-audio-chip${c.live ? " is-live" : ""}`;
@@ -511,20 +522,196 @@
       .catch(() => {});
   }
 
+  // Providers send radio as a plain file, as HLS, or as MPEG-TS, and some in a format that browsers can't play.
+  // The ways are tried one after the other, never two at once: many accounts allow a single connection.
+  // MPEG-TS comes first because its player turns down anything else at once.
+  const STATION_START_MS = 12000;
+  const STATION_RETRIES = 5;
+  // Some browsers receive a live MP3 without ever starting it
+  const STATION_UNKNOWN_MS = 5000;
+  // The provider needs a moment to see that the last connection is gone
+  const STATION_PAUSE_MS = 600;
+  // The server needs longer to let go of a station that it turned down halfway
+  const STATION_DROP_MS = 2000;
+
+  function endStation() {
+    const s = audioState.station;
+    if (!s) return;
+    audioState.station = null;
+    audioState.stationEndedAt = Date.now();
+    window.clearTimeout(s.timer);
+    s.events.abort();
+    try { s.hls?.destroy(); } catch { /* noop */ }
+    try { s.mpegts?.destroy(); } catch { /* noop */ }
+    if (s.isConverting) audioState.stationEnding = apiJson(`${sourceStreamPath(s.track.raw)}/hls`, { method: "DELETE", silent: true }).catch(() => { /* ends by itself */ });
+    audioState.el.removeAttribute("src");
+    audioState.el.load();
+  }
+
+  function playStation(track) {
+    const sourceId = track.raw.__sourceId;
+    const ways = isCustomSource(sourceById(sourceId)) ? ["file", "hls"] : ["ts", "file", "hls", "converted"];
+    const known = audioState.stationWays.get(`${sourceId}:${track.id}`) ?? audioState.stationWays.get(sourceId);
+    void tryStation(track, ways.includes(known) ? [known, ...ways.filter((w) => w !== known)] : ways, 0);
+  }
+
+  // Converting is work for the server: one odd station doesn't send the others of the source that way, two do
+  function rememberStationWay(track, way) {
+    const sourceId = track.raw.__sourceId;
+    const key = `${sourceId}:${track.id}`;
+    const last = audioState.lastConverted;
+    audioState.stationWays.set(key, way);
+    if (way !== "converted" || (last !== key && last.startsWith(`${sourceId}:`))) audioState.stationWays.set(sourceId, way);
+    audioState.lastConverted = way === "converted" ? key : "";
+  }
+
+  async function tryStation(track, ways, retries) {
+    endStation();
+    const el = ensureAudioElement();
+    const way = ways[0];
+    const s = { track, events: new AbortController(), timer: 0, hls: null, mpegts: null, isConverting: false };
+    audioState.station = s;
+    const { signal } = s.events;
+    // The player covers the status line, so it shows everything but "Playing" itself
+    const say = (text, note = text) => {
+      audioState.onStatus?.(text);
+      track.note = note;
+      syncAudioUi();
+    };
+    let startedAt = 0;
+    const fail = () => {
+      if (audioState.station !== s) return;
+      // A station that was playing only lost its connection
+      if (startedAt) {
+        const tries = Date.now() - startedAt > 30000 ? 0 : retries;
+        if (tries < STATION_RETRIES) {
+          window.clearTimeout(s.timer);
+          say(`Reconnecting ${track.title}… (${tries + 1}/${STATION_RETRIES})`);
+          s.timer = window.setTimeout(() => void tryStation(track, ways, tries + 1), 800 * (tries + 1));
+          return;
+        }
+      } else if (ways.length > 1) {
+        void tryStation(track, ways.slice(1), 0);
+        return;
+      }
+      endStation();
+      say(`${track.title} can't be played right now.`);
+    };
+    const learn = (info) => {
+      if (audioState.station === s) learnTrackInfo(track, info);
+    };
+    const play = () => el.play()?.catch?.((err) => {
+      if (audioState.station !== s || err?.name !== "NotAllowedError") return;
+      window.clearTimeout(s.timer);
+      say("Press Play to start playback.");
+    });
+    if (audioState.stationEnding || Date.now() - audioState.stationEndedAt < STATION_PAUSE_MS) {
+      await Promise.race([audioState.stationEnding, new Promise((resolve) => window.setTimeout(resolve, 3000))]);
+      audioState.stationEnding = null;
+      const isDropped = audioState.isStationDropped;
+      audioState.isStationDropped = false;
+      await new Promise((resolve) => window.setTimeout(resolve, isDropped ? STATION_DROP_MS : STATION_PAUSE_MS));
+      if (audioState.station !== s) return;
+    }
+    el.addEventListener("error", fail, { signal });
+    el.addEventListener("ended", fail, { signal });
+    el.addEventListener("playing", () => {
+      window.clearTimeout(s.timer);
+      if (!startedAt) pollIcyMeta(audioState.index);
+      followStationGuide(track);
+      startedAt ||= Date.now();
+      rememberStationWay(track, way);
+      say(`Playing ${track.title}`, "");
+    }, { signal });
+    s.timer = window.setTimeout(fail, way === "converted" ? 30000 : STATION_START_MS);
+
+    const withQuery = (url, query) => `${url}${url.includes("?") ? "&" : "?"}${query}`;
+    const tsUrl = isCustomSource(sourceById(track.raw.__sourceId)) ? track.url : withQuery(track.url, "ext=ts");
+    if (way === "file") {
+      el.addEventListener("progress", () => {
+        if (el.readyState > 0) return;
+        window.clearTimeout(s.timer);
+        s.timer = window.setTimeout(() => { if (!el.readyState) fail(); }, STATION_UNKNOWN_MS);
+      }, { signal, once: true });
+      el.src = tsUrl;
+      play();
+      return;
+    }
+    if (way === "ts") {
+      const mpegts = await ensureMpegtsJs();
+      if (audioState.station !== s) return;
+      if (!mpegts?.isSupported?.()) return fail();
+      s.mpegts = mpegts.createPlayer({ type: "mpegts", isLive: true, url: tsUrl }, { enableWorker: false, lazyLoad: false, autoCleanupSourceBuffer: true });
+      s.mpegts.on(mpegts.Events.ERROR, fail);
+      s.mpegts.on(mpegts.Events.LOADING_COMPLETE, fail);
+      s.mpegts.attachMediaElement(el);
+      s.mpegts.load();
+      play();
+      return;
+    }
+    const api = getApi();
+    s.isConverting = way === "converted";
+    const hlsUrl = s.isConverting ? api.getUrl(`${sourceStreamPath(track.raw)}/hls/live.m3u8`, { ApiKey: api.accessToken?.() || "" }) : track.url;
+    const Ctor = await ensureHlsJs();
+    if (audioState.station !== s) return;
+    // A provider without playlists sends the station itself, which hls.js would read until its time is up
+    const turnDownStream = (xhr, url) => {
+      if (url !== hlsUrl) return;
+      xhr.addEventListener("readystatechange", () => {
+        if (xhr.readyState !== 2) return;
+        if (xhr.status !== 415 && !/^(audio|video)\/(?!.*mpegurl)/i.test(xhr.getResponseHeader("Content-Type") || "")) return;
+        audioState.isStationDropped = true;
+        fail();
+      });
+    };
+    if (!Ctor?.isSupported()) {
+      if (!el.canPlayType("application/vnd.apple.mpegurl")) return fail();
+      el.src = hlsUrl;
+      play();
+      return;
+    }
+    s.hls = new Ctor({ manifestLoadingTimeOut: s.isConverting ? 30000 : 8000, manifestLoadingMaxRetry: 0, backBufferLength: 20, xhrSetup: turnDownStream });
+    s.hls.on(Ctor.Events.MANIFEST_PARSED, play);
+    s.hls.on(Ctor.Events.ERROR, (_, data) => { if (data?.fatal) fail(); });
+    // Song titles of a playlist station come with the pieces of sound, long before these are heard
+    let titles = [];
+    s.hls.on(Ctor.Events.FRAG_PARSING_METADATA, (_, data) => {
+      for (const sample of data?.samples || []) {
+        const liveInfo = readId3Title(sample.data);
+        if (liveInfo) titles.push({ liveInfo, from: sample.pts });
+      }
+    });
+    el.addEventListener("timeupdate", () => {
+      const current = titles.findLastIndex((title) => title.from <= el.currentTime + 0.5);
+      if (current < 0) return;
+      learn(titles[current]);
+      titles = titles.slice(current + 1);
+    }, { signal });
+    s.hls.loadSource(hlsUrl);
+    s.hls.attachMedia(el);
+  }
+
   function playAudioAtIndex(idx) {
     if (!audioState.queue.length) return;
+    endStation();
     audioState.index = Math.max(0, Math.min(idx, audioState.queue.length - 1));
     const track = audioState.queue[audioState.index];
     const el = ensureAudioElement();
-    el.src = track.url;
-    el.load();
-    void el.play().catch(() => {});
+    const isSourceStation = audioState.isLive && Boolean(track.raw?.__sourceId);
+    if (isSourceStation) {
+      track.note = "Loading…";
+      playStation(track);
+    } else {
+      el.src = track.url;
+      el.load();
+      void el.play().catch(() => {});
+    }
     if (audioState.overlay) {
       audioState.overlay.hidden = false;
       const stage = audioState.overlay.closest("#lf-vod-stage, #lf-live-stage");
       if (stage) stage.classList.add("lf-is-audio");
     }
-    if (!audioState.isLive && track.id) {
+    if (track.id && audioState.overlay?.closest("#lf-vod-stage")) {
       state.selectedVodId = track.id;
       const listEl = rootEl?.querySelector("#lf-vod-list");
       if (listEl) {
@@ -538,8 +725,10 @@
     syncAudioUi();
     kickAudioViz();
     ensureTrackMeta(audioState.index);
-    pollIcyMeta(audioState.index);
-    if (typeof audioState.onStatus === "function") audioState.onStatus(`Playing ${track.title || "Audio"}`);
+    // A station is asked once it plays: the server reads the answer from the running stream
+    clearIcyPolling();
+    followStationGuide(null);
+    if (typeof audioState.onStatus === "function") audioState.onStatus(`${isSourceStation ? "Loading" : "Playing"} ${track.title || "Audio"}${isSourceStation ? "…" : ""}`);
   }
 
   function clearIcyPolling() {
@@ -548,6 +737,59 @@
       window.clearInterval(audioState.icyTimer);
       audioState.icyTimer = 0;
     }
+  }
+
+  function formatCodecLabel(codec) {
+    const m = String(codec || "").trim().toLowerCase();
+    if (!m || m === "strm" || m === "unknown") return "";
+    if (m === "mp4a.40.34" || m === "mp4a.69" || m === "mp4a.6b" || m.includes("mp3") || m.includes("mpeg")) return "MP3";
+    if (m.includes("flac")) return "FLAC";
+    if (m.includes("aac") || m.includes("mp4a")) return "AAC";
+    if (m.includes("opus")) return "OPUS";
+    if (m.includes("vorbis") || m === "ogg") return "OGG";
+    if (m === "ac3" || m === "ac-3") return "AC-3";
+    if (m.includes("eac3") || m === "ec-3") return "E-AC-3";
+    if (m.includes("pcm") || m.includes("wav")) return "PCM";
+    return m.toUpperCase();
+  }
+
+  // "Artist - Title" from an ID3 tag, or an empty text
+  function readId3Title(bytes) {
+    if (!bytes || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return "";
+    const number = (at, bits) => (bytes[at] << (3 * bits)) | (bytes[at + 1] << (2 * bits)) | (bytes[at + 2] << bits) | bytes[at + 3];
+    const end = Math.min(bytes.length, 10 + number(6, 7));
+    const found = {};
+    for (let at = 10; at + 11 <= end && bytes[at];) {
+      const name = String.fromCharCode(...bytes.subarray(at, at + 4));
+      const length = number(at + 4, bytes[3] === 4 ? 7 : 8);
+      if (length <= 0) break;
+      if (name === "TIT2" || name === "TPE1") {
+        const encoding = ["iso-8859-1", "utf-16", "utf-16be", "utf-8"][bytes[at + 10]] || "utf-8";
+        found[name] = new TextDecoder(encoding).decode(bytes.subarray(at + 11, at + 10 + length)).replace(/\0/g, "").trim();
+      }
+      at += 10 + length;
+    }
+    return [found.TPE1, found.TIT2].filter(Boolean).join(" - ");
+  }
+
+  // What is new about a station; true when something changed. Only the song changes while it plays.
+  function addTrackInfo(track, info) {
+    const before = JSON.stringify([track.liveInfo, track.stationName, track.genre, track.bitrateKbps, track.codec, track.sampleRateHz, track.channelCount]);
+    if (info.liveInfo) track.liveInfo = info.liveInfo;
+    // The name says nothing new when it is the one that the source uses
+    if (info.stationName && info.stationName.toLowerCase() !== String(track.title).toLowerCase()) track.stationName ||= info.stationName;
+    track.genre ||= info.genre || "";
+    track.bitrateKbps ||= Number(info.bitrateKbps) || 0;
+    track.codec ||= formatCodecLabel(info.codec);
+    track.sampleRateHz ||= Number(info.sampleRateHz) || 0;
+    track.channelCount ||= Number(info.channels) || 0;
+    return before !== JSON.stringify([track.liveInfo, track.stationName, track.genre, track.bitrateKbps, track.codec, track.sampleRateHz, track.channelCount]);
+  }
+
+  function learnTrackInfo(track, info) {
+    if (!addTrackInfo(track, info)) return;
+    rememberStationFacts(track);
+    syncAudioUi();
   }
 
   function pollIcyMeta(idx) {
@@ -561,21 +803,17 @@
       try {
         const res = await apiJson(`JellyLive/stream/${encodeURIComponent(srcId)}/live/${encodeURIComponent(track.id)}/icy`, { silent: true });
         if (!res || seq !== audioState.icySeq || audioState.index !== idx) return;
-        let changed = false;
-        if (res.liveInfo && res.liveInfo !== track.liveInfo) { track.liveInfo = res.liveInfo; changed = true; }
-        if (res.stationName && !track.stationName) { track.stationName = res.stationName; changed = true; }
-        if (res.genre && !track.genre) { track.genre = res.genre; changed = true; }
-        if (res.bitrateKbps > 0 && !track.bitrateKbps) { track.bitrateKbps = Number(res.bitrateKbps); changed = true; }
-        if (res.codec && !track.codec) { track.codec = res.codec; changed = true; }
-        if (changed) syncAudioUi();
+        learnTrackInfo(track, res);
       } catch { /* non-fatal */ }
     };
     void fetchOnce();
-    audioState.icyTimer = window.setInterval(() => { void fetchOnce(); }, 20000);
+    audioState.icyTimer = window.setInterval(() => { void fetchOnce(); }, 15000);
   }
 
   function stopAudioPlayer() {
     clearIcyPolling();
+    followStationGuide(null);
+    endStation();
     if (audioState.rafId) {
       cancelAnimationFrame(audioState.rafId);
       audioState.rafId = 0;
@@ -606,20 +844,6 @@
     const tok = api?.accessToken?.() || "";
     const base = typeof api?.serverAddress === "function" ? api.serverAddress() : window.location.origin;
 
-    const formatCodecLabel = (rawCodec) => {
-      const m = String(rawCodec || "").toLowerCase();
-      if (!m) return "";
-      if (m.includes("mp4a") || m.includes("aac")) return "AAC";
-      if (m.includes("mpeg") || m.includes("mp3")) return "MP3";
-      if (m.includes("flac")) return "FLAC";
-      if (m.includes("opus")) return "OPUS";
-      if (m.includes("vorbis") || m.includes("ogg")) return "OGG";
-      if (m.includes("ac3") && !m.includes("eac3")) return "AC3";
-      if (m.includes("eac3")) return "E-AC3";
-      if (m.includes("pcm") || m.includes("wav")) return "PCM";
-      return m.toUpperCase();
-    };
-
     const toTrack = (raw) => {
       const id = raw.Id || raw.id;
       const url = raw.__audioUrl
@@ -643,22 +867,24 @@
       const aStream = streams.find((s) => String(s?.Type || "").toLowerCase() === "audio") || null;
       const bitrateBps = Number(aStream?.BitRate || raw.Bitrate || 0);
       const bitrateKbps = Number(raw.__bitrateKbps || 0) || (bitrateBps > 0 ? Math.round(bitrateBps / 1000) : 0);
+      const subtitle = artistText || raw.__country || raw.Album || raw.Overview || (isStation(raw) ? raw.ProductionYear : "") || "";
       const genreText = (Array.isArray(raw.Genres) && raw.Genres.length ? raw.Genres[0] : "") || raw.__tags || "";
       return {
         id,
         raw,
         title: raw.Name || raw.name || "Untitled",
-        subtitle: artistText || raw.__country || raw.Album || raw.Overview || raw.__category || "",
+        subtitle,
         liveInfo: "",
         description: raw.Overview || "",
         album: raw.Album || "",
-        year: raw.ProductionYear || "",
-        genre: genreText,
+        year: isStation(raw) ? "" : raw.ProductionYear || "",
+        // The category of a TV source is already the line under the name
+        genre: isStation(raw) && genreText === subtitle ? "" : genreText,
         codec: formatCodecLabel(aStream?.Codec || raw.Container || raw.__codec || ""),
         bitrateKbps,
         sampleRateHz: Number(aStream?.SampleRate || 0),
         channelCount: Number(aStream?.Channels || 0),
-        stationName: isLive ? (raw.__country || raw.__categoryName || "") : "",
+        stationName: isLive ? (raw.__country || "") : "",
         durationText: durSec > 0 ? formatAudioTime(durSec) : "",
         type: isLive ? "Radio" : (raw.Type || "Audio"),
         artUrl,

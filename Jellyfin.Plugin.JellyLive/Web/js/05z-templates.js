@@ -379,6 +379,7 @@
           <button type="button" class="lf-pill active" data-flt-kind="live">${ICONS.tv}<span>Live TV</span></button>
           <button type="button" class="lf-pill" data-flt-kind="vod">${ICONS.film}<span>Movies</span></button>
           <button type="button" class="lf-pill" data-flt-kind="series">${ICONS.series}<span>Series</span></button>
+          <button type="button" class="lf-pill" data-flt-kind="audio">${AUDIO_ICO.music}<span>Radio &amp; Music</span></button>
         </div>
         <div class="lf-filter-body">
           <section class="lf-filter-pane">

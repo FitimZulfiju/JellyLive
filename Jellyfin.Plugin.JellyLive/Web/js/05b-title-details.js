@@ -200,8 +200,9 @@
     };
     const base = detailsFromListItem(item);
     draw(base);
+    if (isStation(item) && item.ProductionYear) drawBarFacts(subEl, [item.ProductionYear]);
     const source = sourceById(item.__sourceId);
-    const isMusic = isCustomSource(source) || String(item.__ext || "").toLowerCase() === "mp3";
+    const isMusic = isCustomSource(source) || isStation(item) || String(item.__ext || "").toLowerCase() === "mp3";
     if (isMusic) return;
     loadTitleDetails(item).then((details) => {
       if (request === barFactsRequest) draw(mergeDetails(base, details));

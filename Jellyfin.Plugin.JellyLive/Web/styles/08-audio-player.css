@@ -304,6 +304,10 @@
   gap: 0.2rem;
 }
 
+.lf-audio-seek-wrap[hidden] {
+  display: none;
+}
+
 .lf-audio-seek {
   width: 100%;
   accent-color: var(--lf-accent, #00a4dc);

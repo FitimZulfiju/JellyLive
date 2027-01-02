@@ -5,15 +5,17 @@
     return `JellyLive/stream/${encodeURIComponent(channel.__sourceId)}/live/${encodeURIComponent(channel.Id)}`;
   }
 
-  async function playRadio(channel) {
+  function toStationTrack(station) {
     const api = getApi();
-    const toStation = (c) => ({
-      ...c,
-      __audioUrl: api.getUrl(sourceStreamPath(c), { ApiKey: api.accessToken?.() || "" }),
-      __categoryName: c.__categoryName || c.CategoryName || "Radio",
-    });
-    const queue = (state.channels || []).filter((c) => c.__sourceId === channel.__sourceId).map(toStation);
-    const station = queue.find((c) => String(c.Id) === String(channel.Id)) || toStation(channel);
+    return { ...station, __audioUrl: api.getUrl(sourceStreamPath(station), { ApiKey: api.accessToken?.() || "" }) };
+  }
+
+  async function playRadio(channel) {
+    const isCustom = isCustomSource(sourceById(channel.__sourceId));
+    const toTrack = (c) => toStationTrack(toStation(c));
+    // Previous and next stay with the stations of a TV source
+    const queue = (state.channels || []).filter((c) => c.__sourceId === channel.__sourceId && (isCustom || isAudioChannel(c))).map(toTrack);
+    const station = queue.find((c) => String(c.Id) === String(channel.Id)) || toTrack(channel);
     await openAudioPlayer({
       item: station,
       queue: queue.length ? queue : [station],

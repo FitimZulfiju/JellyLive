@@ -31,6 +31,7 @@
 
 .lf-filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
   padding: 0.5rem 1rem 0;
   flex: none;

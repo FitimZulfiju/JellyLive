@@ -19,5 +19,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Audio.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Hls.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Icy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Services\StreamProxyService.Station.cs" />
   </ItemGroup>
 </Project>

@@ -354,7 +354,7 @@ describe("v2.0 Direct IPTV, VOD/Series, MPEG-TS & Editable Sources invariants", 
     assert.match(APP_JS, /\/channels\?categoryId=/);
     assert.match(APP_JS, /renderVodSkeletonHtml/);
     assert.match(APP_CSS, /\.lf-vod-skel-card/);
-    assert.match(APP_JS, /Switching source…/);
+    assert.match(APP_JS, /renderChannelSkeletonHtml/);
   });
 
   it("places source selector directly before settings button and persists selection per user", () => {
@@ -450,5 +450,39 @@ describe("Custom sources (Radio / Music) & audio player invariants", () => {
     assert.match(APP_JS, /function ensureTrackMeta\(/);
     assert.match(APP_JS, /function pollIcyMeta\(/);
     assert.match(APP_CSS, /\.lf-audio-live-info/);
+  });
+
+  it("lists and plays the radio and music channels of a TV source, one connection at a time", () => {
+    assert.match(APP_JS, /Name: "Radio & Music", CollectionType: "music", __directKind: "audio"/);
+    assert.match(APP_JS, /data-flt-kind="audio"/);
+    for (const id of ["JlCatReset", "JlCatSave"]) assert.match(CONFIG_HTML, new RegExp(`querySelector\\("#${id}"\\)`));
+    assert.match(APP_JS, /\["ts", "file", "hls", "converted"\]/);
+    assert.match(APP_JS, /async function tryStation\(track, ways, retries\) \{\s*endStation\(\);/);
+    assert.match(APP_CSS, /\.lf-audio-seek-wrap\[hidden\]/);
+    assert.match(APP_JS, /function addTrackInfo\(track, info\)/);
+    assert.match(APP_JS, /function readId3Title\(bytes\)/);
+  });
+
+  it("remembers the sound details of a station that was played, but never the song", () => {
+    const stored = {};
+    const names = ["stationKey", "withStationFacts", "rememberStationFacts", "stationLine", "formatCodecLabel"];
+    const station = vm.runInNewContext(`
+      const STATION_FACTS_KEY = "facts", MAX_STATION_FACTS = 2, rootEl = null, stationFacts = new Map();
+      ${APP_JS.match(/const STATION_FACTS = \[.*\];/)[0]}
+      const storeLocal = (key, value) => { stored[key] = value; };
+      ${names.map((name) => extractFunction(APP_JS, name)).join("\n")}
+      ({ rememberStationFacts, stationLine, withStationFacts })`, { stored });
+    const raw = (Id, more) => ({ Id, __sourceId: "s", ProductionYear: "Radio 2000", ...more });
+    assert.equal(station.stationLine(raw("1")), "Radio 2000");
+    station.rememberStationFacts({ raw: raw("1"), liveInfo: "Artist - Song", codec: "MP3", bitrateKbps: 128, genre: "Pop" });
+    assert.equal(station.stationLine(raw("1")), "Radio 2000 · MP3 · 128 kbps · Pop");
+    assert.doesNotMatch(stored.facts, /Artist/);
+    // New details win, missing ones stay
+    station.rememberStationFacts({ raw: raw("1"), bitrateKbps: 192 });
+    assert.equal(station.stationLine(raw("1")), "Radio 2000 · MP3 · 192 kbps · Pop");
+    // What the source itself tells needs no play; a genre that is the category isn't repeated
+    assert.equal(station.stationLine(raw("9", { __codec: "aac", __bitrateKbps: 64, __tags: "radio 2000" })), "Radio 2000 · AAC · 64 kbps");
+    for (const id of ["2", "3"]) station.rememberStationFacts({ raw: raw(id), codec: "AAC" });
+    assert.equal(station.stationLine(raw("1")), "Radio 2000", "the oldest one is forgotten");
   });
 });

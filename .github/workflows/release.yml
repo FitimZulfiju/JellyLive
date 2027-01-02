@@ -43,6 +43,10 @@ jobs:
           echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
           echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
+      # Stops here when the version has no entries in CHANGELOG.md.
+      - name: Read the changelog of this version
+        run: python3 scripts/changelog.py show "${{ steps.ver.outputs.version }}" > "${RUNNER_TEMP}/changelog.md"
+
       - name: Build Release DLL
         run: |
           dotnet build Jellyfin.Plugin.JellyLive/Jellyfin.Plugin.JellyLive.csproj \
@@ -62,75 +66,27 @@ jobs:
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
 
-      - name: Generate release notes
-        id: notes
+      - name: Write release notes
         env:
           TAG: ${{ steps.ver.outputs.tag }}
           PREV_TAG: ${{ steps.ver.outputs.prev_tag }}
           PLUGIN_VER: ${{ steps.ver.outputs.version }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
         run: |
-          python3 - <<'PY'
-          import os, pathlib, re, subprocess
-
-          tag = os.environ["TAG"]
-          prev_tag = os.environ["PREV_TAG"]
-          plugin_ver = os.environ["PLUGIN_VER"]
-          zip_name = os.environ["ZIP_NAME"]
-          repo = os.environ["GITHUB_REPOSITORY"]
-
-          build_yaml = pathlib.Path("build.yaml").read_text(encoding="utf-8")
-          m = re.search(r'^changelog:\s*"?(.+?)"?\s*$', build_yaml, re.MULTILINE)
-          yaml_summary = m.group(1).strip().rstrip(".") if m else ""
-          # Only use build.yaml changelog when it actually matches the current release version
-          if yaml_summary.startswith((f"v{plugin_ver}:", f"{plugin_ver}:", f"v{plugin_ver} ", f"{plugin_ver} ")):
-              summary = re.sub(r'^v?\d+(?:\.\d+){2,3}\s*:\s*', '', yaml_summary).strip()
-          else:
-              summary = ""
-
-          log_range = f"{prev_tag}..{tag}" if prev_tag else tag
-          raw_subjects = [
-              re.sub(r'^v?\d+(?:\.\d+){2,3}\s*:\s*', '', line.strip()).strip()
-              for line in subprocess.check_output(
-                  ["git", "log", log_range, "--no-merges", "--pretty=format:%s"],
-                  text=True
-              ).splitlines()
-              if line.strip() and "chore(release): update manifest.json" not in line
-          ]
-          raw_subjects = [s for s in raw_subjects if s]
-          commits = [
-              line for line in subprocess.check_output(
-                  ["git", "log", log_range, "--no-merges", "--pretty=format:- %s (%h)"],
-                  text=True
-              ).splitlines()
-              if line and "chore(release): update manifest.json" not in line
-          ]
-          if not summary and raw_subjects:
-              summary = "; ".join(raw_subjects)
-
-          dl_base = f"https://github.com/{repo}/releases/download/{tag}"
-          lines = [
-              f"## JellyLive {tag}",
-              "",
-              "| Asset | Version | Download |",
-              "| :--- | :--- | :--- |",
-              f"| **Jellyfin Plugin** | `v{plugin_ver}` | [{zip_name}]({dl_base}/{zip_name}) |",
-              "",
-          ]
-          if summary:
-              lines += ["### Summary", summary, ""]
-          if commits:
-              lines += ["### Changes"] + commits + [""]
-          if prev_tag:
-              lines.append(f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{tag}")
-
-          pathlib.Path("dist").mkdir(parents=True, exist_ok=True)
-          pathlib.Path("dist/release-notes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-          manifest_changelog = summary or f"Release {tag} - see GitHub Release notes."
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"changelog={manifest_changelog}\n")
-          PY
+          REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
+          {
+            echo "## JellyLive ${TAG}"
+            echo
+            echo "| Asset | Version | Download |"
+            echo "| :--- | :--- | :--- |"
+            echo "| **Jellyfin Plugin** | \`v${PLUGIN_VER}\` | [${ZIP_NAME}](${REPO_URL}/releases/download/${TAG}/${ZIP_NAME}) |"
+            echo
+            cat "${RUNNER_TEMP}/changelog.md"
+            if [ -n "${PREV_TAG}" ]; then
+              echo
+              echo "**Full Changelog**: ${REPO_URL}/compare/${PREV_TAG}...${TAG}"
+            fi
+          } > dist/release-notes.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -143,7 +99,6 @@ jobs:
       - name: Update manifest.json on main
         env:
           GH_TOKEN: ${{ github.token }}
-          MANIFEST_CHANGELOG: ${{ steps.notes.outputs.changelog }}
           TAG: ${{ steps.ver.outputs.tag }}
           PLUGIN_VER: ${{ steps.ver.outputs.version }}
           ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
@@ -164,7 +119,8 @@ jobs:
           zip_name = os.environ["ZIP_NAME"]
           checksum = os.environ["CHECKSUM"]
           timestamp = os.environ["TIMESTAMP"]
-          changelog = os.environ.get("MANIFEST_CHANGELOG") or f"Release {tag} - see GitHub Release notes."
+          # Jellyfin shows this text as Markdown in its plugin list.
+          changelog = pathlib.Path(os.environ["RUNNER_TEMP"], "changelog.md").read_text(encoding="utf-8").strip()
           repo = os.environ["GITHUB_REPOSITORY"]
 
           entry = {

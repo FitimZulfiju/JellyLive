@@ -24,7 +24,7 @@ Supported source types: **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)**.
 - **Edit & Remove:** Edit any source (the saved password is filled in but hidden; clearing the field keeps the saved one) or remove it with automatic cleanup of user references.
 - **Show or Hide Passwords:** Use the eye button next to a password or the TMDB API key. Only Jellyfin admins can load saved passwords.
 - **Test Connection:** Runs a live probe with safe diagnostics (no MAC, password, or token exposed).
-- **Per-Source Filtering:** Click **Filter** (`85vw × 85vh` split modal) to enable/disable categories and individual Live TV, VOD, and Series items.
+- **Per-Source Filtering:** Click **Filter** (`85vw × 85vh` split modal) to enable/disable categories and individual Live TV, VOD, Series, and Radio & Music items. What you disable under Live TV also disappears from Radio & Music; the **Radio & Music** tab only hides things there. **Reset all** enables everything again in all tabs; press **Save Filters** afterwards.
 - **Live Sync Progress:** Adding or removing a source displays sync progress with a **Stop sync** button.
 
 ### Per-User Source Views

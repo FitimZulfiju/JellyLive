@@ -9,6 +9,8 @@ Runs a headless Chromium smoke test against a mocked Jellyfin HTTP server to ver
 - **Watched marks** can be set by hand, by playing, per season, and per series, and are still there after a reload
 - **Details popup** shows what the provider and TMDB know, for a movie and for an episode
 - **Layouts** of Movies and Series are remembered separately
+- **Radio & Music** lists the stations of a TV source, plays one with its song title and format, and says in the audio player when another can't be played
+- **Switching sources** shows the lists of the new source, also when answers are late or fail, and clears the search
 - **Favorites and recents** send only what changed, so other devices and sources keep their lists
 - **Settings modal** opens and applies live theme switching (`Daylight` / `data-lf-theme="light"`)
 

@@ -20,7 +20,9 @@
       : baseChannels;
     const channels = state.epgLimit === Infinity ? allChannels : allChannels.slice(0, state.epgLimit);
     if (!channels.length) {
-      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">No channels match this filter.</div>`;
+      state.epgGridRequestId++; // a guide that is still loading must not appear afterwards
+      const text = baseChannels.length ? "No channels match this filter." : emptyChannelsText();
+      gridWrap.innerHTML = `<div style="padding:1.5rem;color:var(--lf-muted);">${escHtml(text)}</div>`;
       return;
     }
 

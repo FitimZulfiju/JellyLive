@@ -19,7 +19,27 @@
     }
   }
 
-  async function loadVodLibraries() {
+  // Radio stations and music channels that a TV source has among its live channels
+  function musicLibrary(count) {
+    return { Id: MUSIC_LIBRARY_ID, Name: "Radio & Music", CollectionType: "music", __directKind: "audio", __count: count };
+  }
+
+  // Only the channels tell whether a source has any, so this tab can come later than the others
+  function addMusicLibrary() {
+    if (!(state.directMusicTotal > 0) || state.vodLibraries.some((l) => l.Id === MUSIC_LIBRARY_ID)) return;
+    const at = state.vodLibraries.findIndex((l) => !l.__directKind);
+    state.vodLibraries.splice(at < 0 ? state.vodLibraries.length : at, 0, musicLibrary(state.directMusicTotal));
+  }
+
+  async function countMusic(sourceId, hasOtherTitles) {
+    if (state.sourceCache.get(sourceId)?.musicTotal === undefined) {
+      prefetchSourceTitles(sourceId, "audio", () => sourceId === state.activeSourceId);
+      if (!hasOtherTitles || state.vodLibraryId === MUSIC_LIBRARY_ID) await state.vodPrefetchPromises.get(`${sourceId}:audio`);
+    }
+    return sourceId === state.activeSourceId ? state.directMusicTotal || state.sourceCache.get(sourceId)?.musicTotal || 0 : 0;
+  }
+
+  async function loadVodLibraries(isOutdated) {
     const mode = (state.vodLibraryMode || "iptv_only").toLowerCase();
     const directLibs = [];
     if (isDirectSourceActive()) {
@@ -40,6 +60,9 @@
       if (src?.supportsSeries ?? src?.SupportsSeries) {
         directLibs.push({ Id: "__DIRECT_SERIES__", Name: "Series", CollectionType: "tvshows", __directKind: "series", __count: seriesCnt > 0 ? seriesCnt : null });
       }
+      const musicCount = isAudius ? 0 : await countMusic(state.activeSourceId, directLibs.length > 0);
+      if (isOutdated()) return;
+      if (musicCount > 0) directLibs.push(musicLibrary(musicCount));
       if (mode === "iptv_only") {
         state.vodLibraries = directLibs;
         if (!directLibs.some((l) => l.Id === state.vodLibraryId)) {
@@ -63,7 +86,8 @@
       return;
     }
 
-    const views = await apiJson(`Users/${encodeURIComponent(userId)}/Views`);
+    const views = await apiJson(`Users/${encodeURIComponent(userId)}/Views`, { signal: sourceSignal() });
+    if (isOutdated()) return;
     let libs = (views?.Items || []).filter((v) =>
       (v.CollectionType || "").toLowerCase() !== "livetv"
     );
@@ -103,7 +127,7 @@
     libs.forEach((lib) => {
       void apiJson(
         `Users/${encodeURIComponent(userId)}/Items?ParentId=${encodeURIComponent(lib.Id)}&Recursive=true&IncludeItemTypes=${encodeURIComponent(vodIncludeTypesForLibrary(lib))}&Limit=0`,
-        { silent: true }
+        { silent: true, signal: sourceSignal() }
       ).then((r) => {
         lib.__count = r?.TotalRecordCount ?? 0;
         if (state.vodLibraries.includes(lib)) renderVodToolbar();
@@ -210,11 +234,9 @@
         chip.textContent = lib.__directKind ? "VOD" : "JF";
         btn.append(chip);
       }
-      const countVal = lib.__directKind === "vod"
-        ? (state.directVodTotal > 0 ? state.directVodTotal : lib.__count)
-        : lib.__directKind === "series"
-          ? (state.directSeriesTotal > 0 ? state.directSeriesTotal : lib.__count)
-          : (typeof lib.__count === "number" ? lib.__count : (isActive ? state.vodTotal : null));
+      const countVal = lib.__directKind
+        ? state[SOURCE_TITLES[lib.__directKind].total] || lib.__count
+        : (typeof lib.__count === "number" ? lib.__count : (isActive ? state.vodTotal : null));
       if (typeof countVal === "number" && countVal > 0) {
         const cnt = document.createElement("span");
         cnt.className = "lf-pill-count";
@@ -268,6 +290,8 @@
       if (lib?.Name) label = lib.Name;
     }
     titleSpan.textContent = label;
+    const icon = titleSpan.parentElement.querySelector("svg");
+    if (icon) icon.outerHTML = state.vodLibraryId === MUSIC_LIBRARY_ID ? AUDIO_ICO.music : ICONS.film;
     const hdrSearch = rootEl?.querySelector("#lf-vod-header-search");
     const hdrSearchBtn = rootEl?.querySelector("#lf-vod-header-search-btn");
     const ph = `Search ${label}…`;

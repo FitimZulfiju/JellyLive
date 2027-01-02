@@ -32,6 +32,11 @@ jobs:
           node --check "$tmp"
           rm -f "$tmp"
 
+      - name: Check the changelog
+        run: |
+          python3 scripts/changelog_test.py
+          python3 scripts/changelog.py check
+
       - name: Run JS unit & contract tests
         run: node --test tests/app.test.js
 

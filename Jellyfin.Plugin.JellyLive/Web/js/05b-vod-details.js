@@ -22,7 +22,7 @@
     if (item.Overview) detailsBody.append(createOverview(item.Overview));
 
     if (item.__sourceId) {
-      if (isCustomSource(sourceById(item.__sourceId)) || String(item.__ext || "").toLowerCase() === "mp3") {
+      if (isCustomSource(sourceById(item.__sourceId)) || isStation(item) || String(item.__ext || "").toLowerCase() === "mp3") {
         await playSourceMusic(item);
         return;
       }
@@ -99,13 +99,13 @@
     }
   }
 
-  async function playMusic(item, queue) {
+  async function playMusic(item, queue, isLive = false) {
     await stopVodStream();
     await openAudioPlayer({
       item,
       queue: queue.length ? queue : [item],
       containerEl: rootEl.querySelector("#lf-vod-stage .lf-player-box") || rootEl.querySelector("#lf-vod-stage"),
-      isLive: false,
+      isLive,
       onStatus: setVodStatus,
     });
   }
@@ -113,15 +113,16 @@
   async function playSourceMusic(item) {
     const api = getApi();
     rootEl.querySelector("#lf-vod-details-card").hidden = true;
-    const toAudioTrack = (it) => ({
+    const isLive = isStation(item);
+    const toAudioTrack = (it) => isLive ? toStationTrack(it) : ({
       ...it,
       Type: "Audio",
       __audioUrl: api
         ? api.getUrl(`JellyLive/stream/${encodeURIComponent(it.__sourceId)}/vod/${encodeURIComponent(it.Id)}`, { ApiKey: api.accessToken?.() || "", ext: it.__ext || "mp3" })
         : "",
     });
-    const queue = (state.vodItems || []).filter((it) => it.__sourceId === item.__sourceId).map(toAudioTrack);
-    await playMusic(queue.find((it) => String(it.Id) === String(item.Id)) || toAudioTrack(item), queue);
+    const queue = (state.vodItems || []).filter((it) => it.__sourceId === item.__sourceId && isStation(it) === isLive).map(toAudioTrack);
+    await playMusic(queue.find((it) => String(it.Id) === String(item.Id)) || toAudioTrack(item), queue, isLive);
   }
 
   // Poster, rating, and description from TMDB for what the source left out; does nothing when TMDB is off in the admin settings
@@ -191,7 +192,7 @@
     }
     if (tab === TAB_EPG) {
       void renderEpgGrid(state.epgLimit, false);
-    } else if (tab === TAB_VOD && state.vodItems.length === 0) {
+    } else if (tab === TAB_VOD && state.vodItems.length === 0 && !state.vodLoading) {
       void loadVodItems(true);
     }
   }

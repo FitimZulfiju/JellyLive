@@ -12,7 +12,13 @@ public sealed partial class SourceCatalogService
         var allowedCats = await GetCategoriesAsync(sourceId, normKind, cancellationToken, userId).ConfigureAwait(false);
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        if (normKind == "live")
+        if (normKind == "audio")
+        {
+            var items = await GetMusicItemsAsync(sourceId, null, null, cancellationToken, userId).ConfigureAwait(false);
+            counts = items.CountBy(i => i.CategoryId, StringComparer.OrdinalIgnoreCase).ToDictionary(StringComparer.OrdinalIgnoreCase);
+            allowedCats = allowedCats.Where(c => counts.ContainsKey(c.Id)).ToList();
+        }
+        else if (normKind == "live")
         {
             var items = await GetLiveChannelsAsync(sourceId, null, null, cancellationToken, userId).ConfigureAwait(false);
             foreach (var it in items)
@@ -67,9 +73,12 @@ public sealed partial class SourceCatalogService
                 .ToList();
         }
 
-        var vitems = normKind == "series"
-            ? await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false)
-            : await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false);
+        var vitems = normKind switch
+        {
+            "series" => await GetSeriesItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false),
+            "audio" => await GetMusicItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false),
+            _ => await GetVodItemsAsync(sourceId, categoryId, null, cancellationToken, userId).ConfigureAwait(false)
+        };
 
         return vitems
             .Select(i => (object)new { id = i.Id, name = i.Name, categoryId = i.CategoryId, year = i.Year, kind = normKind })
@@ -86,26 +95,18 @@ public sealed partial class SourceCatalogService
         var normKind = NormalizeKind(kind);
         if (normKind == "live")
         {
-            IReadOnlyList<SourceChannelDto> list;
-            if (source.Type == IptvSourceType.M3u)
-                list = (await GetM3uCatalogCachedAsync(source, cancellationToken).ConfigureAwait(false)).Channels;
-            else if (source.Type == IptvSourceType.Xtream)
-                list = await GetCachedAsync(source, "live:all", () => _xtreamClient.GetLiveStreamsAsync(source, null, cancellationToken)).ConfigureAwait(false);
-            else if (source.Type == IptvSourceType.Stalker && _stalkerClient is not null)
-                list = await GetCachedAsync(source, "live:all", () => _stalkerClient.GetLiveChannelsAsync(source, cancellationToken)).ConfigureAwait(false);
-            else if (IsRadioSource(source))
-                list = (await GetCachedAsync(source, "radio:catalog", () => _radioClient.GetCatalogAsync(source, cancellationToken: cancellationToken)).ConfigureAwait(false)).Channels;
-            else
-                return [];
-
-            return list
+            return (await GetRawLiveChannelsAsync(source, cancellationToken).ConfigureAwait(false))
                 .Where(c => string.IsNullOrWhiteSpace(categoryId) || string.Equals(c.CategoryId, categoryId, StringComparison.OrdinalIgnoreCase))
                 .Select(c => (object)new { id = c.Id, name = c.Name, categoryId = c.CategoryId, number = c.Number, kind = "live" })
                 .ToList();
         }
 
         IReadOnlyList<SourceVodItemDto> vlist;
-        if (normKind == "series")
+        if (normKind == "audio")
+        {
+            vlist = await GetRawMusicItemsAsync(source, cancellationToken).ConfigureAwait(false);
+        }
+        else if (normKind == "series")
         {
             vlist = source.Type == IptvSourceType.Xtream
                 ? await GetCachedAsync(source, "series:all", () => _xtreamClient.GetSeriesAsync(source, null, cancellationToken)).ConfigureAwait(false)
@@ -141,7 +142,8 @@ public sealed partial class SourceCatalogService
     {
         static bool ConcernsSeries(List<string>? ids) => ids?.Any(id =>
             !id.StartsWith("live:", StringComparison.OrdinalIgnoreCase)
-            && !id.StartsWith("vod:", StringComparison.OrdinalIgnoreCase)) ?? false;
+            && !id.StartsWith("vod:", StringComparison.OrdinalIgnoreCase)
+            && !id.StartsWith("audio:", StringComparison.OrdinalIgnoreCase)) ?? false;
 
         return !string.IsNullOrWhiteSpace(source.IncludeCategories)
             || !string.IsNullOrWhiteSpace(source.ExcludeCategories)

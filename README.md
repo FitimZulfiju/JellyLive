@@ -9,7 +9,8 @@
   <a href="docs/PLUGIN.md">Plugin Docs</a> &nbsp;·&nbsp;
   <a href="docs/USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
   <a href="docs/ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
-  <a href="docs/DEVELOPMENT.md">Development</a>
+  <a href="docs/DEVELOPMENT.md">Development</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -33,6 +34,7 @@
 - **Direct IPTV Sources:** **M3U**, **Xtream Codes**, and **Stalker Portal (MAC)** with auto-detect, editing, per-user category/channel filtering, and optional PIN lock.
 - **Native Jellyfin Integration:** Single-DLL `.NET 10` plugin injected cleanly via **File Transformation** — automatically enables Jellyfin's native **Live TV** view when direct sources exist and no native tuner is configured (with zero Jellyfin core modifications or heavy guide imports).
 - **Live TV, EPG & VOD:** Persistent top-bar **Favorites** & **Recent** buttons opening one unified grouped screen (with individual, per-group, and clear-all delete controls), consistent **List | Grid | Compact** layouts across Live TV & VOD, `60`-item pagination (`Show more` / `Show all`), clean `E01 · Title` episodes with top Season selector chips, and iOS/Safari HLS remux fallback.
+- **Radio & Music:** The radio stations and music channels of a provider get their own list next to Movies and Series, with favorites, recents, and a filter, and play in the audio player with song title, genre, format, and bitrate, as far as the station sends them, and the current and next program if the provider has a guide. The list shows the sound details of stations you have already played.
 - **Program Info:** What is on now and next, with episode title, season and episode number, time left, and the full description, as far as the guide has them, plus picture and cast from TMDB when a key is set and the match is clear.
 - **Watched Marks:** Movies and episodes are marked as watched per user, automatically near the end or by hand, also for a whole season or series.
 - **Title Details:** Plot, cast, crew, rating, trailer, and video and audio quality of movies and series in one popup, from the provider and, with an optional key, from TMDB.
@@ -59,6 +61,7 @@ If you don't see all of your channels in the EPG tab, click/tap the **EPG** tab 
 - **PIN lock:** After several wrong PINs in a row, the filter PIN is locked for a few minutes.
 - **Source Views:** Users with an assigned view only reach what that view shows, also for guides, episodes, and copied stream links.
 - **Favorites & Recent are per user and per source:** The last 50 watched items are kept for each source. Switching sources shows only that source's favorites and recently watched history — items aren't lost if the list looks empty on another source.
+- **Switching sources clears the search and the filters** of the sort menu (*With EPG only*, *Favorites only*, rating), so that they don't hide the lists of the new source. The sort order stays.
 - **Mobile search:** On mobile/phone, the redundant top-bar search icon is hidden — use the **search button in the list header** right above the channels/VOD list.
 - **Mobile VOD counts:** On mobile/phone, the count badge is hidden on the bottom **VOD** button to keep the bar clean — open the **VOD** menu or check the list header pill to see full counts.
 - **After updating:** Hard-refresh (`Ctrl+Shift+R`, or clear mobile browser cache once) so the updated Web UI CSS/JS loads immediately.

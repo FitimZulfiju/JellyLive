@@ -98,22 +98,26 @@ public sealed class StreamController : ControllerBase
         [FromQuery] string? ext,
         CancellationToken cancellationToken)
     {
-        string? targetUrl;
-        string? userAgent;
-        try
-        {
-            (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            return Ok(new { liveInfo = (string?)null, stationName = (string?)null, genre = (string?)null, bitrateKbps = (int?)null, codec = (string?)null, streamUrl = (string?)null });
-        }
-        if (string.IsNullOrWhiteSpace(targetUrl))
+        if (await GetAllowedSourceAsync(sourceId, kind, itemId, cancellationToken).ConfigureAwait(false) is not { } source)
         {
             return NotFound();
         }
 
-        var icy = await _proxy.FetchIcyMetadataAsync(targetUrl, cancellationToken, userAgent).ConfigureAwait(false);
+        // The stream that is playing knows it all. Only stations outside a provider account may be asked separately.
+        var icy = GetStationKey(sourceId, kind, itemId) is { } key ? _proxy.GetPlayingStationInfo(key) : null;
+        if (icy is null && source.Type is IptvSourceType.M3u or IptvSourceType.Custom)
+        {
+            try
+            {
+                var (targetUrl, userAgent, _) = await ResolveTargetAsync(sourceId, kind, itemId, ext, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(targetUrl)) icy = await _proxy.FetchIcyMetadataAsync(targetUrl, cancellationToken, userAgent).ConfigureAwait(false);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Nothing is known then
+            }
+        }
+        icy ??= StreamProxyService.IcyMetadataResult.None;
         return Ok(new
         {
             liveInfo = icy.LiveInfo,
@@ -121,7 +125,9 @@ public sealed class StreamController : ControllerBase
             genre = icy.Genre,
             bitrateKbps = icy.BitrateKbps,
             codec = icy.Codec,
-            streamUrl = icy.StreamUrl
+            streamUrl = icy.StreamUrl,
+            sampleRateHz = icy.SampleRateHz,
+            channels = icy.Channels
         });
     }
 
@@ -174,8 +180,11 @@ public sealed class StreamController : ControllerBase
             return;
         }
 
-        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders, durKey).ConfigureAwait(false);
+        await _proxy.ProxyAsync(HttpContext, targetUrl, cancellationToken, userAgent, extraHeaders, durKey, GetStationKey(sourceId, kind, itemId)).ConfigureAwait(false);
     }
+
+    private string? GetStationKey(string sourceId, string kind, string itemId) =>
+        string.Equals(kind.Trim(), "live", StringComparison.OrdinalIgnoreCase) ? HlsSessionKey(sourceId, kind, itemId, null) : null;
 
     private static int ResolveErrorStatus(HttpRequestException ex)
         => ex.StatusCode is { } status ? StreamProxyService.ClientStatusCode((int)status) : StatusCodes.Status502BadGateway;
@@ -323,7 +332,7 @@ public sealed class StreamController : ControllerBase
 
         var basePath = $"{Request.PathBase}/JellyLive/stream/hls-seg";
         var (playlist, error) = await _proxy.GetOrStartHlsRemuxPlaylistAsync(
-            sessionKey, targetUrl, userAgent, basePath, cancellationToken, convertPicture).ConfigureAwait(false);
+            sessionKey, targetUrl, userAgent, basePath, cancellationToken, convertPicture, GetStationKey(sourceId, kind, itemId)).ConfigureAwait(false);
         if (string.IsNullOrEmpty(playlist))
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = error ?? "Failed to start HLS remux." });
@@ -377,6 +386,7 @@ public sealed class StreamController : ControllerBase
             return;
         }
 
-        await _proxy.ProxyAsync(HttpContext, url, cancellationToken, userAgent, extraHeaders).ConfigureAwait(false);
+        await _proxy.ProxyAsync(
+            HttpContext, url, cancellationToken, userAgent, extraHeaders, stationKey: _proxy.StationKeyOfToken(token), isStationPiece: true).ConfigureAwait(false);
     }
 }

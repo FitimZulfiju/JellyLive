@@ -2,13 +2,47 @@
   const SOURCE_TITLES = {
     vod: { items: "directVodAllItems", total: "directVodTotal", cachedItems: "vodAllItems", cachedTotal: "vodTotal" },
     series: { items: "directSeriesAllItems", total: "directSeriesTotal", cachedItems: "seriesAllItems", cachedTotal: "seriesTotal" },
+    audio: { items: "directMusicAllItems", total: "directMusicTotal", cachedItems: "musicAllItems", cachedTotal: "musicTotal" },
   };
+  const MUSIC_LIBRARY_ID = "__DIRECT_MUSIC__";
 
-  // "vod" or "series" for the Movies and Series tabs of a source, otherwise empty
+  // "vod", "series" or "audio" for the Movies, Series and Radio & Music tabs of a source, otherwise empty
   function activeTitleKind() {
     if (!isDirectSourceActive()) return "";
-    if (state.vodLibraryId === "__DIRECT_VOD__") return "vod";
-    return state.vodLibraryId === "__DIRECT_SERIES__" ? "series" : "";
+    return { __DIRECT_VOD__: "vod", __DIRECT_SERIES__: "series", [MUSIC_LIBRARY_ID]: "audio" }[state.vodLibraryId] || "";
+  }
+
+  function clearSourceTitles() {
+    for (const keys of Object.values(SOURCE_TITLES)) {
+      state[keys.items] = [];
+      state[keys.total] = 0;
+    }
+  }
+
+  function titleKindLabel(sourceId, kind) {
+    if (kind === "audio") return "Radio & Music";
+    return kind === "series" ? "Series" : isCustomSource(sourceById(sourceId)) ? "Music" : "Movies";
+  }
+
+  // A radio station or music channel: plays like a live channel, but in the audio player
+  function isStation(item) {
+    return item?.Type === "Audio" && item.__ext === "live";
+  }
+
+  function toStation(channel) {
+    return {
+      Id: channel.Id,
+      Name: channel.Name,
+      Type: "Audio",
+      ProductionYear: channel.__category || "Radio",
+      __sourceId: channel.__sourceId,
+      __posterUrl: channel.__logoUrl || "",
+      __ext: "live",
+      __codec: channel.__codec,
+      __bitrateKbps: channel.__bitrateKbps,
+      __tags: channel.__tags,
+      __country: channel.__country,
+    };
   }
 
   function sourceTitlesUrl(sourceId, kind, page) {
@@ -17,7 +51,7 @@
 
   // The titles of a server answer in the shape of Jellyfin items, without the ones already in "seen"
   function readSourceTitles(res, sourceId, kind, seen = new Set()) {
-    const type = kind === "series" ? "Series" : isCustomSource(sourceById(sourceId)) ? "Audio" : "Movie";
+    const type = kind === "series" ? "Series" : kind === "audio" || isCustomSource(sourceById(sourceId)) ? "Audio" : "Movie";
     const items = [];
     for (const raw of res?.items || []) {
       const id = raw.id ?? raw.Id;
@@ -27,7 +61,8 @@
         Id: id,
         Name: raw.name ?? raw.Name ?? "Untitled",
         Type: type,
-        ProductionYear: raw.year ?? raw.Year ?? "",
+        // The line under the name: a station has no year, but a category
+        ProductionYear: (kind === "audio" ? raw.genre ?? raw.Genre : raw.year ?? raw.Year) ?? "",
         CommunityRating: raw.rating ?? raw.Rating ?? null,
         Overview: raw.plot ?? raw.Plot ?? "",
         __sourceId: sourceId,
@@ -60,13 +95,14 @@
     state.vodPrefetchPromises ||= new Map();
     const key = `${sourceId}:${kind}`;
     if (state[keys.items].length || state.vodPrefetchPromises.has(key)) return;
-    const promise = apiJson(sourceTitlesUrl(sourceId, kind, 1), { silent: true })
+    const promise = apiJson(sourceTitlesUrl(sourceId, kind, 1), { silent: true, signal: sourceSignal() })
       .then((res) => {
         if (!isCurrent()) return;
         const items = readSourceTitles(res, sourceId, kind);
         if (!state[keys.items].length) state[keys.items] = items;
         state[keys.total] = Math.max(state[keys.total], Number(res?.totalItems ?? 0), state[keys.items].length);
         cacheSourceTitles(sourceId, kind);
+        if (kind === "audio") addMusicLibrary();
         renderVodToolbar();
       })
       .catch(() => { /* silent prefetch */ })
@@ -74,21 +110,58 @@
     state.vodPrefetchPromises.set(key, promise);
   }
 
+  // A new list (reset) takes the place of one that is still loading; "Show more" waits for it
   async function loadVodItems(reset = false, pageSize = 60, forceRefresh = false) {
-    if (state.vodLoading) return;
+    if (state.vodLoading && !reset) return;
+    const seq = ++state.vodReqSeq;
+    const sourceId = state.activeSourceId;
+    const isOutdated = () => seq !== state.vodReqSeq || sourceId !== state.activeSourceId;
     if (isUnifiedBucket()) {
+      state.vodLoading = false;
+      clearActivity("vod-load");
       showUnifiedBucket();
       return;
     }
-    await loadVodLibraries();
-    if (!state.vodLibraryId) {
-      const listEl = rootEl?.querySelector("#lf-vod-list");
-      if (listEl) listEl.innerHTML = `<div style="color:var(--lf-muted);padding:0.75rem;">No Movie or Series libraries available for this source.</div>`;
-      return;
+    state.vodLoading = true;
+    const listEl = rootEl?.querySelector("#lf-vod-list");
+    if (reset && listEl) listEl.innerHTML = renderVodSkeletonHtml(12);
+    try {
+      await loadVodLibraries(isOutdated);
+      if (isOutdated()) return;
+      if (!state.vodLibraryId) {
+        if (listEl) listEl.innerHTML = `<div style="color:var(--lf-muted);padding:0.75rem;">This source has no movies, series, or radio stations.</div>`;
+        renderVodToolbar();
+        return;
+      }
+      const kind = activeTitleKind();
+      if (kind) await loadSourceTitles(kind, reset, pageSize, forceRefresh, isOutdated);
+      else await loadLibraryTitles(reset, pageSize, isOutdated);
+    } catch {
+      if (isOutdated()) return;
+      if (reset) {
+        state.vodItems = [];
+        state.vodTotal = 0;
+      }
+      renderVodList();
+      if (!state.vodItems.length) showVodError();
+    } finally {
+      if (seq === state.vodReqSeq) {
+        state.vodLoading = false;
+        clearActivity("vod-load");
+      }
     }
-    const kind = activeTitleKind();
-    if (kind) await loadSourceTitles(kind, reset, pageSize, forceRefresh);
-    else await loadLibraryTitles(reset, pageSize);
+  }
+
+  function showVodError() {
+    const listEl = rootEl?.querySelector("#lf-vod-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<div style="color:var(--lf-muted);padding:0.75rem;">This list could not be loaded.</div>`;
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "lf-btn";
+    retryBtn.textContent = "Try again";
+    retryBtn.addEventListener("click", () => void loadVodItems(true, 60, true));
+    listEl.append(retryBtn);
   }
 
   // Favorites and Recent: channels and titles together, all from this device
@@ -123,7 +196,7 @@
   // Search, rating, and favorites filters work on the titles loaded so far
   function showSourceTitles(kind, reset, pageSize, totalOverride) {
     const q = state.search.trim().toLowerCase();
-    const minR = Number(state.vodMinRating) || 0;
+    const minR = kind === "audio" ? 0 : Number(state.vodMinRating) || 0; // stations have no rating
     let filtered = state[SOURCE_TITLES[kind].items];
     if (q) filtered = filtered.filter((i) => (i.Name || "").toLowerCase().includes(q));
     if (minR > 0) filtered = filtered.filter((i) => getVodRating(i) >= minR);
@@ -137,58 +210,37 @@
     renderVodList();
   }
 
-  async function loadSourceTitles(kind, reset, pageSize, forceRefresh) {
+  async function loadSourceTitles(kind, reset, pageSize, forceRefresh, isOutdated) {
     const keys = SOURCE_TITLES[kind];
     const sourceId = state.activeSourceId;
-    const seq = ++state.vodReqSeq;
-    const isOutdated = () => seq !== state.vodReqSeq || sourceId !== state.activeSourceId;
-    const label = kind === "series" ? "Series" : isCustomSource(sourceById(sourceId)) ? "Music" : "Movies";
-    const listEl = rootEl?.querySelector("#lf-vod-list");
-    state.vodLoading = true;
-    if (reset && listEl) {
-      listEl.innerHTML = renderVodSkeletonHtml(12);
-    }
+    const label = titleKindLabel(sourceId, kind);
     setActivity("vod-load", `Loading ${label}…`, `Loading ${label} from source…`);
-    try {
-      if (!forceRefresh && !state[keys.items].length) {
-        const inflight = state.vodPrefetchPromises?.get(`${sourceId}:${kind}`);
-        if (inflight) {
-          await inflight;
-          if (isOutdated()) return;
-        }
-      }
+    if (!forceRefresh && !state[keys.items].length) {
+      await state.vodPrefetchPromises?.get(`${sourceId}:${kind}`);
+      if (isOutdated()) return;
+    }
 
-      if (forceRefresh || !state[keys.items].length) {
-        const res = await apiJson(sourceTitlesUrl(sourceId, kind, 1));
-        if (isOutdated()) return;
-        state[keys.items] = readSourceTitles(res, sourceId, kind);
-        state[keys.total] = res?.totalItems ?? state[keys.items].length;
-        cacheSourceTitles(sourceId, kind);
-        showSourceTitles(kind, reset, pageSize, state[keys.total]);
-        // The other tab (Movies <-> Series) next, so its count is there as well
-        const otherKind = kind === "series" ? "vod" : "series";
-        if (state.vodLibraries.some((l) => l.__directKind === otherKind) && !(state[SOURCE_TITLES[otherKind].total] > 0)) {
+    if (forceRefresh || !state[keys.items].length) {
+      const res = await apiJson(sourceTitlesUrl(sourceId, kind, 1), { signal: sourceSignal() });
+      if (isOutdated()) return;
+      state[keys.items] = readSourceTitles(res, sourceId, kind);
+      state[keys.total] = res?.totalItems ?? state[keys.items].length;
+      cacheSourceTitles(sourceId, kind);
+      showSourceTitles(kind, reset, pageSize, state[keys.total]);
+      // The other tabs next, so their counts are there as well
+      for (const otherKind of Object.keys(SOURCE_TITLES)) {
+        if (otherKind !== kind && state.vodLibraries.some((l) => l.__directKind === otherKind) && !(state[SOURCE_TITLES[otherKind].total] > 0)) {
           prefetchSourceTitles(sourceId, otherKind, () => sourceId === state.activeSourceId);
         }
-        return;
       }
-
-      if (!reset && !state.search.trim() && state[keys.items].length < (state[keys.total] || 0)) {
-        const isComplete = await loadMoreSourceTitles(sourceId, kind, state.vodItems.length + pageSize, isOutdated);
-        if (!isComplete) return;
-      }
-      showSourceTitles(kind, reset, pageSize, state[keys.total] || state[keys.items].length);
-    } catch {
-      if (seq !== state.vodReqSeq) return;
-      state.vodItems = [];
-      state.vodTotal = 0;
-      renderVodList();
-    } finally {
-      if (seq === state.vodReqSeq) {
-        state.vodLoading = false;
-        clearActivity("vod-load");
-      }
+      return;
     }
+
+    if (!reset && !state.search.trim() && state[keys.items].length < (state[keys.total] || 0)) {
+      const isComplete = await loadMoreSourceTitles(sourceId, kind, state.vodItems.length + pageSize, isOutdated);
+      if (!isComplete) return;
+    }
+    showSourceTitles(kind, reset, pageSize, state[keys.total] || state[keys.items].length);
   }
 
   // Returns false when the user has moved on to something else in the meantime
@@ -199,7 +251,7 @@
     for (let tries = 0; tries < 20; tries++, page++) {
       const loaded = state[keys.items].length;
       if (loaded >= targetCount || loaded >= (state[keys.total] || Infinity)) break;
-      const res = await apiJson(sourceTitlesUrl(sourceId, kind, page), { silent: true });
+      const res = await apiJson(sourceTitlesUrl(sourceId, kind, page), { silent: true, signal: sourceSignal() });
       if (isOutdated()) return false;
       const added = readSourceTitles(res, sourceId, kind, seen);
       if (added.length) {
@@ -215,47 +267,36 @@
   }
 
   // Movies, series, and other titles of a Jellyfin library
-  async function loadLibraryTitles(reset, pageSize) {
+  async function loadLibraryTitles(reset, pageSize, isOutdated) {
     if (reset) {
       state.vodStartIndex = 0;
       state.vodItems = [];
     }
-
-    const listEl = rootEl?.querySelector("#lf-vod-list");
-    state.vodLoading = true;
-    if (reset && listEl) {
-      listEl.innerHTML = renderVodSkeletonHtml(12);
-    }
     setActivity("vod-load", "Loading VOD…", "Loading Movies & Series…");
-    try {
-      const api = getApi();
-      const userId = api?.getCurrentUserId?.();
-      const q = state.search.trim();
-      const activeLib = state.vodLibraries.find((l) => l.Id === state.vodLibraryId);
-      const params = new URLSearchParams({
-        ParentId: state.vodLibraryId,
-        Recursive: "true",
-        IncludeItemTypes: vodIncludeTypesForLibrary(activeLib),
-        SortBy: q ? "SortName" : "DateCreated,SortName",
-        SortOrder: q ? "Ascending" : "Descending",
-        StartIndex: String(state.vodStartIndex),
-        Limit: String(pageSize),
-        Fields: "Overview,ProductionYear,CommunityRating,Artists,AlbumArtist,Album,Genres,RunTimeTicks,MediaStreams",
-      });
-      if (q) params.set("SearchTerm", q);
+    const userId = getApi()?.getCurrentUserId?.();
+    const q = state.search.trim();
+    const activeLib = state.vodLibraries.find((l) => l.Id === state.vodLibraryId);
+    const params = new URLSearchParams({
+      ParentId: state.vodLibraryId,
+      Recursive: "true",
+      IncludeItemTypes: vodIncludeTypesForLibrary(activeLib),
+      SortBy: q ? "SortName" : "DateCreated,SortName",
+      SortOrder: q ? "Ascending" : "Descending",
+      StartIndex: String(state.vodStartIndex),
+      Limit: String(pageSize),
+      Fields: "Overview,ProductionYear,CommunityRating,Artists,AlbumArtist,Album,Genres,RunTimeTicks,MediaStreams",
+    });
+    if (q) params.set("SearchTerm", q);
 
-      const res = await apiJson(`Users/${encodeURIComponent(userId)}/Items?${params.toString()}`);
-      const items = res?.Items || [];
-      for (const item of items) state.nativePlayed.delete(String(item.Id));
-      state.vodTotal = res?.TotalRecordCount ?? items.length;
-      state.vodItems = reset ? items : [...state.vodItems, ...items];
-      state.vodStartIndex = state.vodItems.length;
-      renderVodToolbar();
-      renderVodList();
-    } finally {
-      state.vodLoading = false;
-      clearActivity("vod-load");
-    }
+    const res = await apiJson(`Users/${encodeURIComponent(userId)}/Items?${params.toString()}`, { signal: sourceSignal() });
+    if (isOutdated()) return;
+    const items = res?.Items || [];
+    for (const item of items) state.nativePlayed.delete(String(item.Id));
+    state.vodTotal = res?.TotalRecordCount ?? items.length;
+    state.vodItems = reset ? items : [...state.vodItems, ...items];
+    state.vodStartIndex = state.vodItems.length;
+    renderVodToolbar();
+    renderVodList();
   }
 
   async function loadAllVodItems() {

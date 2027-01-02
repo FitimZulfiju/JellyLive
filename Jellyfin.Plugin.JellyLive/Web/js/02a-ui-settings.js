@@ -4,8 +4,13 @@
     return `jellylive:vod-view:${uid}:${libId}`;
   }
 
+  // Stations have small logos instead of posters
+  function defaultVodViewMode(libId) {
+    return isUnifiedBucket(libId) || libId === MUSIC_LIBRARY_ID ? "list" : "grid";
+  }
+
   function getVodViewMode(libId = state.vodLibraryId) {
-    const fallback = isUnifiedBucket(libId) ? "list" : "grid";
+    const fallback = defaultVodViewMode(libId);
     try {
       const val = localStorage.getItem(vodViewModeKey(libId));
       return val === "list" || val === "grid" || val === "compact" ? val : fallback;
@@ -15,7 +20,7 @@
   }
 
   function applyVodViewMode(mode, libId = state.vodLibraryId) {
-    const fallback = isUnifiedBucket(libId) ? "list" : "grid";
+    const fallback = defaultVodViewMode(libId);
     const resolved = mode === "list" || mode === "grid" || mode === "compact" ? mode : fallback;
     const listEl = rootEl?.querySelector("#lf-vod-list");
     if (listEl) {

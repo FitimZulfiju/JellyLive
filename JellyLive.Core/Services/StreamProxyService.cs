@@ -47,14 +47,16 @@ public sealed partial class StreamProxyService
     public static int ClientStatusCode(int providerStatus)
         => providerStatus == StatusCodes.Status407ProxyAuthenticationRequired ? StatusCodes.Status403Forbidden : providerStatus;
 
-    public string RegisterSegmentToken(string absoluteUrl, string? userAgent = null, IReadOnlyDictionary<string, string>? extraHeaders = null)
+    public string RegisterSegmentToken(string absoluteUrl, string? userAgent = null, IReadOnlyDictionary<string, string>? extraHeaders = null, string? stationKey = null)
     {
         PruneExpiredTokens();
         var hash = HMACSHA256.HashData(_hmacKey, Encoding.UTF8.GetBytes(absoluteUrl));
         var token = Convert.ToHexString(hash)[..24].ToLowerInvariant();
-        _tokens[token] = new TokenEntry(absoluteUrl, string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim(), extraHeaders, DateTimeOffset.UtcNow.Add(TokenTtl));
+        _tokens[token] = new TokenEntry(absoluteUrl, string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim(), extraHeaders, DateTimeOffset.UtcNow.Add(TokenTtl), stationKey);
         return token;
     }
+
+    public string? StationKeyOfToken(string token) => _tokens.TryGetValue(token, out var entry) ? entry.StationKey : null;
 
     public bool TryResolveToken(string token, out string url)
         => TryResolveToken(token, out url, out _, out _);
@@ -86,7 +88,9 @@ public sealed partial class StreamProxyService
         CancellationToken cancellationToken = default,
         string? userAgent = null,
         IReadOnlyDictionary<string, string>? extraHeaders = null,
-        string? durationCacheKey = null)
+        string? durationCacheKey = null,
+        string? stationKey = null,
+        bool isStationPiece = false)
     {
         var ua = EffectiveUserAgent(userAgent);
         var currentUrl = targetUrl;
@@ -113,6 +117,7 @@ public sealed partial class StreamProxyService
                 {
                     req.Headers.Range = parsedRange;
                 }
+                if (stationKey is not null && !isStationPiece) req.Headers.TryAddWithoutValidation(IcyRequestHeader, "1");
 
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(30);
@@ -204,15 +209,28 @@ public sealed partial class StreamProxyService
                 || pathLower.EndsWith(".m3u", StringComparison.Ordinal)
                 || contentType.Contains("mpegurl", StringComparison.Ordinal);
 
+            byte[] firstBytes = [];
             if (maybePlaylist && response.IsSuccessStatusCode && !HttpMethods.IsHead(httpContext.Request.Method))
             {
-                var rawBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-                if (rawBytes.Length <= MaxPlaylistBytes)
+                // Some providers answer with the channel itself, which never ends, so only a real playlist is read as a whole
+                var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                firstBytes = new byte[32];
+                var count = await body.ReadAtLeastAsync(firstBytes, firstBytes.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+                firstBytes = firstBytes[..count];
+                var isPlaylist = Encoding.UTF8.GetString(firstBytes).TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase);
+                if (isPlaylist)
                 {
-                    var rawText = Encoding.UTF8.GetString(rawBytes);
-                    var output = rawText.TrimStart().StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase)
-                        ? RewriteHlsPlaylist(rawText, currentUrl, url => $"/JellyLive/stream/seg/{RegisterSegmentToken(url, ua, extraHeaders)}")
-                        : rawText;
+                    using var whole = new MemoryStream();
+                    whole.Write(firstBytes);
+                    await body.CopyToAsync(whole, cancellationToken).ConfigureAwait(false);
+                    firstBytes = whole.ToArray();
+                }
+                if (isPlaylist && firstBytes.Length <= MaxPlaylistBytes)
+                {
+                    var output = RewriteHlsPlaylist(
+                        Encoding.UTF8.GetString(firstBytes),
+                        currentUrl,
+                        url => $"/JellyLive/stream/seg/{RegisterSegmentToken(url, ua, extraHeaders, stationKey)}");
 
                     var outBytes = Encoding.UTF8.GetBytes(output);
                     httpContext.Response.StatusCode = StatusCodes.Status200OK;
@@ -236,7 +254,8 @@ public sealed partial class StreamProxyService
                 _ => contentType
             };
 
-            if (response.Content.Headers.ContentLength.HasValue)
+            var (stationInfo, titleDistance) = stationKey is null || isStationPiece ? (IcyMetadataResult.None, 0) : ReadStationHeaders(response);
+            if (response.Content.Headers.ContentLength.HasValue && titleDistance == 0)
             {
                 httpContext.Response.ContentLength = response.Content.Headers.ContentLength.Value;
             }
@@ -252,6 +271,20 @@ public sealed partial class StreamProxyService
             if (!HttpMethods.IsHead(httpContext.Request.Method))
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                if (stationKey is not null)
+                {
+                    var station = isStationPiece ? ContinueStation(stationKey) : StartStation(stationKey, stationInfo);
+                    try
+                    {
+                        await CopyStationAsync(firstBytes, stream, httpContext.Response.Body, titleDistance, station, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        if (!isStationPiece) EndStation(stationKey, station);
+                    }
+                    return;
+                }
+                await httpContext.Response.Body.WriteAsync(firstBytes, cancellationToken).ConfigureAwait(false);
                 await stream.CopyToAsync(httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -294,11 +327,7 @@ public sealed partial class StreamProxyService
                 return trimmed;
             }
 
-            if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs))
-            {
-                return urlWrapper(abs.AbsoluteUri);
-            }
-
+            // Always from the playlist's own address: on Linux "/a.ts" alone counts as the absolute file file:///a.ts
             return Uri.TryCreate(baseUri, trimmed, out var resolved)
                 ? urlWrapper(resolved.AbsoluteUri)
                 : trimmed;
@@ -348,7 +377,7 @@ public sealed partial class StreamProxyService
         }
     }
 
-    private sealed record TokenEntry(string Url, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders, DateTimeOffset ExpiresAt);
+    private sealed record TokenEntry(string Url, string? UserAgent, IReadOnlyDictionary<string, string>? ExtraHeaders, DateTimeOffset ExpiresAt, string? StationKey);
 
     [GeneratedRegex(@"URI=""([^""]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex UriAttrRegex();

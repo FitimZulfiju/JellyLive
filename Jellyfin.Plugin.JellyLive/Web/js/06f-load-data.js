@@ -15,6 +15,7 @@
     if (!api || !userId) return;
 
     state.loading = true;
+    const seq = state.sourceSwitchSeq; // the user may choose another source while this is loading
     setActivity("bootstrap", "Loading channels…", "Loading Live TV channels & categories…");
     if (!state.bootstrapped) {
       setGlobalLoading(true, "Loading Live TV channels & categories…");
@@ -42,15 +43,27 @@
         ...(state.jfChannels.length > 0 ? ["__JELLYFIN__"] : []),
         ...state.sources.map((s) => s.id ?? s.Id),
       ];
-      await chooseActiveSource(savedSourceId, availableIds);
+      state.bootstrapped = true;
+      if (seq !== state.sourceSwitchSeq && availableIds.includes(state.activeSourceId)) {
+        // switchActiveSource() already shows the source that was chosen in the meantime
+        renderSourceSelector();
+        if (!isDirectSourceActive()) {
+          state.channels = state.jfChannels;
+          renderCategories();
+          renderChannels();
+        }
+        return;
+      }
+      chooseActiveSource(savedSourceId, availableIds);
       renderSourceSelector();
 
+      const loadSeq = state.sourceSwitchSeq;
       if (sourceById(state.activeSourceId)) {
         await loadDirectSourceChannels(state.activeSourceId);
       } else {
         state.channels = state.jfChannels;
       }
-      state.bootstrapped = true;
+      if (loadSeq !== state.sourceSwitchSeq) return;
       syncSourceTabVisibility();
       const onlyTab = onlyTabOfSource(sourceById(state.activeSourceId));
       if (onlyTab && state.activeTab !== onlyTab) {
@@ -61,7 +74,9 @@
       renderChannels();
       if (state.activeTab === TAB_EPG) void renderEpgGrid(EPG_PAGE_SIZE);
       if (state.activeTab === TAB_VOD) {
-        if (availableIds.length > 0) void loadVodItems(true);
+        if (availableIds.length > 0) {
+          if (!state.vodLoading) void loadVodItems(true);
+        }
         else { renderVodToolbar(); renderVodList(); }
       }
       if (!state.selectedChannelId) renderNowBar(null);
@@ -128,7 +143,7 @@
   }
 
   // The source the user chose last if it still exists, otherwise Jellyfin's Live TV or the first source
-  async function chooseActiveSource(savedId, availableIds) {
+  function chooseActiveSource(savedId, availableIds) {
     const prevId = state.activeSourceId;
     let localId = null;
     try { localId = localStorage.getItem(activeSourceKey()); } catch { /* noop */ }
@@ -139,11 +154,10 @@
     }
 
     if (prevId === state.activeSourceId && availableIds.length > 0) return;
-    await stopActiveStream();
-    await stopVodStream();
+    void stopActiveStream();
+    void stopVodStream();
     resetSourceView();
-    state.directVodAllItems = [];
-    state.directSeriesAllItems = [];
+    clearSourceTitles();
     renderVodToolbar();
     renderVodList();
   }

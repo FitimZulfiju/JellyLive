@@ -93,6 +93,38 @@ public sealed partial class StreamProxyService
         }
     }
 
+    private async Task ReadFfmpegOutputAsync(TextReader output, string sessionKey, string targetUrl, string? stationKey)
+    {
+        var station = stationKey is null ? null : StartStation(stationKey, IcyMetadataResult.None);
+        var problems = new StringBuilder();
+        var isInput = true;
+        try
+        {
+            while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                isInput &= !line.Contains("Output #0", StringComparison.Ordinal);
+                if (line.Contains("[warning]", StringComparison.Ordinal) || line.Contains("[error]", StringComparison.Ordinal) || line.Contains("[fatal]", StringComparison.Ordinal))
+                {
+                    if (problems.Length < 800) problems.AppendLine(line);
+                }
+                else if (station is not null && (isInput || line.Contains("Metadata update for", StringComparison.Ordinal)))
+                {
+                    station.Info = WithFfmpegLine(station.Info, line);
+                }
+            }
+        }
+        catch { /* the conversion was ended */ }
+        finally
+        {
+            if (station is not null) EndStation(stationKey!, station);
+        }
+        if (problems.Length > 0)
+        {
+            // The address holds the login of the provider account
+            _logger?.LogWarning("JellyLive HLS remux stderr ({Key}): {Err}", sessionKey, problems.Replace(targetUrl, RedactedHost(targetUrl)).ToString());
+        }
+    }
+
     /// <param name="convertPicture">
     /// Also converts the picture, for channels whose picture the browser can't decode, such as interlaced H.264 without
     /// key frames or HEVC. This needs much more processor time than copying it.
@@ -103,7 +135,8 @@ public sealed partial class StreamProxyService
         string? userAgent,
         string segmentBasePath,
         CancellationToken cancellationToken,
-        bool convertPicture = false)
+        bool convertPicture = false,
+        string? stationKey = null)
     {
         PruneHlsSessions();
         var ffmpegPath = FindToolPath("ffmpeg");
@@ -146,12 +179,14 @@ public sealed partial class StreamProxyService
                     FileName = ffmpegPath,
                     RedirectStandardOutput = false,
                     RedirectStandardError = true,
+                    StandardErrorEncoding = Encoding.UTF8,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
                 psi.ArgumentList.Add("-hide_banner");
+                psi.ArgumentList.Add("-nostats");
                 psi.ArgumentList.Add("-loglevel");
-                psi.ArgumentList.Add("warning");
+                psi.ArgumentList.Add(stationKey is null ? "level+warning" : "level+verbose"); // song titles are only in the details
                 psi.ArgumentList.Add("-user_agent");
                 psi.ArgumentList.Add(ua);
                 psi.ArgumentList.Add("-reconnect");
@@ -165,7 +200,7 @@ public sealed partial class StreamProxyService
                 psi.ArgumentList.Add("-i");
                 psi.ArgumentList.Add(targetUrl);
                 psi.ArgumentList.Add("-map");
-                psi.ArgumentList.Add("0:v:0");
+                psi.ArgumentList.Add("0:v:0?"); // radio stations have no picture
                 psi.ArgumentList.Add("-map");
                 psi.ArgumentList.Add("0:a:0?");
                 foreach (var arg in HlsPictureArguments(convertPicture))
@@ -198,18 +233,7 @@ public sealed partial class StreamProxyService
                 }
 
                 // Drain stderr asynchronously so ffmpeg never blocks on pipe buffer
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var err = await proc.StandardError.ReadToEndAsync().ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(err))
-                        {
-                            _logger?.LogWarning("JellyLive HLS remux stderr ({Key}): {Err}", sessionKey, err.Length > 800 ? $"{err[..400]} … {err[^400..]}" : err);
-                        }
-                    }
-                    catch { /* ignore */ }
-                });
+                _ = Task.Run(() => ReadFfmpegOutputAsync(proc.StandardError, sessionKey, targetUrl, stationKey));
 
                 sess = new HlsRemuxSession
                 {

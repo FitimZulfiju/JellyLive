@@ -89,16 +89,21 @@
   const isItemDisabled = (kind, id) =>
     ufState.disabledItems.has(catKey(kind, id)) || ufState.disabledItems.has(String(id));
 
+  // What is hidden in Live TV is hidden in Radio & Music too, so it can't be chosen there
+  const withoutHiddenLive = (rows, isHidden) => ufState.kind === "audio" ? rows.filter((r) => !isHidden("live", r.id)) : rows;
+  const HIDDEN_LIVE_NOTE = "Hidden in Live TV, and so here too.";
+
   function renderFilterCats() {
     const list = filterModalEl.querySelector("#lf-flt-cat-list");
     const summary = filterModalEl.querySelector("#lf-flt-cat-summary");
     const q = (filterModalEl.querySelector("#lf-flt-cat-search").value || "").trim().toLowerCase();
-    const cats = ufState.catsByKind[ufState.kind] || [];
+    const allCats = ufState.catsByKind[ufState.kind] || [];
+    const cats = withoutHiddenLive(allCats, isCatDisabled);
     const selectedTotal = cats.filter((c) => !isCatDisabled(ufState.kind, c.id)).length;
     if (summary) summary.textContent = `Total selected: ${selectedTotal.toLocaleString()} / ${cats.length.toLocaleString()}`;
     list.replaceChildren();
     if (!cats.length) {
-      list.innerHTML = `<div class="lf-filter-empty">No categories available.</div>`;
+      list.innerHTML = `<div class="lf-filter-empty">${allCats.length ? HIDDEN_LIVE_NOTE : "No categories available."}</div>`;
       return;
     }
     const shown = q ? cats.filter((c) => String(c.name || "").toLowerCase().includes(q)) : cats;
@@ -158,7 +163,8 @@
       return;
     }
     const cacheKey = `${ufState.kind}:${ufState.selectedCatId}`;
-    const items = ufState.itemsByKey[cacheKey] || [];
+    const allItems = ufState.itemsByKey[cacheKey] || [];
+    const items = withoutHiddenLive(allItems, isItemDisabled);
     allBtn.disabled = !items.length;
     noneBtn.disabled = !items.length;
     searchEl.disabled = !items.length;
@@ -168,7 +174,7 @@
     const shown = q ? items.filter((it) => String(it.name || "").toLowerCase().includes(q)) : items;
     list.replaceChildren();
     if (!shown.length) {
-      list.innerHTML = `<div class="lf-filter-empty">${items.length ? "No matching items." : "No items in this category."}</div>`;
+      list.innerHTML = `<div class="lf-filter-empty">${items.length ? "No matching items." : allItems.length ? HIDDEN_LIVE_NOTE : "No items in this category."}</div>`;
       return;
     }
     const frag = document.createDocumentFragment();
@@ -260,6 +266,7 @@
       const k = b.dataset.fltKind;
       if (k === "vod") b.hidden = !(src?.supportsVod ?? src?.SupportsVod);
       else if (k === "series") b.hidden = !(src?.supportsSeries ?? src?.SupportsSeries);
+      else if (k === "audio") b.hidden = isCustomSource(src);
     }
     let existing = null;
     try {
@@ -295,9 +302,7 @@
     }
     filterModalEl.hidden = false;
     syncThemeFromJellyfin(state.theme);
-    const initialKind = state.activeTab === TAB_VOD
-      ? (state.vodLibraryId === "__DIRECT_SERIES__" ? "series" : "vod")
-      : "live";
+    const initialKind = state.activeTab === TAB_VOD ? activeTitleKind() || "vod" : "live";
     const safeKind = filterModalEl.querySelector(`[data-flt-kind="${initialKind}"]`)?.hidden ? "live" : initialKind;
     await loadFilterCatalog(safeKind);
   }
@@ -350,10 +355,8 @@
         }),
       });
       state.sourceCache.delete(ufState.sourceId);
-      state.directVodAllItems = [];
-      state.directVodTotal = 0;
-      state.directSeriesAllItems = [];
-      state.directSeriesTotal = 0;
+      clearSourceTitles();
+      state.vodItems = []; // loaded again when the tab is opened
       state.epgGridCacheKey = "";
       state.epgGridCachedAt = 0;
       const srcMeta = sourceById(ufState.sourceId);
