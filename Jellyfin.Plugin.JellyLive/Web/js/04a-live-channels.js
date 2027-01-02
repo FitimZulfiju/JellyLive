@@ -414,10 +414,11 @@
     if (btn) btn.hidden = !hasGuide;
   }
 
-  function showProgramInfoButton(channel, now, upcoming) {
-    const btn = rootEl?.querySelector("#lf-btn-program");
+  function showProgramDetails(channel, now, upcoming) {
+    const btn = rootEl?.querySelector("#lf-now-info");
     if (!btn) return;
-    btn.hidden = !now;
+    btn.disabled = !now;
+    btn.title = now ? "About this program" : "";
     btn.onclick = now ? () => openProgramModal(channel, now.program, upcoming) : null;
   }
 
@@ -430,7 +431,7 @@
     if (!chEl || !subEl) return;
     if (!channel) {
       showGuideButton(false);
-      showProgramInfoButton(null);
+      showProgramDetails(null);
       chEl.textContent = "Select a channel to start watching";
       subEl.title = "";
       subEl.textContent = "Use ↑ / ↓ to zap channels, or / to search.";
@@ -439,7 +440,7 @@
     chEl.textContent = `${channel.ChannelNumber || channel.Number ? `#${channel.ChannelNumber || channel.Number} · ` : ""}${channel.Name}`;
     const nowMs = Date.now();
     const { texts, changesAt, now, upcoming } = liveFacts(channel, guide, nowMs);
-    showProgramInfoButton(channel, now, upcoming);
+    showProgramDetails(channel, now, upcoming);
     drawBarFacts(subEl, texts);
     if (changesAt) nowBarTimer = setTimeout(() => renderNowBar(channel, guide), Math.min(changesAt - nowMs + 500, 3600000));
   }

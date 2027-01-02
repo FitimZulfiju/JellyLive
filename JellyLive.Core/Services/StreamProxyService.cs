@@ -185,10 +185,8 @@ public sealed partial class StreamProxyService
                 }
                 var isVodOrEp = httpContext.Request.Path.Value?.Contains("/vod/", StringComparison.OrdinalIgnoreCase) == true
                     || httpContext.Request.Path.Value?.Contains("/episode/", StringComparison.OrdinalIgnoreCase) == true;
-                var isUnsupportedContainer = contentType.Contains("matroska", StringComparison.Ordinal)
-                    || contentType.Contains("x-msvideo", StringComparison.Ordinal);
                 if (isVodOrEp
-                    && isUnsupportedContainer
+                    && NeedsConversion(contentType, httpContext.Request.Query["original"].ToString())
                     && !HttpMethods.IsHead(httpContext.Request.Method)
                     && !string.Equals(httpContext.Request.Query["audio"].ToString(), "aac", StringComparison.OrdinalIgnoreCase)
                     && !string.IsNullOrEmpty(FindToolPath("ffmpeg")))
@@ -311,6 +309,13 @@ public sealed partial class StreamProxyService
             response?.Dispose();
         }
     }
+
+    /// <summary>
+    /// Browsers can't play MKV and AVI, so these are converted. Nobody can jump in the converted stream, which has no length:
+    /// it has to be opened again with "start". Players that can play everything ask for the file as it is with "original=1".
+    /// </summary>
+    public static bool NeedsConversion(string contentType, string? original)
+        => original != "1" && (contentType.Contains("matroska", StringComparison.Ordinal) || contentType.Contains("x-msvideo", StringComparison.Ordinal));
 
     public static string RewriteHlsPlaylist(string playlist, string baseUrl, Func<string, string> urlWrapper)
     {

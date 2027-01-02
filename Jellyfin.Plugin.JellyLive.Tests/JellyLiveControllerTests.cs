@@ -38,6 +38,26 @@ public sealed class JellyLiveControllerTests
         Assert.Equal("image/png", logo.ContentType);
         Assert.True(logo.FileStream.Length > 100);
         logo.FileStream.Dispose();
+
+        foreach (var name in new[] { "symbols", "symbols-more" })
+        {
+            controller.Response.Headers.Clear();
+            var font = Assert.IsType<FileStreamResult>(controller.GetFont(name));
+            Assert.Equal("font/woff2", font.ContentType);
+            Assert.True(font.FileStream.Length > 10000);
+            font.FileStream.Dispose();
+            Assert.Contains($"fonts/{name}.woff2", Encoding.UTF8.GetString(ReadStyles(controller)), StringComparison.Ordinal);
+        }
+
+        Assert.IsType<NotFoundResult>(controller.GetFont("other"));
+    }
+
+    private static byte[] ReadStyles(JellyLiveController controller)
+    {
+        using var styles = Assert.IsType<FileStreamResult>(controller.GetStyles()).FileStream;
+        using var copy = new MemoryStream();
+        styles.CopyTo(copy);
+        return copy.ToArray();
     }
 
     [Fact]

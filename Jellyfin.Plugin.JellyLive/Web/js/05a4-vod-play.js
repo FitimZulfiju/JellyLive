@@ -67,6 +67,7 @@
     let failing = false;
 
     for (const key of ["lfKnownDuration", "lfUnknownDuration", "lfSeekOffset", "lfAacBaseUrl"]) delete videoEl.dataset[key];
+    videoEl.dataset.lfConvertUrl = `${directUrl}&audio=aac`;
     if (durationSec > 0) videoEl.dataset.lfKnownDuration = String(durationSec);
 
     const load = (url, nextMode, status) => {
@@ -88,6 +89,7 @@
     const fail = async (reason) => {
       if (signal.aborted || failing) return;
       failing = true;
+      if (mode === "direct" && videoEl.dataset.lfAacBaseUrl) mode = "remux"; // after a jump
       const hasPlayed = videoEl.currentTime > 1;
       stopMonitor?.();
       setVodStatus(`${reason} Checking why…`);
@@ -104,7 +106,7 @@
       const isMkvOrAvi = (diag?.detectedFormat ?? diag?.DetectedFormat) === "mkv" || mime.includes("matroska") || mime.includes("x-msvideo");
       // The provider answers, so the browser can't play the file or its sound. A file that was already playing only lost its connection.
       if (isOnline && mode === "direct" && (isMkvOrAvi || !hasPlayed)) {
-        const remuxUrl = `${directUrl}&audio=aac`;
+        const remuxUrl = videoEl.dataset.lfConvertUrl;
         videoEl.dataset.lfAacBaseUrl = remuxUrl;
         videoEl.dataset.lfSeekOffset = "0";
         if (!Number(videoEl.dataset.lfKnownDuration)) videoEl.dataset.lfUnknownDuration = "1";
@@ -112,8 +114,10 @@
         return;
       }
       if (isOnline && mode === "remux" && videoEl.canPlayType?.("application/vnd.apple.mpegurl")) {
-        delete videoEl.dataset.lfAacBaseUrl;
-        load(api.getUrl(`${itemPath}/hls/live.m3u8`, query), "hls", "Converting to HLS for iOS…");
+        const startAt = Number(videoEl.dataset.lfSeekOffset) || 0;
+        const hlsUrl = api.getUrl(`${itemPath}/hls/live.m3u8`, query);
+        videoEl.dataset.lfAacBaseUrl = hlsUrl;
+        load(startAt > 0 ? `${hlsUrl}&start=${startAt}` : hlsUrl, "hls", "Converting to HLS for iOS…");
         return;
       }
       showPlayerDiagnosticCard({ Name: label }, diag, reason, "Direct VOD", { targetSel: "#lf-vod-status", onRetry });

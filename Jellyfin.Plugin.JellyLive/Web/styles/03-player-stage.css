@@ -410,7 +410,7 @@ body.lf-fs-lock .lf-activity-pill {
   margin-top: 0.0625rem;
 }
 
-/* Title and facts of a movie or series open its details */
+/* Title and facts under the player open the details */
 .lf-now-button {
   display: block;
   padding: 0;

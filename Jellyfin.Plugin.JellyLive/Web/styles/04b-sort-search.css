@@ -163,6 +163,10 @@
   gap: 0.1875rem;
 }
 
+.lf-epg-menu {
+  min-width: 8.125rem;
+}
+
 .lf-sort-menu-label {
   font-size: 0.62rem;
   font-weight: 700;

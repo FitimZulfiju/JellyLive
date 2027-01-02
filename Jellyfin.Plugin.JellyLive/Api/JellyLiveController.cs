@@ -59,6 +59,20 @@ public sealed class JellyLiveController : ControllerBase
     [Produces("image/png")]
     public IActionResult GetLogo() => ServeEmbedded("Jellyfin.Plugin.JellyLive.Web.logo.png", "image/png");
 
+    [HttpGet("fonts/{name}.woff2")]
+    [AllowAnonymous]
+    [Produces("font/woff2")]
+    public IActionResult GetFont(string name)
+    {
+        if (name is not ("symbols" or "symbols-more"))
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return ServeEmbedded($"Jellyfin.Plugin.JellyLive.Web.fonts.{name}.woff2", "font/woff2");
+    }
+
     [HttpGet("vendor/hls.min.js")]
     [AllowAnonymous]
     [Produces("application/javascript")]

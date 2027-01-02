@@ -208,7 +208,7 @@
     menu.className = "lf-sort-menu";
     menu.hidden = true;
     menu.addEventListener("click", (ev) => ev.stopPropagation());
-    document.body.append(menu);
+    rootEl.append(menu); // here it has the colors of the theme
 
     const syncDot = () => {
       const dot = btn.querySelector(".lf-sort-dot");

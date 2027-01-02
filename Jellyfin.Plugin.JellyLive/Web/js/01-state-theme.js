@@ -404,6 +404,8 @@
     if (!rootEl) return;
     const bodyStyle = window.getComputedStyle(document.body);
     const rootStyle = window.getComputedStyle(document.documentElement);
+    // The symbol font comes last: it only draws what the page's own font lacks
+    const fontFamily = `${bodyStyle.fontFamily || "sans-serif"}, "LF Symbols"`;
     const themeId = THEME_IDS.has(overrideThemeId)
       ? overrideThemeId
       : THEME_IDS.has(state.theme)
@@ -437,7 +439,7 @@
           el.style.setProperty("--lf-accent", preset.accent);
           el.style.setProperty("--lf-accent-soft", `color-mix(in srgb, ${preset.accent} 20%, transparent)`);
           el.style.setProperty("--lf-accent-border", `color-mix(in srgb, ${preset.accent} 55%, transparent)`);
-          el.style.setProperty("--lf-font", bodyStyle.fontFamily || "inherit");
+          el.style.setProperty("--lf-font", fontFamily);
         }
         return;
       }
@@ -500,7 +502,7 @@
       el.style.setProperty("--lf-accent", accent);
       el.style.setProperty("--lf-accent-soft", `color-mix(in srgb, ${accent} 20%, transparent)`);
       el.style.setProperty("--lf-accent-border", `color-mix(in srgb, ${accent} 55%, transparent)`);
-      el.style.setProperty("--lf-font", bodyStyle.fontFamily || "inherit");
+      el.style.setProperty("--lf-font", fontFamily);
       el.style.setProperty(
         "--lf-surface",
         isLight

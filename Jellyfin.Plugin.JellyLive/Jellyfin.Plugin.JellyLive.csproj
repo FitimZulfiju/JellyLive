@@ -32,6 +32,8 @@
     <EmbeddedResource Include="Web\styles\*.css" />
     <EmbeddedResource Include="Web\vendor\*.js" />
     <EmbeddedResource Include="Web\logo.png" />
+    <EmbeddedResource Include="Web\fonts\*.woff2" />
+    <EmbeddedResource Include="Web\fonts\*.txt" />
   </ItemGroup>
 
   <!-- Shared pure IPTV/proxy engine (compiled directly into this single plugin DLL) -->

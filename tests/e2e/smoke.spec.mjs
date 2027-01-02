@@ -31,6 +31,9 @@ const CHANNELS = Array.from({ length: 180 }, (_, i) => ({
   CurrentProgram: { Name: `Live Show ${i + 1}`, EpisodeTitle: i === 175 ? "Pilot" : undefined },
 }));
 
+// Symbol fonts the page has loaded
+const fontRequests = [];
+
 // Channels whose converted stream the page has closed again
 const stoppedConversions = [];
 
@@ -95,6 +98,12 @@ function startMockServer(opts = {}) {
       if (url.pathname === "/JellyLive/app.css") {
         res.writeHead(200, { "Content-Type": "text/css" });
         res.end(APP_CSS);
+        return;
+      }
+      if (url.pathname.startsWith("/JellyLive/fonts/")) {
+        fontRequests.push(url.pathname);
+        res.writeHead(200, { "Content-Type": "font/woff2" });
+        res.end(fs.readFileSync(path.join(ROOT, "Jellyfin.Plugin.JellyLive/Web/fonts", path.basename(url.pathname))));
         return;
       }
       if (url.pathname === "/JellyLive/logo.png") {
@@ -382,7 +391,7 @@ try {
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), false);
   assert.equal(await page.locator("#lf-channels .lf-ch-prog").nth(175).textContent(), "Live Show 176 · Pilot");
-  assert.equal(await page.locator("#lf-btn-program").isVisible(), false);
+  assert.equal(await page.locator("#lf-now-info").isEnabled(), false);
   await page.locator("#lf-channels .lf-ch-item").nth(175).click();
   assert.equal(await page.locator("#lf-channels .lf-ch-item").count(), 180);
 
@@ -398,7 +407,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#lf-now-sub > span").textContent === "Late Film · Part One");
 
   // The info button tells more about the program that is on now
-  await page.locator("#lf-btn-program").click();
+  await page.locator("#lf-now-info").click();
   const programPopup = page.locator(".lf-modal", { has: page.locator("#lf-dm-body") });
   assert.equal(await programPopup.locator("#lf-dm-title").textContent(), "Late Film");
   assert.match(await programPopup.locator("#lf-dm-chips").textContent(), /^Repeat.+ – .*Drama/);
@@ -442,7 +451,7 @@ try {
   assert.equal(await page.locator("#lf-btn-guide").isVisible(), true);
   await page.locator("#lf-channels .lf-ch-item").first().click();
   await page.locator("#lf-btn-guide").waitFor({ state: "hidden" });
-  assert.equal(await page.locator("#lf-btn-program").isVisible(), false);
+  assert.equal(await page.locator("#lf-now-info").isEnabled(), false);
 
   // On a phone the categories open above the tab bar, with their search at the bottom
   await page.setViewportSize({ width: 390, height: 800 });
@@ -459,6 +468,28 @@ try {
   await page.waitForSelector("#lf-settings-modal:not([hidden])");
   await page.locator('.lf-theme-swatch[data-theme="light"]').click();
   assert.equal(await page.locator("#jellylive-root").getAttribute("data-lf-theme"), "light");
+
+  // The menu of the EPG button has the colors of the theme
+  await page.locator("#lf-btn-epg-top").evaluate((button) => { button.click(); button.click(); });
+  const epgMenu = await page.locator("#lf-epg-filter-popover").evaluate((menu) => {
+    const item = menu.querySelector("button:not(.active)");
+    const color = getComputedStyle(document.querySelector("#jellylive-root")).getPropertyValue("--lf-text").trim();
+    item.style.transition = "none";
+    const shown = getComputedStyle(item).color;
+    item.style.color = color;
+    return { isInside: Boolean(menu.closest("#jellylive-root")), shown, expected: getComputedStyle(item).color };
+  });
+  assert.equal(epgMenu.isInside, true);
+  assert.equal(epgMenu.shown, epgMenu.expected, "the EPG menu has the text color of the theme");
+
+  // The symbol font is the last choice everywhere, also in the windows next to the root
+  assert.deepEqual(
+    await page.evaluate(() => [...document.querySelectorAll("[data-lf-theme]")].filter((el) => !/"LF Symbols"$/.test(getComputedStyle(el).fontFamily)).map((el) => el.id)),
+    []
+  );
+  assert.ok(await page.evaluate(async () => (await document.fonts.load('16px "LF Symbols"', "\u2ffb")).length));
+  assert.deepEqual(fontRequests, ["/JellyLive/fonts/symbols-more.woff2"]);
+  await page.locator('.lf-tab[data-tab="live"]').first().evaluate((tab) => tab.click());
 
   // Device Theme follows the device, also while the page is open
   const background = () => page.locator("#jellylive-root").evaluate((el) => el.style.getPropertyValue("--lf-bg"));
@@ -614,6 +645,21 @@ try {
     "https://www.youtube.com/watch?v=abcdefghijk", "https://www.themoviedb.org/movie/42",
   ]);
   await page.locator("#lf-dm-close").click();
+  // In a stream that the server converts on its own (MKV) the browser can't jump, so it starts again at the new position
+  const jumpedTo = await page.evaluate(() => {
+    const video = document.querySelector("#lf-vod-video"), bar = document.querySelector("#lf-vod-stage .lf-vctl-seek");
+    video.dataset.lfKnownDuration = "5400";
+    Object.defineProperty(video, "readyState", { configurable: true, get: () => 4 });
+    Object.defineProperty(video, "seekable", { configurable: true, get: () => ({ length: 1, start: () => 0, end: () => 0 }) });
+    bar.value = "60";
+    bar.dispatchEvent(new Event("change", { bubbles: true }));
+    delete video.readyState;
+    delete video.seekable;
+    const address = video.src;
+    delete video.dataset.lfSeekOffset;
+    return address;
+  });
+  assert.match(jumpedTo, /audio=aac&start=3240$/);
   await playTo(0.5);
   assert.equal(await movieCard.evaluate((el) => el.classList.contains("is-watched")), false);
   await playTo(0.95);

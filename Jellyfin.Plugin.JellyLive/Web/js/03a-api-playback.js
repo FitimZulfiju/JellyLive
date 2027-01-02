@@ -212,6 +212,7 @@
       delete vodVideo.dataset.lfUnknownDuration;
       delete vodVideo.dataset.lfSeekOffset;
       delete vodVideo.dataset.lfAacBaseUrl;
+      delete vodVideo.dataset.lfConvertUrl;
     }
     await teardownSession("vodHls", "vodSession", vodVideo);
   }

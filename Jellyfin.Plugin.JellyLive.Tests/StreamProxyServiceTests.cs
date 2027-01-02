@@ -246,4 +246,14 @@ public sealed class StreamProxyServiceTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(responder(request));
     }
+
+    [Theory]
+    [InlineData("video/x-matroska", null, true)]
+    [InlineData("video/x-msvideo", "0", true)]
+    [InlineData("video/x-matroska", "1", false)]
+    [InlineData("video/mp4", null, false)]
+    public void NeedsConversion_LeavesTheFileAloneForPlayersThatCanJumpInIt(string contentType, string? original, bool expected)
+    {
+        Assert.Equal(expected, StreamProxyService.NeedsConversion(contentType, original));
+    }
 }

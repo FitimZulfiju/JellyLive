@@ -299,15 +299,17 @@ public sealed class StreamController : ControllerBase
         string itemId,
         [FromQuery] string? ext,
         [FromQuery] string? video,
+        [FromQuery] double? start,
         CancellationToken cancellationToken)
     {
         // "video=h264" also converts the picture, for a browser that can't decode the original
         var convertPicture = string.Equals(video, "h264", StringComparison.OrdinalIgnoreCase);
+        var startSeconds = start is > 0 and < 86400 ? (int)start.Value : 0;
         // The player reads this playlist every few seconds. Only the first time needs a stream address from the provider.
         var sessionKey = HlsSessionKey(sourceId, kind, itemId, ext);
         string? targetUrl = null;
         string? userAgent = null;
-        if (_proxy.IsHlsRemuxRunning(sessionKey, convertPicture))
+        if (_proxy.IsHlsRemuxRunning(sessionKey, convertPicture, startSeconds))
         {
             if (await GetAllowedSourceAsync(sourceId, kind, itemId, cancellationToken).ConfigureAwait(false) is null)
             {
@@ -332,7 +334,7 @@ public sealed class StreamController : ControllerBase
 
         var basePath = $"{Request.PathBase}/JellyLive/stream/hls-seg";
         var (playlist, error) = await _proxy.GetOrStartHlsRemuxPlaylistAsync(
-            sessionKey, targetUrl, userAgent, basePath, cancellationToken, convertPicture, GetStationKey(sourceId, kind, itemId)).ConfigureAwait(false);
+            sessionKey, targetUrl, userAgent, basePath, cancellationToken, convertPicture, GetStationKey(sourceId, kind, itemId), startSeconds).ConfigureAwait(false);
         if (string.IsNullOrEmpty(playlist))
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = error ?? "Failed to start HLS remux." });

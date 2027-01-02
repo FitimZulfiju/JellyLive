@@ -331,7 +331,15 @@
   function mediaDuration(video) {
     const known = Number(video.dataset.lfKnownDuration);
     if (Number.isFinite(known) && known > 0) return known;
+    if (isWithoutIndex(video)) return 0; // only what has arrived so far
     return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+  }
+
+  // The browser can't jump in a stream without an index: one that the server converts, which it does on its own with
+  // MKV and AVI, or a file from a provider that can't send a part of it. Before the start nothing is known.
+  function isWithoutIndex(video) {
+    const ranges = video.seekable;
+    return video.readyState >= 1 && (!ranges?.length || ranges.end(ranges.length - 1) <= 0);
   }
 
   function mediaTime(video) {
@@ -343,8 +351,9 @@
   function seekMediaTo(video, targetSec) {
     const dur = mediaDuration(video);
     const clamped = Math.max(0, dur > 0 ? Math.min(dur, targetSec) : targetSec);
+    if (isWithoutIndex(video) && video.dataset.lfConvertUrl) video.dataset.lfAacBaseUrl ||= video.dataset.lfConvertUrl;
     const aacBase = video.dataset.lfAacBaseUrl;
-    if (aacBase) {
+    if (aacBase) { // starts again at the new position
       const startAt = Math.floor(clamped);
       video.dataset.lfSeekOffset = String(startAt);
       video.src = startAt > 0 ? `${aacBase}&start=${startAt}` : aacBase;

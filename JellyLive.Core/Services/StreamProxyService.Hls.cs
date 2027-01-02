@@ -9,6 +9,7 @@ public sealed partial class StreamProxyService
         public required string Directory { get; init; }
         public required System.Diagnostics.Process Process { get; init; }
         public required bool ConvertsPicture { get; init; }
+        public required int StartSeconds { get; init; }
         public DateTimeOffset LastAccessUtc { get; set; } = DateTimeOffset.UtcNow;
 
         public bool IsAlive
@@ -43,9 +44,9 @@ public sealed partial class StreamProxyService
     }
 
     /// <summary>Is a conversion running? Then its playlist can be read again without a new stream address.</summary>
-    public bool IsHlsRemuxRunning(string sessionKey, bool convertPicture = false) =>
+    public bool IsHlsRemuxRunning(string sessionKey, bool convertPicture = false, int startSeconds = 0) =>
         _hlsTokenByKey.TryGetValue(sessionKey, out var token) && _hlsSessionsByToken.TryGetValue(token, out var sess)
-        && sess.IsAlive && sess.ConvertsPicture == convertPicture;
+        && sess.IsAlive && sess.ConvertsPicture == convertPicture && sess.StartSeconds == startSeconds;
 
     /// <summary>Ends a conversion at once, so ffmpeg does not keep the connection to the provider.</summary>
     public void StopHlsRemux(string sessionKey)
@@ -129,6 +130,7 @@ public sealed partial class StreamProxyService
     /// Also converts the picture, for channels whose picture the browser can't decode, such as interlaced H.264 without
     /// key frames or HEVC. This needs much more processor time than copying it.
     /// </param>
+    /// <param name="startSeconds">Where a movie or episode begins.</param>
     public async Task<(string? Playlist, string? Error)> GetOrStartHlsRemuxPlaylistAsync(
         string sessionKey,
         string? targetUrl,
@@ -136,7 +138,8 @@ public sealed partial class StreamProxyService
         string segmentBasePath,
         CancellationToken cancellationToken,
         bool convertPicture = false,
-        string? stationKey = null)
+        string? stationKey = null,
+        int startSeconds = 0)
     {
         PruneHlsSessions();
         var ffmpegPath = FindToolPath("ffmpeg");
@@ -153,7 +156,8 @@ public sealed partial class StreamProxyService
             if (_hlsTokenByKey.TryGetValue(sessionKey, out var existingToken)
                 && _hlsSessionsByToken.TryGetValue(existingToken, out var existing)
                 && existing.IsAlive
-                && existing.ConvertsPicture == convertPicture)
+                && existing.ConvertsPicture == convertPicture
+                && existing.StartSeconds == startSeconds)
             {
                 existing.LastAccessUtc = DateTimeOffset.UtcNow;
                 sess = existing;
@@ -197,6 +201,11 @@ public sealed partial class StreamProxyService
                 psi.ArgumentList.Add("2");
                 psi.ArgumentList.Add("-fflags");
                 psi.ArgumentList.Add("+genpts+discardcorrupt");
+                if (startSeconds > 0)
+                {
+                    psi.ArgumentList.Add("-ss");
+                    psi.ArgumentList.Add(startSeconds.ToString(CultureInfo.InvariantCulture));
+                }
                 psi.ArgumentList.Add("-i");
                 psi.ArgumentList.Add(targetUrl);
                 psi.ArgumentList.Add("-map");
@@ -242,6 +251,7 @@ public sealed partial class StreamProxyService
                     Directory = dir,
                     Process = proc,
                     ConvertsPicture = convertPicture,
+                    StartSeconds = startSeconds,
                     LastAccessUtc = DateTimeOffset.UtcNow
                 };
                 _hlsSessionsByToken[token] = sess;

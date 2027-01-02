@@ -8,9 +8,13 @@ What is new in JellyLive, newest version first. The text of each version also ap
 
 - In the details of programs, movies, and series, the line about TMDB is at the right, below a short line.
 - The details of a live program show channel logo, title, and facts in one row, and use a second row only when the space is too small.
+- The whole line under the live player opens the details of the program, so the button for it is gone.
 
 ### Fixed
 
+- Jumping back and forth in movies and episodes works again, also in MKV and AVI files and with the player of an iPhone.
+- The menu of the EPG button has the colors of the chosen theme.
+- Symbols in the names of channels, categories, and titles are no longer shown as a box on TVs whose font lacks them.
 - The details of a live program are also found on TMDB when its title contains the episode, like "Series S3E25 - Episode".
 
 ## v2.12.0.1 (2027-01-02)
