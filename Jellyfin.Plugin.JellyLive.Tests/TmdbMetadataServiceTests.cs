@@ -137,6 +137,9 @@ public sealed class TmdbMetadataServiceTests
     [InlineData("Space Cats", true, null, 1)] // the only one
     [InlineData("S16E13 - Space Cats: The Long Nap", true, null, 1)]
     [InlineData("Space Cats Ep.03", true, null, 1)]
+    [InlineData("Space Cats S3E25 - The Long Nap Episodio 85", true, null, 1)]
+    [InlineData("Gatti Spaziali S3E25 - Il lungo sonno Episodio 85", true, null, 1)] // the title of another country
+    [InlineData("Gatti Spaziali", true, null, 0)] // hardly known, and the guide doesn't say that it is a series
     [InlineData("SPACE-CATS!", true, "2027", 1)] // the year of an episode says nothing about the series
     [InlineData("Space", true, null, 0)] // only similar names
     [InlineData("Home", false, null, 0)] // two well-known films
@@ -165,7 +168,7 @@ public sealed class TmdbMetadataServiceTests
                     "/3/search/movie" when query.Contains("query=Arrival") => """{"results":[{"id":4,"title":"Arrival","vote_count":3},{"id":5,"title":"Arrival","vote_count":18000}]}""",
                     "/3/search/movie" when query.Contains("query=Obscure") => """{"results":[{"id":6,"title":"Obscure","vote_count":2}]}""",
                     "/3/search/movie" => """{"results":[{"id":8,"title":"The Godfather","vote_count":20000,"release_date":"1972-03-14"}]}""",
-                    _ => """{"id":$ID,"title":"x","translations":{"translations":[{"data":{"title":"Der Pate"}}]}}""".Replace("$ID", path.Split('/')[^1]),
+                    _ => """{"id":$ID,"title":"x","translations":{"translations":[{"data":{"title":"Der Pate"}},{"data":{"name":"Gatti spaziali"}}]}}""".Replace("$ID", path.Split('/')[^1]),
                 };
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             }),

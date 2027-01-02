@@ -4,6 +4,15 @@ What is new in JellyLive, newest version first. The text of each version also ap
 
 ## Unreleased
 
+### Changed
+
+- In the details of programs, movies, and series, the line about TMDB is at the right, below a short line.
+- The details of a live program show channel logo, title, and facts in one row, and use a second row only when the space is too small.
+
+### Fixed
+
+- The details of a live program are also found on TMDB when its title contains the episode, like "Series S3E25 - Episode".
+
 ## v2.12.0.1 (2027-01-02)
 
 ### Added

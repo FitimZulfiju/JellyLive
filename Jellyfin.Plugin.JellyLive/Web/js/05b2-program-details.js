@@ -84,7 +84,7 @@
       { text: program.OfficialRating || tmdb.ageRating || "" },
       { text: rating > 0 ? rating.toFixed(1) : "", icon: ICONS.starFilled },
       ...(program.Genres?.length ? program.Genres : tmdb.genres || []).slice(0, 6).map((text) => ({ text })),
-    ].filter((c) => c.text));
+    ].filter((c) => c.text), true);
 
     const bodyEl = detailsModalEl.querySelector("#lf-dm-body");
     const progress = detailsElement("div", "lf-program-progress");
@@ -110,5 +110,5 @@
       ["Next", upcoming.map((p) => `${formatTime(p.start)} · ${p.name}`)],
     ].filter(([, value]) => value.length));
     bodyEl.append(more);
-    if (tmdb.fromTmdb) bodyEl.append(detailsElement("div", "lf-details-note", "Some details and images come from TMDB."));
+    if (tmdb.fromTmdb) bodyEl.append(detailsElement("div", "lf-details-note lf-details-credit", "Some details and images come from TMDB."));
   }

@@ -25,12 +25,14 @@ public sealed partial class TmdbMetadataService
         if (!enabled || string.IsNullOrWhiteSpace(apiKey) || wanted.Length < 2) return null;
 
         var movieYear = isSeries ? null : ExtractYear(null, year);
-        var cacheKey = $"{(isSeries ? "tv" : "movie")}:{wanted}:{movieYear}";
+        // With an episode number it is a series for sure, so it may be less known
+        var minVotes = isSeries && EpisodeAndRestRegex().IsMatch(name!) ? MinVotes : WellKnownVotes;
+        var cacheKey = $"{(isSeries ? "tv" : "movie")}:{wanted}:{movieYear}:{minVotes}";
         if (!_programs.TryGetValue(cacheKey, out var id))
         {
             try
             {
-                id = await FindProgramAsync(title, wanted, isSeries, movieYear, apiKey.Trim(), cancellationToken).ConfigureAwait(false);
+                id = await FindProgramAsync(title, wanted, isSeries, movieYear, minVotes, apiKey.Trim(), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or Newtonsoft.Json.JsonException
                 || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -45,7 +47,7 @@ public sealed partial class TmdbMetadataService
         return id > 0 ? await FetchDetailsAsync(id, isSeries, apiKey, region, cancellationToken).ConfigureAwait(false) : null;
     }
 
-    private async Task<int> FindProgramAsync(string title, string wanted, bool isSeries, string? year, string apiKey, CancellationToken cancellationToken)
+    private async Task<int> FindProgramAsync(string title, string wanted, bool isSeries, string? year, int minVotes, string apiKey, CancellationToken cancellationToken)
     {
         var endpoint = isSeries ? "tv" : "movie";
         var key = Uri.EscapeDataString(apiKey);
@@ -72,7 +74,7 @@ public sealed partial class TmdbMetadataService
         }
 
         // The guide may use the title of another country ("Der Pate"). TMDB finds it, but answers with its own title.
-        if (hits.FirstOrDefault() is not { } first || Votes(first) < WellKnownVotes) return 0;
+        if (hits.FirstOrDefault() is not { } first || Votes(first) < minVotes) return 0;
         var full = await GetAsync($"{endpoint}/{IdOf(first)}?api_key={key}&append_to_response=translations,alternative_titles").ConfigureAwait(false);
         var otherTitles = full.SelectTokens("translations.translations[*].data.title")
             .Concat(full.SelectTokens("translations.translations[*].data.name"))
@@ -88,7 +90,7 @@ public sealed partial class TmdbMetadataService
     private static bool IsSameYear(string year, string? releaseDate)
         => ExtractYear(null, releaseDate) is not null && SameYear(year, releaseDate);
 
-    /// <summary>"S16E13 - Series: Episode" and "Series Ep.03" become "Series".</summary>
+    /// <summary>"S16E13 - Series: Episode", "Series S3E25 - Episode" and "Series Ep.03" become "Series".</summary>
     private static string CleanProgramName(string? name)
     {
         var raw = (name ?? string.Empty).Trim();
@@ -98,6 +100,7 @@ public sealed partial class TmdbMetadataService
             withoutCode = withoutCode[..colon];
         }
 
+        withoutCode = EpisodeAndRestRegex().Replace(withoutCode, string.Empty);
         return CleanTitle(TrailingEpisodeRegex().Replace(withoutCode, string.Empty));
     }
 
@@ -107,6 +110,9 @@ public sealed partial class TmdbMetadataService
 
     [GeneratedRegex(@"^S\s*\d{1,4}\s*E\s*\d{1,5}\s*[-:|]\s*", RegexOptions.IgnoreCase)]
     private static partial Regex LeadingEpisodeRegex();
+
+    [GeneratedRegex(@"[\s\-,(|:]+S\s?\d{1,2}\s?E\s?\d{1,4}\b.*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EpisodeAndRestRegex();
 
     [GeneratedRegex(@"[\s\-,(]+(?:S\s*\d{1,4}\s*)?(?:E|Ep|Ep\.|Episode|Folge|Episodio|Épisode)\s*\d{1,5}\)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex TrailingEpisodeRegex();

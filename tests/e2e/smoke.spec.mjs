@@ -408,6 +408,11 @@ try {
   assert.deepEqual(programSearches, ["?title=Late%20Film&kind=series&year="]);
   assert.match(await programPopup.locator("#lf-dm-chips").textContent(), /PG-13.*7\.9/);
   const programText = await programPopup.locator("#lf-dm-body").textContent();
+  const credit = await programPopup.locator(".lf-details-credit").evaluate((n) => {
+    const own = n.getBoundingClientRect(), body = n.parentElement.getBoundingClientRect();
+    return { width: own.width / body.width, right: body.right - own.right };
+  });
+  assert.ok(credit.width < 0.7 && credit.right < 40, JSON.stringify(credit)); // at the right, its line only as long as the text
   assert.match(programText, /^(1h 59m|2h 0m) leftS02E05 · Part OneA long story\..*The end\./);
   const moreText = await programPopup.locator(".lf-program-more").textContent();
   assert.match(moreText, /^Channel#176 · Test Channel 176 · CinemaNext.+First Later.+Second Later.+Third Later$/);

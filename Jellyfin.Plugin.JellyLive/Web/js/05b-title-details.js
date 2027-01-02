@@ -217,8 +217,9 @@
   }
 
   // The upper part of the popup: picture, title and short facts
-  function drawDetailsHead(title, d, chips) {
+  function drawDetailsHead(title, d, chips, isLive = false) {
     const heroEl = detailsModalEl.querySelector("#lf-dm-hero");
+    heroEl.classList.toggle("lf-live-hero", isLive);
     const posterEl = heroEl.querySelector("#lf-dm-poster");
     const backdrop = d.backdropUrl ? new URL(d.backdropUrl, location.href).href.replace(/["\\]/g, encodeURIComponent) : "";
     heroEl.style.backgroundImage = backdrop ? `url("${backdrop}")` : "";
@@ -339,5 +340,5 @@
 
     addDetailCast(bodyEl, d.cast);
     if (note) bodyEl.append(el("div", "lf-details-note", note));
-    if (d.fromTmdb) bodyEl.append(el("div", "lf-details-note", "Some details and images come from TMDB."));
+    if (d.fromTmdb) bodyEl.append(el("div", "lf-details-note lf-details-credit", "Some details and images come from TMDB."));
   }

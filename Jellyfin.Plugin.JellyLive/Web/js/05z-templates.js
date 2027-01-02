@@ -220,9 +220,11 @@
         <div id="lf-dm-hero" class="lf-modal-hero">
           ${renderCloseBtnHtml("lf-dm-close", "Close", "lf-btn-icon lf-modal-close")}
           <img id="lf-dm-poster" class="lf-modal-poster" alt="" />
-          <div>
-            <img id="lf-dm-logo" class="lf-modal-logo" alt="" referrerpolicy="no-referrer" hidden />
-            <h2 id="lf-dm-title" style="margin:0;font-size:1.25rem;line-height:1.2;"></h2>
+          <div class="lf-modal-head">
+            <div class="lf-modal-name">
+              <img id="lf-dm-logo" class="lf-modal-logo" alt="" referrerpolicy="no-referrer" hidden />
+              <h2 id="lf-dm-title" style="margin:0;font-size:1.25rem;line-height:1.2;"></h2>
+            </div>
             <div id="lf-dm-chips" class="lf-detail-chips"></div>
           </div>
         </div>
