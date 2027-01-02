@@ -4,6 +4,8 @@ What is new in JellyLive, newest version first. The text of each version also ap
 
 ## Unreleased
 
+## v2.12.1.0 (2027-01-02)
+
 ### Changed
 
 - In the details of programs, movies, and series, the line about TMDB is at the right, below a short line.
