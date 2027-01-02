@@ -352,7 +352,8 @@
             <button type="button" id="lf-about-restart-jf" class="lf-btn" hidden>${ICONS.refresh}<span>Restart Jellyfin</span></button>
           </div>
           <div class="lf-about-links">
-            <a class="lf-btn lf-btn-primary" href="${repo}" target="_blank" rel="noopener noreferrer">${ICONS.github}<span>GitHub</span></a>
+            <a class="lf-btn lf-btn-primary" href="https://jellylive.fitim.it.com" target="_blank" rel="noopener noreferrer">${ICONS.globe}<span>Website</span></a>
+            <a class="lf-btn" href="${repo}" target="_blank" rel="noopener noreferrer">${ICONS.github}<span>GitHub</span></a>
             <a class="lf-btn" href="${repo}/releases" target="_blank" rel="noopener noreferrer">${ICONS.tag}<span>Releases</span></a>
             <a class="lf-btn" href="${repo}/issues" target="_blank" rel="noopener noreferrer">${ICONS.bug}<span>Report Issue</span></a>
           </div>

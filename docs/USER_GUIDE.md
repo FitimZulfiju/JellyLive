@@ -142,7 +142,7 @@ Click the **Settings** gear icon inside JellyLive (saved per Jellyfin user and s
 | **VOD Tab Libraries** | `IPTV / VOD libraries only` | Keeps native Jellyfin libraries separate unless you choose **All Jellyfin libraries (Movies, TV, Music, etc.)** or **Custom library names**. |
 | **Show EPG Guide Tab** | `true` | Show or hide the horizontal TV Guide tab (label & description share one row, decoupled from the EPG settings row below). |
 | **EPG Guide Window / EPG Data** | `12 hours` | Split 50/50 row: timeline window (`6`, `12`, or `24` hours) and **Refresh EPG** (reloads EPG listings). |
-| **About** | — | Clickable footer version pill (`vX.Y.Z · About`) opening the **About JellyLive** popup with GitHub, Releases, Issues & MIT license links. |
+| **About** | — | Clickable footer version pill (`vX.Y.Z · About`) opening the **About JellyLive** popup with Website, GitHub, Releases, Issues & MIT license links. |
 
 ---
 

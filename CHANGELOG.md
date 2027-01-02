@@ -4,6 +4,12 @@ What is new in JellyLive, newest version first. The text of each version also ap
 
 ## Unreleased
 
+## v2.12.0.1 (2027-01-02)
+
+### Added
+
+- **Website** button in the About window. It opens the new JellyLive website with pictures, install steps, and answers to common questions.
+
 ## v2.12.0.0 (2027-01-02)
 
 ### Added

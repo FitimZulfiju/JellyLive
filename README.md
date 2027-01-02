@@ -6,6 +6,7 @@
 
 <p align="center">
   <strong>Overview</strong> &nbsp;·&nbsp;
+  <a href="https://jellylive.fitim.it.com">Website</a> &nbsp;·&nbsp;
   <a href="docs/PLUGIN.md">Plugin Docs</a> &nbsp;·&nbsp;
   <a href="docs/USER_GUIDE.md">User Guide</a> &nbsp;·&nbsp;
   <a href="docs/ADMIN_GUIDE.md">Admin Guide</a> &nbsp;·&nbsp;
