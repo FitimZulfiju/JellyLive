@@ -705,6 +705,28 @@ try {
   await page.locator("#lf-vod-toolbar .lf-pill", { hasText: "Movies" }).click();
 
   // Movies and Series each remember their own layout, also after a reload
+  // With little room, one button opens a list with all libraries instead of a row with scrollbars
+  const usualSize = page.viewportSize();
+  const foldButton = page.locator("#lf-vod-fold-btn");
+  assert.equal(await foldButton.isVisible(), false);
+  const fits = () => page.locator("#lf-vod-toolbar").evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.scrollHeight <= bar.clientHeight);
+  for (let width = 1400; width > 860; width -= 60) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await fits(), `the libraries fit at ${width}`);
+  }
+  await page.setViewportSize({ width: 870, height: 900 });
+  await foldButton.focus();
+  await page.keyboard.press("Enter");
+  const libraryMenu = page.locator(".lf-vod-fold-menu");
+  assert.match(await libraryMenu.locator("button:focus").textContent(), /^Movies/);
+  await libraryMenu.locator("button", { hasText: "Series" }).click();
+  assert.match(await foldButton.textContent(), /^Series/);
+  assert.equal(await page.locator("#lf-vod-pane .lf-pane-title").textContent(), "Series");
+  assert.equal(await libraryMenu.isVisible(), false);
+  await foldButton.click();
+  await libraryMenu.locator("button", { hasText: "Movies" }).click();
+  await page.setViewportSize(usualSize);
+  assert.equal(await foldButton.isVisible(), false);
   const vodTab = (name) => page.locator("#lf-vod-toolbar .lf-pill", { hasText: name });
   const layout = () => page.locator("#lf-vod-list").evaluate((el) => ["list", "grid", "compact"].find((v) => el.classList.contains(`lf-vod-${v}`)));
   assert.equal(await layout(), "grid");

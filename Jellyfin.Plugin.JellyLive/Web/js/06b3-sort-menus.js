@@ -244,6 +244,59 @@
     return { closeMenu, syncDot };
   }
 
+  // The libraries of the VOD tab next to each other, as long as there is room for them. With less room the
+  // counts and the word "Jellyfin" go, and after that one button opens a list with all libraries.
+  function fitVodToolbar() {
+    const bar = rootEl?.querySelector("#lf-vod-toolbar");
+    const topbar = bar?.closest(".lf-topbar");
+    if (!topbar) return;
+    topbar.classList.remove("lf-vod-tight", "lf-vod-folded");
+    const isTooWide = () => bar.scrollWidth > bar.clientWidth + 1;
+    if (isTooWide()) topbar.classList.add("lf-vod-tight");
+    if (isTooWide()) topbar.classList.add("lf-vod-folded");
+
+    const active = bar.querySelector(".lf-pill.active");
+    const foldBtn = topbar.querySelector("#lf-vod-fold-btn");
+    foldBtn.classList.toggle("active", Boolean(active));
+    foldBtn.innerHTML = `${active ? active.innerHTML : `${ICONS.film}<span>Libraries</span>`}<span class="lf-vod-fold-caret" aria-hidden="true">▾</span>`;
+  }
+
+  function wireVodFold() {
+    const foldBtn = rootEl.querySelector("#lf-vod-fold-btn");
+    const foldMenu = createSortMenu(
+      foldBtn,
+      (menu, done) => {
+        menu.classList.add("lf-vod-fold-menu");
+        for (const pill of rootEl.querySelectorAll("#lf-vod-toolbar .lf-pill")) {
+          const isActive = pill.classList.contains("active");
+          const item = makeSortItem(menu, "", isActive, () => {
+            done();
+            pill.click();
+            foldBtn.focus();
+          });
+          item.innerHTML = `${pill.innerHTML}<span class="lf-sort-check">${isActive ? ICONS.check : ""}</span>`;
+        }
+      },
+      () => false
+    );
+    // A remote goes on inside the list
+    foldBtn.addEventListener("click", () => {
+      const menu = rootEl.querySelector(".lf-vod-fold-menu:not([hidden])");
+      (menu?.querySelector(".active") || menu?.querySelector("button"))?.focus();
+    });
+
+    const fit = () => {
+      fitVodToolbar();
+      if (!foldBtn.offsetWidth) foldMenu.closeMenu();
+    };
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", fit);
+      return;
+    }
+    const observer = new ResizeObserver(fit);
+    for (const part of [".lf-topbar", ".lf-topbar-actions", ".lf-tabs", "#lf-vod-toolbar"]) observer.observe(rootEl.querySelector(part));
+  }
+
   function makeSortLabel(text) {
     const el = document.createElement("div");
     el.className = "lf-sort-menu-label";

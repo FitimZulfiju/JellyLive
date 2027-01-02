@@ -17,6 +17,7 @@
     const sheets = buildMobileSheets();
     wireViewModeButtons();
     wireSortMenus();
+    wireVodFold();
     wireTabs(sheets);
     wireSearch();
     wireSplitters();

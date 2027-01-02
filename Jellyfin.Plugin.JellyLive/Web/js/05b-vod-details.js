@@ -170,6 +170,7 @@
     rootEl.querySelector("#lf-view-epg").hidden = tab !== TAB_EPG;
     rootEl.querySelector("#lf-view-vod").hidden = tab !== TAB_VOD;
     rootEl.querySelector("#lf-vod-toolbar").hidden = tab !== TAB_VOD;
+    fitVodToolbar();
 
     const searchInput = rootEl.querySelector("#lf-search");
     if (searchInput) {

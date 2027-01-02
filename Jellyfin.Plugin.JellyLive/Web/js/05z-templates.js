@@ -46,6 +46,7 @@
           <button type="button" id="lf-topbar-recent-btn" class="lf-btn lf-topbar-unified-btn lf-topbar-recent-btn" title="Recent" aria-label="Recent" hidden>${ICONS.clock}<span id="lf-topbar-recent-count" class="lf-btn-badge">0</span></button>
         </nav>
         <div id="lf-vod-toolbar" class="lf-vod-inline-bar" hidden></div>
+        <button type="button" id="lf-vod-fold-btn" class="lf-vod-fold" title="Choose a library" aria-label="Choose a library" aria-haspopup="true" aria-expanded="false"></button>
         <div class="lf-search-wrap">
           <button type="button" id="lf-search-btn" class="lf-search-icon" title="Search" aria-label="Search">${ICONS.search}<span class="lf-sort-dot lf-search-dot" hidden></span></button>
           <input id="lf-search" class="lf-search" type="text" inputmode="search" enterkeyhint="search" tabindex="0" placeholder="Search channels, numbers, or shows… (/)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />

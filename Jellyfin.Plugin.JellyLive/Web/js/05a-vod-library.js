@@ -275,6 +275,7 @@
     syncVodPaneTitle();
     applyVodViewMode(getVodViewMode(state.vodLibraryId), state.vodLibraryId);
     syncUnifiedTopbarButtons();
+    fitVodToolbar();
   }
 
   function syncVodPaneTitle() {
